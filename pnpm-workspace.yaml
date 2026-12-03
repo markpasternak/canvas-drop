@@ -37,6 +37,7 @@ allowBuilds:
 # fast-copy stack exhaustion on deep values (<4.1.0, via pino-pretty)
 # body-parser GHSA-27r3-jxmh-p828 (<2.4.0, via Express <- MCP SDK)
 # seroval GHSA-f86p-h4j2-7qgj / GHSA-9wx9-5pv9-3349 (<1.6.11, via Router)
+# cross-spawn GHSA-ghv9-86vm-4v8m (<7.1.0, via the MCP SDK)
 # MCP SDK 1.32.2 accepts node-server ^1.19.9 || ^2.0.5. Select its supported
 # 2.x alternative (>=2.1.6 for GHSA-qv5m-9pm6-hqp3 and GHSA-jpvv-r467-5p4w) to
 # avoid GHSA-rmxm-3fg6-px4f (no fixed 1.x release); leave
@@ -67,4 +68,5 @@ overrides:
   "fast-copy@>=4.0.0 <4.1.0": "^4.1.0"
   "body-parser@>=2.0.0 <2.4.0": "^2.4.0"
   "seroval@>=1.0.0 <1.6.11": "^1.6.11"
+  "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0"
   "@modelcontextprotocol/sdk@>=1.32.2 <2>@hono/node-server": "^2.1.6"
