@@ -19,7 +19,9 @@ allowBuilds:
 #           (WebSocket/decompression DoS, BalancedPool TLS bypass, Set-Cookie
 #           caching), plus the parser/TLS/cache/interceptor 2026-10 advisories
 #           (<7.30.1, via jsdom)
-# dompurify GHSA-55q2-fjhq-7xh7 and the IN_PLACE advisories (<=3.4.15, via mermaid)
+# dompurify GHSA-55q2-fjhq-7xh7 and the IN_PLACE advisories (<=3.4.15), plus the
+#           SAFE_FOR_TEMPLATES bypasses GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j
+#           (<3.5.0, via mermaid)
 # fast-uri  GHSA-7p8r-x3mc-p8w7, GHSA-v2hh-gcrm-f6hx, plus host-confusion / SSRF /
 #           authority-injection / scheme-decoding fixes (<3.1.9, via ajv <- MCP SDK)
 # ip-address GHSA-mwp4-54f8-5fhr, GHSA-4xrf-jv44-h6hh, GHSA-22jq-vg5j-6vgg, plus
@@ -57,7 +59,7 @@ overrides:
   "postcss@>=8.0.0 <8.5.23": "^8.5.23"
   "nanoid@>=3.0.0 <3.3.17": "^3.3.17"
   "undici@>=7.0.0 <7.30.1": "^7.30.1"
-  "dompurify@>=3.0.0 <3.4.16": "^3.4.16"
+  "dompurify@>=3.0.0 <3.5.0": "^3.5.0"
   "fast-uri@>=3.0.0 <3.1.9": "^3.1.9"
   "ip-address@>=10.0.0 <10.7.1": "^10.7.1"
   "hono@>=4.0.0 <4.13.16": "^4.13.16"
