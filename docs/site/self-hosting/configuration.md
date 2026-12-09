@@ -61,7 +61,7 @@ Invalid canvas-drop configuration:
 Fix the variables above (see .env.example) and restart.
 ```
 
-**Docker image.** The image presets `NODE_ENV=production`, `CANVAS_DROP_PORT=3000`,
+**Docker image.** The image presets `NODE_ENV=production`, `CANVAS_DROP_PORT=3000`, `CANVAS_DROP_HOST=0.0.0.0`,
 `CANVAS_DROP_SQLITE_PATH=/data/canvasdrop.db`, `CANVAS_DROP_STORAGE_PATH=/data/storage`, and
 `CANVAS_DROP_DASHBOARD_DIST=/app/apps/dashboard/dist`, with `/data` as the volume. Everything
 else comes from the environment you pass in. See [Deploy](/docs/self-hosting/deploy).
@@ -132,6 +132,7 @@ Email transport (`CANVAS_DROP_EMAIL_DRIVER`) is a fifth, smaller driver seam; se
 | `CANVAS_DROP_URL_MODE` | `path` | `path` serves canvases at `{base}/c/{slug}/`; `subdomain` serves `{slug}.{baseHost}` and gives each canvas its own origin. |
 | `CANVAS_DROP_BASE_URL` | `http://localhost:3000` | Public origin of the instance. Must be non-localhost in `subdomain` mode. The app never reads `X-Forwarded-Proto`; behind TLS this must be the `https://` origin. |
 | `CANVAS_DROP_API_BASE_URL` | (= `CANVAS_DROP_BASE_URL`) | Where the Deploy API (`/v1/canvases/*`) is reachable. Set it only when the API is fronted on its own host, e.g. canvases at `{slug}.canvases.example.com` and the API at `https://api.canvases.example.com`. MCP tools advertise endpoints built from this value, so agents never probe for the host. |
+| `CANVAS_DROP_HOST` | `127.0.0.1` | Listen address. Loopback by default, so only a reverse proxy on the same host can reach the app. Use `0.0.0.0` (or `::`) when the proxy runs elsewhere; the Docker image presets `0.0.0.0`. Screenshot capture connects to `127.0.0.1`, so the address must accept loopback connections. |
 | `CANVAS_DROP_PORT` | `3000` | Listen port. |
 | `CANVAS_DROP_SESSION_SECRET` | (insecure dev fallback) | **Required, at least 32 characters, outside `dev` auth and always in production.** HMAC key for password-gate cookies and screenshot capture tokens. Session cookies (`oidc`, `dev`) are random tokens stored hashed in the database, not derived from it. Generate with `openssl rand -hex 32`. |
 | `CANVAS_DROP_ADMIN_EMAILS` | (empty; in `dev` auth, the dev user) | CSV, lowercased. Bootstrap admins: these accounts get the admin surface. |
