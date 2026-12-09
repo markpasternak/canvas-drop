@@ -12,15 +12,34 @@ export const ARCHIVE_MAX_BYTES = 100 * 1024 * 1024;
 export const ARCHIVE_MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const ARCHIVE_MAX_FILES = 1000;
 
-// Browser-safe mirror of server/deploy/errors.ts LIMITS. The parity regression
-// imports the authoritative values only in tests, keeping server code out of the bundle.
-export const UPLOAD_ARCHIVE_LIMITS = {
+/** The instance's deploy size limits, as `/api/me` reports them (`deployLimits`). */
+export interface UploadLimits {
+  maxCanvasBytes: number;
+  maxFileBytes: number;
+  maxFiles: number;
+}
+
+// Browser-safe mirror of server/deploy/errors.ts DEFAULT_DEPLOY_LIMITS, used only when
+// the server didn't report its limits (an older server). The parity regression imports
+// the authoritative values only in tests, keeping server code out of the bundle.
+export const DEFAULT_UPLOAD_ARCHIVE_LIMITS: UploadLimits = {
   maxCanvasBytes: 100 * 1024 * 1024,
   maxFileBytes: 25 * 1024 * 1024,
   maxFiles: 2000,
-} as const;
-// Match deploy-common.ts framing allowance; expanded usable content stays <=100 MiB.
-export const UPLOAD_ARCHIVE_MAX_BYTES = UPLOAD_ARCHIVE_LIMITS.maxCanvasBytes + 10 * 1024 * 1024;
+};
+// Match deploy-common.ts framing allowance above the expanded canvas cap.
+export const UPLOAD_ARCHIVE_HEADROOM_BYTES = 10 * 1024 * 1024;
+
+/** The largest ZIP the server's deploy body limit accepts for these limits. */
+export function uploadArchiveMaxBytes(limits: UploadLimits): number {
+  return limits.maxCanvasBytes + UPLOAD_ARCHIVE_HEADROOM_BYTES;
+}
+
+/** Whole megabytes (or one decimal) for limit messages. */
+export function formatMb(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  return `${Number.isInteger(mb) ? mb : Number(mb.toFixed(1))} MB`;
+}
 
 interface ArchiveBounds {
   maxCanvasBytes: number;
@@ -56,10 +75,15 @@ export function readCanvasArchive(data: Uint8Array): ArchiveFile[] {
 }
 
 /** Imports accept the same usable file/count/expanded-byte limits as draft/deploy. */
-export function readUploadArchive(data: Uint8Array): ArchiveFile[] {
+export function readUploadArchive(
+  data: Uint8Array,
+  limits: UploadLimits = DEFAULT_UPLOAD_ARCHIVE_LIMITS,
+): ArchiveFile[] {
   return readArchive(data, {
-    ...UPLOAD_ARCHIVE_LIMITS,
-    maxArchiveBytes: UPLOAD_ARCHIVE_MAX_BYTES,
+    maxCanvasBytes: limits.maxCanvasBytes,
+    maxFileBytes: limits.maxFileBytes,
+    maxFiles: limits.maxFiles,
+    maxArchiveBytes: uploadArchiveMaxBytes(limits),
     purpose: "upload",
   });
 }

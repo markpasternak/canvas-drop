@@ -167,7 +167,7 @@ path; for a draft, use the editor tools below.
 | `add_files` | `id`, `uploadId`, `files: [{path, content, encoding?}]` | `{staged: <count>}`. Call repeatedly to chunk. `UPLOAD_HANDLE_INVALID`, `UPLOAD_EXPIRED`, `UPLOAD_ALREADY_FINALIZED`, `UPLOAD_UNEXPECTED_BLOB`, `BLOB_HASH_MISMATCH`, `INVALID_ENCODING`. |
 | `finalize_deploy` | `id`, `uploadId`, optionally `expectedPublicationToken` (replaces the one captured at begin), `releaseId` (must equal begin's) | Same result as `deploy_canvas`. Single-use, except that a repeated finalize of a live release answers `already_current`. `UPLOAD_MISSING_BLOB` (stage it and retry), `UPLOAD_IN_PROGRESS` (a 60 s lease), `UPLOAD_ALREADY_FINALIZED`, `RELEASE_ID_MISMATCH`; a `PUBLICATION_CHANGED` conflict leaves the handle usable for a finalize with the fresh token. |
 
-Limits: 100 MiB per canvas, 25 MiB per file, 2000 files. Read "Which deploy tool to
+Default limits: 100 MiB per canvas, 25 MiB per file, 2000 files (the instance operator can change them). Read "Which deploy tool to
 use" below before sending bytes through a tool call.
 
 ### Versions and lifecycle

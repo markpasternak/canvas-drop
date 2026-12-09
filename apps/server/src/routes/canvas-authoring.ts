@@ -498,7 +498,12 @@ export function canvasAuthoringRoutes(deps: CanvasAuthoringDeps): Hono<AppEnv> {
 
     try {
       const buffer = Buffer.from(await bundle.arrayBuffer());
-      await deps.engine.deploy(canvasB, "api", fromZip(buffer), viewer.id);
+      await deps.engine.deploy(
+        canvasB,
+        "api",
+        fromZip(buffer, deps.config.deployLimits.maxFileBytes),
+        viewer.id,
+      );
     } catch (err) {
       c.get("log")?.error({ err, id: canvasB.id }, "authoring: deploy failed");
       return c.json({ code: "PUBLISH_FAILED", id: canvasB.id, message: "deploy failed" }, 502);
@@ -699,19 +704,25 @@ export function canvasAuthoringRoutes(deps: CanvasAuthoringDeps): Hono<AppEnv> {
       let activationConflict = false;
       try {
         const buffer = Buffer.from(await form.bundle.arrayBuffer());
-        await deps.engine.deploy(cv, "api", fromZip(buffer), viewer.id, {
-          activateVersion: async (versionId) => {
-            finalCv = await deps.canvases.updateSettingsAtomic(cv.id, settings.patch, {
-              passwordHash,
-              expectedUpdatedAt: meta.expectedUpdatedAt,
-              currentVersionId: versionId,
-            });
-            if (!finalCv) {
-              activationConflict = true;
-              throw new Error("authoring share changed before activation");
-            }
+        await deps.engine.deploy(
+          cv,
+          "api",
+          fromZip(buffer, deps.config.deployLimits.maxFileBytes),
+          viewer.id,
+          {
+            activateVersion: async (versionId) => {
+              finalCv = await deps.canvases.updateSettingsAtomic(cv.id, settings.patch, {
+                passwordHash,
+                expectedUpdatedAt: meta.expectedUpdatedAt,
+                currentVersionId: versionId,
+              });
+              if (!finalCv) {
+                activationConflict = true;
+                throw new Error("authoring share changed before activation");
+              }
+            },
           },
-        });
+        );
       } catch (err) {
         if (activationConflict) return conflictResponse();
         c.get("log")?.error({ err, id: cv.id }, "authoring: update deploy failed");

@@ -28,7 +28,6 @@ import { loadManagementGrant } from "../canvas/role.js";
 import { VersionHistoryError } from "../canvas/version-history.js";
 import type { AllowedEmailsRepository } from "../db/repositories/allowed-emails.js";
 import type { OauthRepository } from "../db/repositories/oauth.js";
-import { LIMITS } from "../deploy/errors.js";
 import { HOUR_MS, type RateLimitStore, takeToken } from "../http/rate-limit.js";
 import { smallFormLimit } from "../http/small-form.js";
 import type { AppEnv } from "../http/types.js";
@@ -51,9 +50,9 @@ export interface McpRoutesDeps extends McpToolDeps {
   rateLimitStore?: RateLimitStore;
 }
 
-/** Headroom above the 100 MB canvas cap for the JSON-RPC + base64 framing overhead of
- *  the largest in-band MCP payload (a single-call deploy or a custom-preview image). */
-const MCP_BODY_LIMIT = LIMITS.maxCanvasBytes + 10 * 1024 * 1024;
+/** Headroom above the configured canvas cap for the JSON-RPC + base64 framing overhead
+ *  of the largest in-band MCP payload (a single-call deploy or a custom-preview image). */
+const MCP_BODY_HEADROOM_BYTES = 10 * 1024 * 1024;
 
 /**
  * The remote MCP surface (U4 + U5), mounted as a native Hono sub-app BEFORE the
@@ -209,7 +208,7 @@ export function mcpRoutes(deps: McpRoutesDeps): Hono<AppEnv> {
     // routes' deployBodyLimit. Mounted ahead of the bearer check so a giant body is
     // dropped even from an unauthenticated caller.
     bodyLimit({
-      maxSize: MCP_BODY_LIMIT,
+      maxSize: deps.config.deployLimits.maxCanvasBytes + MCP_BODY_HEADROOM_BYTES,
       onError: (c) => c.json({ error: "payload_too_large" }, 413),
     }),
     bearerGuard,

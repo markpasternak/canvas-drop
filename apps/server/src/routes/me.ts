@@ -4,6 +4,7 @@ import type { AccountSummary } from "../auth/accounts.js";
 import { MAX_OTHER_ACCOUNTS } from "../auth/session.js";
 import type { LinkPreviewDefault } from "../canvas/link-preview.js";
 import type { OrgsRepository } from "../db/repositories/orgs.js";
+import { DEFAULT_DEPLOY_LIMITS, type DeployLimits } from "../deploy/errors.js";
 import type { AppEnv } from "../http/types.js";
 
 /** Auth mode the instance runs in (§8.1). The SPA reads this to decide whether to
@@ -35,6 +36,9 @@ export interface MeRoutesDeps {
   /** Multi-account switching (oidc only): the OTHER accounts signed in on this browser.
    *  Omitted outside oidc mode, where `/api/me/accounts` answers an empty list. */
   otherAccounts?: (c: Context<AppEnv>) => Promise<AccountSummary[]>;
+  /** The instance's deploy size limits (`config.deployLimits`), so the dashboard can
+   *  reject an oversized upload before sending it. Omitted in focused tests: defaults. */
+  deployLimits?: DeployLimits;
 }
 
 /**
@@ -88,6 +92,13 @@ export function meRoutes(deps: MeRoutesDeps) {
       // The admin's link-preview default for whole-org canvases, so the canvas settings
       // toggle can show what a canvas without its own choice does. Presentation only.
       linkPreviewDefault: (await deps.linkPreviewDefault?.()) ?? "off",
+      // Deploy size limits (instance config, UX only): the server enforces them on every
+      // deploy path; the dashboard uses them for an early, friendlier rejection.
+      deployLimits: {
+        maxCanvasBytes: (deps.deployLimits ?? DEFAULT_DEPLOY_LIMITS).maxCanvasBytes,
+        maxFileBytes: (deps.deployLimits ?? DEFAULT_DEPLOY_LIMITS).maxFileBytes,
+        maxFiles: (deps.deployLimits ?? DEFAULT_DEPLOY_LIMITS).maxFiles,
+      },
     });
   });
 

@@ -136,7 +136,7 @@ YAML, TOML, plain text, and similar) up to **2 MB** open in the code editor
 spreadsheets, and larger text files, is a non-editable asset: images preview inline,
 and any such file offers **Download** and **Replace**.
 
-Limits per canvas: **25 MB per file** (`FILE_TOO_LARGE`), **100 MB total**
+Default limits per canvas (your instance may set others): **25 MB per file** (`FILE_TOO_LARGE`), **100 MB total**
 (`CANVAS_TOO_LARGE`), **2,000 files** (`TOO_MANY_FILES`). A save that would cross a
 limit is rejected with the reason. A text file that looks like it embeds a canvas API
 key is saved but logged as a warning on the server; keys belong server-side only.

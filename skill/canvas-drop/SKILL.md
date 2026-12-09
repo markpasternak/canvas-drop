@@ -150,7 +150,7 @@ curl -fsS "{base}/v1/canvases/{id}/files" \
 # → { "version", "fileCount", "files": [{ "path", "size", "mime", "hash" }] }
 ```
 
-Limits: 100 MB per canvas, 25 MB per file, 2 000 files. Dotfiles are stripped;
+Default limits: 100 MB per canvas, 25 MB per file, 2 000 files (the instance operator can change them). Dotfiles are stripped;
 zip-slip and zip-bomb archives are rejected. Deploy, staged begin/finalize, and
 rollback share a throttle of 10 per minute per canvas (`429 {"error":"rate_limited"}`
 with `Retry-After`).

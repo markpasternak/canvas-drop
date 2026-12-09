@@ -89,7 +89,7 @@ export function deployApiRoutes(deps: DeployApiDeps) {
     return c.json({ error: "rate_limited" }, 429);
   }
 
-  app.put("/:id/deploy", deployBodyLimit, async (c) => {
+  app.put("/:id/deploy", deployBodyLimit(deps.config.deployLimits), async (c) => {
     const auth = await authCanvas(c);
     if ("error" in auth) return c.json({ error: "unauthorized" }, auth.error);
     const limited = deployThrottle(c, auth.id);
@@ -106,9 +106,18 @@ export function deployApiRoutes(deps: DeployApiDeps) {
       throw err;
     }
     // Key-authenticated deploy: attribute to the canvas owner (no user session).
-    return deployResponse(c, deps.engine, deps.audit, auth, "api", fromZip(body), auth.ownerId, {
-      coordination,
-    });
+    return deployResponse(
+      c,
+      deps.engine,
+      deps.audit,
+      auth,
+      "api",
+      fromZip(body, deps.config.deployLimits.maxFileBytes),
+      auth.ownerId,
+      {
+        coordination,
+      },
+    );
   });
 
   // --- Two-channel staging upload (plan 003) -----------------------------------
@@ -149,24 +158,28 @@ export function deployApiRoutes(deps: DeployApiDeps) {
 
     // Stage one blob (raw body). The handle is bound to :id — a handle minted for
     // another canvas is rejected as UPLOAD_HANDLE_INVALID (404, no existence leak).
-    app.put("/:id/uploads/:uploadId/blobs/:hash", blobBodyLimit, async (c) => {
-      const auth = await authCanvas(c);
-      if ("error" in auth) return c.json({ error: "unauthorized" }, auth.error);
-      const bytes = new Uint8Array(await c.req.arrayBuffer());
-      try {
-        await upload.stageBlob(
-          c.req.param("uploadId"),
-          auth.ownerId,
-          auth.id,
-          c.req.param("hash"),
-          bytes,
-        );
-        return c.body(null, 204);
-      } catch (err) {
-        if (err instanceof DeployError) return deployErrorResponse(c, err);
-        throw err;
-      }
-    });
+    app.put(
+      "/:id/uploads/:uploadId/blobs/:hash",
+      blobBodyLimit(deps.config.deployLimits.maxFileBytes),
+      async (c) => {
+        const auth = await authCanvas(c);
+        if ("error" in auth) return c.json({ error: "unauthorized" }, auth.error);
+        const bytes = new Uint8Array(await c.req.arrayBuffer());
+        try {
+          await upload.stageBlob(
+            c.req.param("uploadId"),
+            auth.ownerId,
+            auth.id,
+            c.req.param("hash"),
+            bytes,
+          );
+          return c.body(null, 204);
+        } catch (err) {
+          if (err instanceof DeployError) return deployErrorResponse(c, err);
+          throw err;
+        }
+      },
+    );
 
     // Finalize: publish a new version from the staged manifest.
     app.post("/:id/uploads/:uploadId/finalize", coordinationBodyLimit, async (c) => {

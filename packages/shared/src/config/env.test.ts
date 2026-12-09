@@ -86,6 +86,41 @@ describe("loadConfig", () => {
     expect(config.rateLimit.passwordGatePerMin).toBe(5);
   });
 
+  it("defaults the deploy limits to 100 MB / 25 MB / 2,000 files and lets env raise them", () => {
+    expect(loadConfig({}).deployLimits).toEqual({
+      maxCanvasBytes: 100 * 1024 * 1024,
+      maxFileBytes: 25 * 1024 * 1024,
+      maxFiles: 2000,
+    });
+    const raised = loadConfig(
+      devEnv({
+        CANVAS_DROP_MAX_CANVAS_BYTES: String(500 * 1024 * 1024),
+        CANVAS_DROP_MAX_FILE_BYTES: String(100 * 1024 * 1024),
+        CANVAS_DROP_MAX_FILES: "5000",
+      }),
+    );
+    expect(raised.deployLimits).toEqual({
+      maxCanvasBytes: 500 * 1024 * 1024,
+      maxFileBytes: 100 * 1024 * 1024,
+      maxFiles: 5000,
+    });
+  });
+
+  it("rejects invalid deploy limits, including a file cap above the canvas cap", () => {
+    expect(() => loadConfig(devEnv({ CANVAS_DROP_MAX_FILES: "0" }))).toThrow(ConfigError);
+    expect(() => loadConfig(devEnv({ CANVAS_DROP_MAX_CANVAS_BYTES: "100MB" }))).toThrow(
+      ConfigError,
+    );
+    expect(() =>
+      loadConfig(
+        devEnv({
+          CANVAS_DROP_MAX_CANVAS_BYTES: String(10 * 1024 * 1024),
+          CANVAS_DROP_MAX_FILE_BYTES: String(20 * 1024 * 1024),
+        }),
+      ),
+    ).toThrow(/CANVAS_DROP_MAX_FILE_BYTES/);
+  });
+
   it("defaults the MCP agent control plane to enabled", () => {
     expect(loadConfig({}).mcp.enabled).toBe(true);
   });

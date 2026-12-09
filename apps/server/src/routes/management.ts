@@ -81,7 +81,7 @@ import { requireSameOrigin } from "../http/same-origin.js";
 import type { AppEnv } from "../http/types.js";
 import type { InviteService } from "../invites/service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
-import { encodeRenditions } from "../screenshots/capture.js";
+import { encodeRenditions, PREVIEW_UPLOAD_MAX_BYTES } from "../screenshots/capture.js";
 import { deletePreviewRenditions, keepScreenshotAsCover } from "../screenshots/custom-preview.js";
 import {
   type PreviewHintDeps,
@@ -1257,7 +1257,7 @@ export function managementRoutes(deps: ManagementDeps) {
   // pins it so a publish never overwrites it. Body cap is the single-blob limit (25 MB,
   // matching the dashboard's own client cap) — not the whole-archive deploy limit — so a
   // non-browser caller can't feed an arbitrarily large bitmap into the sharp decode.
-  app.put("/:id/preview", sameOrigin, blobBodyLimit, async (c) => {
+  app.put("/:id/preview", sameOrigin, blobBodyLimit(PREVIEW_UPLOAD_MAX_BYTES), async (c) => {
     const cv = await mutableCanvas(c);
     if (cv instanceof Response) return cv;
     const body = new Uint8Array(await c.req.arrayBuffer());
@@ -1594,7 +1594,7 @@ export function managementRoutes(deps: ManagementDeps) {
   // --- Deploy entry points (UI calls these; the engine + result shape is U18/U19) ---
 
   // Paste-HTML quick create: create a canvas, then deploy a single index.html.
-  app.post("/paste", sameOrigin, deployBodyLimit, async (c) => {
+  app.post("/paste", sameOrigin, deployBodyLimit(deps.config.deployLimits), async (c) => {
     const body = z
       .object({
         html: z.string().min(1),
@@ -1659,53 +1659,71 @@ export function managementRoutes(deps: ManagementDeps) {
     }
   });
 
-  app.post("/:id/deploy/zip", sameOrigin, deployBodyLimit, async (c) => {
+  app.post("/:id/deploy/zip", sameOrigin, deployBodyLimit(deps.config.deployLimits), async (c) => {
     const cv = await mutableCanvas(c);
     if (cv instanceof Response) return cv;
     if (cv.status !== "active") return c.json(NOT_ACTIVE, 409);
     const buf = Buffer.from(await c.req.arrayBuffer());
     if (buf.byteLength === 0) return c.json({ code: "EMPTY_DEPLOY", message: "empty body" }, 400);
-    return deployResponse(c, deps.engine, deps.audit, cv, "zip", fromZip(buf), c.get("user").id);
-  });
-
-  app.post("/:id/deploy/folder", sameOrigin, deployBodyLimit, async (c) => {
-    const cv = await mutableCanvas(c);
-    if (cv instanceof Response) return cv;
-    if (cv.status !== "active") return c.json(NOT_ACTIVE, 409);
-    // Each multipart file field's KEY is the file's canvas-relative path.
-    const form = await c.req.parseBody({ all: true });
-    const entries: DeployEntry[] = [];
-    for (const [path, value] of Object.entries(form)) {
-      const files = Array.isArray(value) ? value : [value];
-      for (const f of files) {
-        if (f instanceof File) {
-          entries.push({ path, bytes: new Uint8Array(await f.arrayBuffer()) });
-        }
-      }
-    }
-    return deployResponse(c, deps.engine, deps.audit, cv, "folder", entries, c.get("user").id);
-  });
-
-  // Paste a new index.html as the next version of an EXISTING canvas (the
-  // same-origin sibling of /paste, which is create-only). Mirrors zip/folder.
-  app.post("/:id/deploy/paste", sameOrigin, deployBodyLimit, async (c) => {
-    const cv = await mutableCanvas(c);
-    if (cv instanceof Response) return cv;
-    if (cv.status !== "active") return c.json(NOT_ACTIVE, 409);
-    const body = z
-      .object({ html: z.string().min(1) })
-      .safeParse(await c.req.json().catch(() => ({})));
-    if (!body.success) return c.json({ error: "invalid_body" }, 400);
     return deployResponse(
       c,
       deps.engine,
       deps.audit,
       cv,
-      "paste",
-      fromPasteHtml(body.data.html),
+      "zip",
+      fromZip(buf, deps.config.deployLimits.maxFileBytes),
       c.get("user").id,
     );
   });
+
+  app.post(
+    "/:id/deploy/folder",
+    sameOrigin,
+    deployBodyLimit(deps.config.deployLimits),
+    async (c) => {
+      const cv = await mutableCanvas(c);
+      if (cv instanceof Response) return cv;
+      if (cv.status !== "active") return c.json(NOT_ACTIVE, 409);
+      // Each multipart file field's KEY is the file's canvas-relative path.
+      const form = await c.req.parseBody({ all: true });
+      const entries: DeployEntry[] = [];
+      for (const [path, value] of Object.entries(form)) {
+        const files = Array.isArray(value) ? value : [value];
+        for (const f of files) {
+          if (f instanceof File) {
+            entries.push({ path, bytes: new Uint8Array(await f.arrayBuffer()) });
+          }
+        }
+      }
+      return deployResponse(c, deps.engine, deps.audit, cv, "folder", entries, c.get("user").id);
+    },
+  );
+
+  // Paste a new index.html as the next version of an EXISTING canvas (the
+  // same-origin sibling of /paste, which is create-only). Mirrors zip/folder.
+  app.post(
+    "/:id/deploy/paste",
+    sameOrigin,
+    deployBodyLimit(deps.config.deployLimits),
+    async (c) => {
+      const cv = await mutableCanvas(c);
+      if (cv instanceof Response) return cv;
+      if (cv.status !== "active") return c.json(NOT_ACTIVE, 409);
+      const body = z
+        .object({ html: z.string().min(1) })
+        .safeParse(await c.req.json().catch(() => ({})));
+      if (!body.success) return c.json({ error: "invalid_body" }, 400);
+      return deployResponse(
+        c,
+        deps.engine,
+        deps.audit,
+        cv,
+        "paste",
+        fromPasteHtml(body.data.html),
+        c.get("user").id,
+      );
+    },
+  );
 
   return app;
 }

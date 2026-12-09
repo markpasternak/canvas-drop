@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import type { Entry, ZipFile } from "yauzl";
 import yauzl from "yauzl";
-import { DeployError, LIMITS } from "./errors.js";
+import { DeployError } from "./errors.js";
 
 /** A single file to deploy: its canvas-relative path and raw bytes. */
 export interface DeployEntry {
@@ -68,7 +68,7 @@ function openZip(buffer: Buffer): Promise<ZipFile> {
 }
 
 /** Read one entry's bytes, enforcing the per-file cap even if the header lied. */
-function readEntryBytes(zip: ZipFile, entry: Entry): Promise<Uint8Array> {
+function readEntryBytes(zip: ZipFile, entry: Entry, maxFileBytes: number): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     zip.openReadStream(entry, (err, stream) => {
       if (err || !stream) {
@@ -79,12 +79,12 @@ function readEntryBytes(zip: ZipFile, entry: Entry): Promise<Uint8Array> {
       let total = 0;
       stream.on("data", (chunk: Buffer) => {
         total += chunk.length;
-        if (total > LIMITS.maxFileBytes) {
+        if (total > maxFileBytes) {
           stream.destroy();
           reject(
             new DeployError(
               "ZIP_BOMB_REJECTED",
-              `entry exceeds ${LIMITS.maxFileBytes} bytes while inflating`,
+              `entry exceeds ${maxFileBytes} bytes while inflating`,
               entry.fileName,
             ),
           );
@@ -103,9 +103,10 @@ function readEntryBytes(zip: ZipFile, entry: Entry): Promise<Uint8Array> {
  * time and checks each entry's declared `uncompressedSize` BEFORE inflating, so
  * a zip-bomb is rejected before it can exhaust memory (a post-inflate cap is too
  * late). `lazyEntries` + pulling the next entry only after the consumer has
- * processed the current one keeps the memory bound to a single file.
+ * processed the current one keeps the memory bound to a single file. `maxFileBytes` is
+ * the effective per-file deploy limit (`config.deployLimits.maxFileBytes`).
  */
-export async function* fromZip(buffer: Buffer): AsyncGenerator<DeployEntry> {
+export async function* fromZip(buffer: Buffer, maxFileBytes: number): AsyncGenerator<DeployEntry> {
   const zip = await openZip(buffer);
   const pending: Entry[] = [];
   let ended = false;
@@ -149,14 +150,14 @@ export async function* fromZip(buffer: Buffer): AsyncGenerator<DeployEntry> {
         continue;
       }
       // Pre-inflate zip-bomb guard.
-      if (entry.uncompressedSize > LIMITS.maxFileBytes) {
+      if (entry.uncompressedSize > maxFileBytes) {
         throw new DeployError(
           "ZIP_BOMB_REJECTED",
           `declared size ${entry.uncompressedSize} exceeds the per-file cap`,
           entry.fileName,
         );
       }
-      const bytes = await readEntryBytes(zip, entry);
+      const bytes = await readEntryBytes(zip, entry, maxFileBytes);
       yield { path: entry.fileName, bytes };
       zip.readEntry(); // backpressure: pull the next only after this one is consumed
     }

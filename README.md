@@ -151,7 +151,7 @@ People, public-link availability, usage, quotas, AI providers, and appearance re
 manageable from the dashboard. Configured AI providers and outbound Connections can send
 data to the services you choose.
 
-A canvas can contain up to **100 MB**, **2,000 files**, and **25 MB per file**. The last **10 published versions** are retained. Owners and editors can delete selected history or all previous versions after reviewing a deduplicated space estimate. The current version and retained file references are protected. Version recovery restores the published files; live backend data has its own lifecycle. Use the instance backup tools to protect the full database and stored files.
+By default a canvas can contain up to **100 MB**, **2,000 files**, and **25 MB per file** (configurable with `CANVAS_DROP_MAX_CANVAS_BYTES`, `CANVAS_DROP_MAX_FILES` and `CANVAS_DROP_MAX_FILE_BYTES`). The last **10 published versions** are retained. Owners and editors can delete selected history or all previous versions after reviewing a deduplicated space estimate. The current version and retained file references are protected. Version recovery restores the published files; live backend data has its own lifecycle. Use the instance backup tools to protect the full database and stored files.
 
 - [Configuration reference](https://canvas-drop.com/docs/self-hosting/configuration)
 - [Sharing and access](https://canvas-drop.com/docs/authoring/sharing)

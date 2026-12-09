@@ -17,7 +17,7 @@ import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
 import { memStorage } from "../storage/mem.js";
 import { deployEngine } from "./engine.js";
-import { PublicationConflictError } from "./errors.js";
+import { DEFAULT_DEPLOY_LIMITS, PublicationConflictError } from "./errors.js";
 import type { DeployEntry } from "./ingest.js";
 import { fromZip } from "./ingest.js";
 import type { WaitOptions } from "./publication.js";
@@ -200,7 +200,9 @@ describe("deployEngine", () => {
   it("rejects a zip-slip entry with ZIP_SLIP_REJECTED and writes no version", async () => {
     const { engine, canvas, versions, ownerId } = await setup();
     const zip = Buffer.from(zipSync({ "../escape.txt": enc("evil"), "index.html": enc("ok") }));
-    await expect(engine.deploy(canvas, "zip", fromZip(zip), ownerId)).rejects.toMatchObject({
+    await expect(
+      engine.deploy(canvas, "zip", fromZip(zip, DEFAULT_DEPLOY_LIMITS.maxFileBytes), ownerId),
+    ).rejects.toMatchObject({
       code: "ZIP_SLIP_REJECTED",
     });
     expect((await versions.listByCanvas(canvas.id)).every((v) => v.status !== "ready")).toBe(true);
@@ -209,7 +211,12 @@ describe("deployEngine", () => {
   it("deploys a valid ZIP end-to-end", async () => {
     const { engine, canvas, ownerId } = await setup();
     const zip = Buffer.from(zipSync({ "index.html": enc("<h1>zip</h1>"), "app.js": enc("1") }));
-    const result = await engine.deploy(canvas, "zip", fromZip(zip), ownerId);
+    const result = await engine.deploy(
+      canvas,
+      "zip",
+      fromZip(zip, DEFAULT_DEPLOY_LIMITS.maxFileBytes),
+      ownerId,
+    );
     expect(result.fileCount).toBe(2);
   });
 
@@ -232,6 +239,49 @@ describe("deployEngine", () => {
     await expect(e2.deploy(c2, "folder", tooMany(), o2)).rejects.toMatchObject({
       code: "TOO_MANY_FILES",
     });
+  });
+
+  it("enforces the configured deploy limits instead of the defaults", async () => {
+    const raised = loadConfig({
+      CANVAS_DROP_AUTH_MODE: "dev",
+      CANVAS_DROP_MAX_CANVAS_BYTES: String(60 * 1024 * 1024),
+      CANVAS_DROP_MAX_FILE_BYTES: String(30 * 1024 * 1024),
+      CANVAS_DROP_MAX_FILES: "3",
+    });
+    const { canvases, versions, drafts, storage, canvas, ownerId } = await setup();
+    const engine = deployEngine({
+      config: raised,
+      canvases,
+      versions,
+      drafts,
+      storage,
+      log: silent,
+    });
+    async function* bigButAllowed(): AsyncGenerator<DeployEntry> {
+      yield { path: "index.html", bytes: enc("<h1>ok</h1>") };
+      yield { path: "big.bin", bytes: new Uint8Array(26 * 1024 * 1024) };
+    }
+    const result = await engine.deploy(canvas, "folder", bigButAllowed(), ownerId);
+    expect(result.fileCount).toBe(2);
+
+    async function* overFile(): AsyncGenerator<DeployEntry> {
+      yield { path: "big.bin", bytes: new Uint8Array(31 * 1024 * 1024) };
+    }
+    await expect(engine.deploy(canvas, "folder", overFile(), ownerId)).rejects.toMatchObject({
+      code: "FILE_TOO_LARGE",
+      message: expect.stringContaining("30 MB"),
+    });
+    async function* overTotal(): AsyncGenerator<DeployEntry> {
+      for (let i = 0; i < 3; i++)
+        yield { path: `f${i}.bin`, bytes: new Uint8Array(25 * 1024 * 1024) };
+    }
+    await expect(engine.deploy(canvas, "folder", overTotal(), ownerId)).rejects.toMatchObject({
+      code: "CANVAS_TOO_LARGE",
+      message: expect.stringContaining("60 MB"),
+    });
+    await expect(
+      engine.deploy(canvas, "folder", folder({ a: "1", b: "2", c: "3", d: "4" }), ownerId),
+    ).rejects.toMatchObject({ code: "TOO_MANY_FILES" });
   });
 
   it("warns when a text file appears to contain a canvas API key (§12.1.2 lint)", async () => {

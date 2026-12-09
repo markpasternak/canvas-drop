@@ -1,13 +1,13 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { LIMITS } from "../../../server/src/deploy/errors.js";
+import { DEFAULT_DEPLOY_LIMITS as LIMITS } from "../../../server/src/deploy/errors.js";
 import {
   archiveText,
   compareArchives,
+  DEFAULT_UPLOAD_ARCHIVE_LIMITS,
   readCanvasArchive,
   readUploadArchive,
-  UPLOAD_ARCHIVE_LIMITS,
-  UPLOAD_ARCHIVE_MAX_BYTES,
+  uploadArchiveMaxBytes,
 } from "../lib/canvas-archive.js";
 
 describe("bounded canvas archive inspection", () => {
@@ -53,8 +53,28 @@ describe("bounded canvas archive inspection", () => {
 
 describe("ZIP upload compatibility with draft/deploy limits", () => {
   it("keeps browser upload limits aligned with the authoritative server contract", () => {
-    expect(UPLOAD_ARCHIVE_LIMITS).toEqual(LIMITS);
-    expect(UPLOAD_ARCHIVE_MAX_BYTES).toBe(LIMITS.maxCanvasBytes + 10 * 1024 * 1024);
+    expect(DEFAULT_UPLOAD_ARCHIVE_LIMITS).toEqual(LIMITS);
+    expect(uploadArchiveMaxBytes(LIMITS)).toBe(LIMITS.maxCanvasBytes + 10 * 1024 * 1024);
+  });
+
+  it("applies the instance's configured limits when the server reports them", () => {
+    const raised = {
+      maxCanvasBytes: 500 * 1024 * 1024,
+      maxFileBytes: 100 * 1024 * 1024,
+      maxFiles: 3,
+    };
+    expect(uploadArchiveMaxBytes(raised)).toBe(510 * 1024 * 1024);
+    const bytes = new Uint8Array(30 * 1024 * 1024);
+    const zip = zipSync({ "big.bin": bytes }, { level: 1 });
+    expect(readUploadArchive(zip, raised)[0]?.bytes.length).toBe(bytes.length);
+    expect(() => readUploadArchive(zip)).toThrow(/25 MB per file/);
+    const many = zipSync({
+      "a.html": strToU8("a"),
+      "b.html": strToU8("b"),
+      "c.html": strToU8("c"),
+      "d.html": strToU8("d"),
+    });
+    expect(() => readUploadArchive(many, raised)).toThrow(/3 files/);
   });
 
   it.each([21, 25])(

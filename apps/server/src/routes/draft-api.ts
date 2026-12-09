@@ -138,25 +138,33 @@ export function draftApiRoutes(deps: DraftApiDeps) {
   });
 
   // Write/replace a draft file (raw body bytes — works for text and binary).
-  app.put("/:id/draft/file", sameOrigin, blobBodyLimit, async (c) => {
-    const cv = await mutableCanvas(c);
-    if (cv instanceof Response) return cv;
-    const path = c.req.query("path");
-    if (!path) return c.json({ code: "INVALID_PATH", message: "path required" }, 400);
-    const bytes = new Uint8Array(await c.req.arrayBuffer());
-    // `?mode=create` = "Add a file": refuse to overwrite an existing path (R11) so a
-    // create can never silently truncate the file already there. A plain PUT (autosave,
-    // replace, upload) stays an upsert — guarded per FILE by `If-Draft-File-Hash` (KTD8):
-    // a stale hash is a 409 DRAFT_CONFLICT naming the last writer; an absent header still
-    // refuses when another user wrote the entry last.
-    const mustNotExist = c.req.query("mode") === "create";
-    try {
-      const draft = await deps.drafts.writeFile(cv, path, bytes, { mustNotExist, ...mutation(c) });
-      return viewOf(c, cv, draft);
-    } catch (err) {
-      return deployErr(c, err);
-    }
-  });
+  app.put(
+    "/:id/draft/file",
+    sameOrigin,
+    blobBodyLimit(deps.config.deployLimits.maxFileBytes),
+    async (c) => {
+      const cv = await mutableCanvas(c);
+      if (cv instanceof Response) return cv;
+      const path = c.req.query("path");
+      if (!path) return c.json({ code: "INVALID_PATH", message: "path required" }, 400);
+      const bytes = new Uint8Array(await c.req.arrayBuffer());
+      // `?mode=create` = "Add a file": refuse to overwrite an existing path (R11) so a
+      // create can never silently truncate the file already there. A plain PUT (autosave,
+      // replace, upload) stays an upsert — guarded per FILE by `If-Draft-File-Hash` (KTD8):
+      // a stale hash is a 409 DRAFT_CONFLICT naming the last writer; an absent header still
+      // refuses when another user wrote the entry last.
+      const mustNotExist = c.req.query("mode") === "create";
+      try {
+        const draft = await deps.drafts.writeFile(cv, path, bytes, {
+          mustNotExist,
+          ...mutation(c),
+        });
+        return viewOf(c, cv, draft);
+      } catch (err) {
+        return deployErr(c, err);
+      }
+    },
+  );
 
   app.delete("/:id/draft/file", sameOrigin, async (c) => {
     const cv = await mutableCanvas(c);

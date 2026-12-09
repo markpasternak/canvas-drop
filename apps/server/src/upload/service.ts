@@ -12,7 +12,7 @@ import type { CanvasesRepository } from "../db/repositories/canvases.js";
 import type { UploadSessionsRepository } from "../db/repositories/upload-sessions.js";
 import type { UsersRepository } from "../db/repositories/users.js";
 import type { DeployEngine, DeployResult } from "../deploy/engine.js";
-import { DeployError, LIMITS, PublicationConflictError } from "../deploy/errors.js";
+import { DeployError, formatLimitBytes, PublicationConflictError } from "../deploy/errors.js";
 import { type FileInput, fromFilesArray } from "../deploy/ingest.js";
 import {
   alreadyCurrentOutcome,
@@ -126,8 +126,11 @@ export function uploadService(deps: UploadServiceDeps) {
   async function stageOne(session: UploadSession, hash: string, bytes: Uint8Array): Promise<void> {
     // Per-file cap on the ACTUAL bytes — both staging channels share it (the HTTP
     // route also has a body limit; the MCP add_files channel relies on this).
-    if (bytes.byteLength > LIMITS.maxFileBytes) {
-      throw new DeployError("FILE_TOO_LARGE", `staged blob exceeds ${LIMITS.maxFileBytes} bytes`);
+    if (bytes.byteLength > deps.config.deployLimits.maxFileBytes) {
+      throw new DeployError(
+        "FILE_TOO_LARGE",
+        `staged blob exceeds ${deps.config.deployLimits.maxFileBytes} bytes`,
+      );
     }
     const actual = createHash("sha256").update(bytes).digest("hex");
     if (actual !== hash) {
@@ -226,16 +229,25 @@ export function uploadService(deps: UploadServiceDeps) {
       // so a lying declared size can't slip the cap — this is just early rejection).
       let declaredBytes = 0;
       for (const e of Object.values(manifest)) {
-        if (e.size > LIMITS.maxFileBytes) {
-          throw new DeployError("FILE_TOO_LARGE", `a file exceeds ${LIMITS.maxFileBytes} bytes`);
+        if (e.size > deps.config.deployLimits.maxFileBytes) {
+          throw new DeployError(
+            "FILE_TOO_LARGE",
+            `a file exceeds ${deps.config.deployLimits.maxFileBytes} bytes`,
+          );
         }
         declaredBytes += e.size;
       }
-      if (Object.keys(manifest).length > LIMITS.maxFiles) {
-        throw new DeployError("TOO_MANY_FILES", "manifest exceeds 2000 files");
+      if (Object.keys(manifest).length > deps.config.deployLimits.maxFiles) {
+        throw new DeployError(
+          "TOO_MANY_FILES",
+          `manifest exceeds ${deps.config.deployLimits.maxFiles} files`,
+        );
       }
-      if (declaredBytes > LIMITS.maxCanvasBytes) {
-        throw new DeployError("CANVAS_TOO_LARGE", "manifest exceeds 100 MB total");
+      if (declaredBytes > deps.config.deployLimits.maxCanvasBytes) {
+        throw new DeployError(
+          "CANVAS_TOO_LARGE",
+          `manifest exceeds ${formatLimitBytes(deps.config.deployLimits.maxCanvasBytes)} total`,
+        );
       }
 
       // Content-addressed diff: only request hashes not already in this canvas's
@@ -403,13 +415,19 @@ export function uploadService(deps: UploadServiceDeps) {
         if (paths.length === 0) throw new DeployError("EMPTY_DEPLOY", "no deployable files");
 
         const fileCount = paths.length;
-        if (fileCount > LIMITS.maxFiles) {
-          throw new DeployError("TOO_MANY_FILES", "upload exceeds 2000 files");
+        if (fileCount > deps.config.deployLimits.maxFiles) {
+          throw new DeployError(
+            "TOO_MANY_FILES",
+            `upload exceeds ${deps.config.deployLimits.maxFiles} files`,
+          );
         }
         let totalBytes = 0;
         for (const entry of Object.values(manifest)) totalBytes += entry.size;
-        if (totalBytes > LIMITS.maxCanvasBytes) {
-          throw new DeployError("CANVAS_TOO_LARGE", "upload exceeds 100 MB total");
+        if (totalBytes > deps.config.deployLimits.maxCanvasBytes) {
+          throw new DeployError(
+            "CANVAS_TOO_LARGE",
+            `upload exceeds ${formatLimitBytes(deps.config.deployLimits.maxCanvasBytes)} total`,
+          );
         }
 
         // Assert every referenced blob is present AND its stored size is the declared

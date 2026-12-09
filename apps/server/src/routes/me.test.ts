@@ -8,9 +8,14 @@ interface MeBody {
   id: string;
   orgs: Array<{ id: string; name: string }>;
   isGuest: boolean;
+  deployLimits: { maxCanvasBytes: number; maxFileBytes: number; maxFiles: number };
 }
 
-function appWith(orgIds: Set<string>, tenancyActive: boolean) {
+function appWith(
+  orgIds: Set<string>,
+  tenancyActive: boolean,
+  deployLimits?: { maxCanvasBytes: number; maxFileBytes: number; maxFiles: number },
+) {
   const app = new Hono<AppEnv>();
   app.use("*", async (c, next) => {
     c.set("user", {
@@ -37,10 +42,32 @@ function appWith(orgIds: Set<string>, tenancyActive: boolean) {
         },
       },
       tenancyActive,
+      deployLimits,
     }),
   );
   return app;
 }
+
+describe("meRoutes — deploy limits", () => {
+  it("reports the default deploy limits when none are configured", async () => {
+    const body = (await (await appWith(new Set(), false).request("/")).json()) as MeBody;
+    expect(body.deployLimits).toEqual({
+      maxCanvasBytes: 100 * 1024 * 1024,
+      maxFileBytes: 25 * 1024 * 1024,
+      maxFiles: 2000,
+    });
+  });
+
+  it("reports the configured deploy limits", async () => {
+    const limits = {
+      maxCanvasBytes: 500 * 1024 * 1024,
+      maxFileBytes: 100 * 1024 * 1024,
+      maxFiles: 9,
+    };
+    const body = (await (await appWith(new Set(), false, limits).request("/")).json()) as MeBody;
+    expect(body.deployLimits).toEqual(limits);
+  });
+});
 
 describe("meRoutes — tenancy (plan 002 U6)", () => {
   it("a member exposes their orgs and is not a guest", async () => {

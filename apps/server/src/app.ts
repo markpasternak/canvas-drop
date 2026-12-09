@@ -701,6 +701,7 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
       linkPreviewDefault: () => settingsSvc.effectiveLinkPreviewDefault(),
       orgs,
       tenancyActive: !!deps.config.org.name,
+      deployLimits: deps.config.deployLimits,
       otherAccounts: accountsDeps ? (c) => otherAccountSummaries(accountsDeps, c) : undefined,
     }),
   );

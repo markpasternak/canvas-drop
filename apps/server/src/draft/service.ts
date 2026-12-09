@@ -13,7 +13,7 @@ import type { UploadSessionsRepository } from "../db/repositories/upload-session
 import type { UsersRepository } from "../db/repositories/users.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { createPendingVersionWithRetry, KEEP_VERSIONS } from "../deploy/constants.js";
-import { DeployError, DraftConflictError, LIMITS } from "../deploy/errors.js";
+import { DeployError, DraftConflictError, formatLimitBytes } from "../deploy/errors.js";
 import { normalizeEntryPath } from "../deploy/validate.js";
 import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
@@ -283,8 +283,12 @@ export function draftService(deps: DraftServiceDeps) {
         throw new DeployError("INVALID_PATH", `not a writable file path: ${rawPath}`, rawPath);
       }
       const size = bytes.byteLength;
-      if (size > LIMITS.maxFileBytes) {
-        throw new DeployError("FILE_TOO_LARGE", `${path} exceeds 25 MB`, path);
+      if (size > deps.config.deployLimits.maxFileBytes) {
+        throw new DeployError(
+          "FILE_TOO_LARGE",
+          `${path} exceeds ${formatLimitBytes(deps.config.deployLimits.maxFileBytes)}`,
+          path,
+        );
       }
       const hash = sha256(bytes);
       const mime = mimeFor(path).contentType;
@@ -315,11 +319,17 @@ export function draftService(deps: DraftServiceDeps) {
           ...(opts.actor ? { updatedBy: opts.actor, updatedAt: Date.now() } : {}),
         };
         const stats = manifestStats(next);
-        if (stats.totalBytes > LIMITS.maxCanvasBytes) {
-          throw new DeployError("CANVAS_TOO_LARGE", "draft exceeds 100 MB total");
+        if (stats.totalBytes > deps.config.deployLimits.maxCanvasBytes) {
+          throw new DeployError(
+            "CANVAS_TOO_LARGE",
+            `draft exceeds ${formatLimitBytes(deps.config.deployLimits.maxCanvasBytes)} total`,
+          );
         }
-        if (stats.fileCount > LIMITS.maxFiles) {
-          throw new DeployError("TOO_MANY_FILES", `draft exceeds ${LIMITS.maxFiles} files`);
+        if (stats.fileCount > deps.config.deployLimits.maxFiles) {
+          throw new DeployError(
+            "TOO_MANY_FILES",
+            `draft exceeds ${deps.config.deployLimits.maxFiles} files`,
+          );
         }
         return next;
       });

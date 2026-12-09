@@ -26,6 +26,7 @@ import { deployApiRoutes } from "./deploy-api.js";
 
 const silent = pino({ level: "silent" });
 const config: Config = loadConfig({ CANVAS_DROP_AUTH_MODE: "dev" });
+const baseConfig = config;
 const enc = (s: string) => new TextEncoder().encode(s);
 async function jsonOf<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
@@ -620,7 +621,8 @@ describe.each(DIALECTS)("deployApiRoutes — deployment coordination [%s]", (dia
   const zipOf = (files: Record<string, string>) =>
     Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([p, b]) => [p, enc3(b)]))));
 
-  async function setup(opts: { deployPerMin?: number } = {}) {
+  async function setup(opts: { deployPerMin?: number; config?: Config } = {}) {
+    const config = opts.config ?? baseConfig;
     client = await makeTestDb(dialect);
     const users = usersRepository(client);
     const canvases = canvasesRepository(client);
@@ -1059,6 +1061,30 @@ describe.each(DIALECTS)("deployApiRoutes — deployment coordination [%s]", (dia
     expect(f2.status).toBe(200);
     expect(f2.body).toMatchObject({ outcome: "already_current", versionId: f1.body.versionId });
     expect(await t.deployAudits()).toBe(1);
+  });
+
+  it("the deploy body and blob limits follow the configured deploy limits", async () => {
+    const small = loadConfig({
+      CANVAS_DROP_AUTH_MODE: "dev",
+      CANVAS_DROP_MAX_CANVAS_BYTES: String(64 * 1024),
+      CANVAS_DROP_MAX_FILE_BYTES: String(32 * 1024),
+    });
+    const t = await setup({ config: small });
+    const a = await t.mkCanvas();
+    // A whole-archive body past canvas cap + 10 MB framing headroom is refused unbuffered.
+    const huge = await t.app.request(`/v1/canvases/${a.id}/deploy`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${a.key}` },
+      body: new Uint8Array(64 * 1024 + 10 * 1024 * 1024 + 1),
+    });
+    expect(huge.status).toBe(413);
+    expect((await huge.json()) as Record<string, unknown>).toMatchObject({
+      code: "CANVAS_TOO_LARGE",
+    });
+    // Inside the body limit, the engine enforces the configured per-file cap.
+    const big = await t.put(a.id, a.key, { "index.html": "ok", "big.txt": "x".repeat(40 * 1024) });
+    expect(big.status).toBe(400);
+    expect(big.body.code).toBe("ZIP_BOMB_REJECTED");
   });
 
   it("an oversized finalize body is refused with 413 INVALID_REQUEST before it is buffered", async () => {
