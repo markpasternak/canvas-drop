@@ -28,6 +28,10 @@ FROM node:26.13.0-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV CANVAS_DROP_PORT=3000
+# The app binds loopback by default; inside a container it must listen on all
+# interfaces so the proxy container (or a `-p 127.0.0.1:3000:3000` publish) can
+# reach it. The host-side publish decides who can actually connect.
+ENV CANVAS_DROP_HOST=0.0.0.0
 
 # Dedicated non-root user (§8.3 — no root in the runtime).
 RUN groupadd --system --gid 1001 canvasdrop \

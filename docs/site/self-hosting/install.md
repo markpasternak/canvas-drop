@@ -204,6 +204,7 @@ comments. What the image fixes:
 |---|---|
 | `NODE_ENV` | `production` (`dev` auth is refused; configure `proxy` or `oidc`) |
 | `CANVAS_DROP_PORT` | `3000` (`EXPOSE 3000`) |
+| `CANVAS_DROP_HOST` | `0.0.0.0` (inside the container; publish the port on `127.0.0.1` on the host) |
 | Runtime user | `canvasdrop`, uid/gid 1001, non-root |
 | `VOLUME /data` | writable, owned by the app user; `CANVAS_DROP_SQLITE_PATH=/data/canvasdrop.db`, `CANVAS_DROP_STORAGE_PATH=/data/storage` |
 | `CANVAS_DROP_DASHBOARD_DIST` | `/app/apps/dashboard/dist` |

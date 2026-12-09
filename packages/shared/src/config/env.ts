@@ -134,6 +134,10 @@ const rawSchema = z
     // `{slug}.example.com` but the API is routed at `api.example.com`). The MCP tools
     // advertise endpoints built from this so agents never have to guess the host.
     CANVAS_DROP_API_BASE_URL: z.url().optional(),
+    // Listen address. Loopback by default so the app is reachable only through the
+    // reverse proxy on the same host; set `0.0.0.0` (or `::`) when the proxy lives
+    // elsewhere, e.g. in another container (the Docker image presets `0.0.0.0`).
+    CANVAS_DROP_HOST: z.string().trim().min(1).optional().default("127.0.0.1"),
     CANVAS_DROP_PORT: num(3000),
     CANVAS_DROP_SESSION_SECRET: z.string().optional(),
     CANVAS_DROP_ADMIN_EMAILS: csv(),
@@ -492,6 +496,7 @@ const rawSchema = z
       designSkin: r.CANVAS_DROP_DESIGN_SKIN,
       // Falls back to baseUrl when no dedicated API host is configured.
       apiBaseUrl: r.CANVAS_DROP_API_BASE_URL ?? r.CANVAS_DROP_BASE_URL,
+      host: r.CANVAS_DROP_HOST,
       port: r.CANVAS_DROP_PORT,
       sessionSecret: r.CANVAS_DROP_SESSION_SECRET ?? "dev-insecure-session-secret",
       adminEmails,
