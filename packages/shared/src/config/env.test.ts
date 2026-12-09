@@ -49,6 +49,13 @@ describe("loadConfig", () => {
     expect(cfg.org.domains).toEqual(["acme.com", "partner.example"]);
   });
 
+  it("binds loopback by default and honors CANVAS_DROP_HOST", () => {
+    expect(loadConfig({}).host).toBe("127.0.0.1");
+    expect(loadConfig(devEnv({ CANVAS_DROP_HOST: "0.0.0.0" })).host).toBe("0.0.0.0");
+    expect(loadConfig(devEnv({ CANVAS_DROP_HOST: " :: " })).host).toBe("::");
+    expect(() => loadConfig(devEnv({ CANVAS_DROP_HOST: "  " }))).toThrow(ConfigError);
+  });
+
   it("defaults the design skin to editorial and validates the enum", () => {
     expect(loadConfig({}).designSkin).toBe("editorial");
     expect(loadConfig(devEnv({ CANVAS_DROP_DESIGN_SKIN: "workshop" })).designSkin).toBe("workshop");

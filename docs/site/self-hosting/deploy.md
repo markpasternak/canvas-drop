@@ -198,7 +198,8 @@ docker build -t canvas-drop .
 The image's operational contract:
 
 - **Entry:** `node --conditions=node-dist apps/server/dist/index.js`, with
-  `NODE_ENV=production`, `CANVAS_DROP_PORT=3000` (`EXPOSE 3000`), and
+  `NODE_ENV=production`, `CANVAS_DROP_PORT=3000` (`EXPOSE 3000`),
+  `CANVAS_DROP_HOST=0.0.0.0` (so the port can be published), and
   `CANVAS_DROP_DASHBOARD_DIST=/app/apps/dashboard/dist` preset. Because `NODE_ENV` is
   `production`, `dev` auth is refused; configure `proxy` or `oidc`.
 - **State:** `VOLUME /data`, pre-created and owned by the non-root user. In-image
@@ -288,8 +289,11 @@ without `tsx`.
 
 Supply configuration through the process manager, not a `.env` file; only `pnpm dev`
 reads `.env`. A systemd unit with `EnvironmentFile=` and a TLS proxy in front (Caddy,
-nginx, a tunnel) is enough for a small instance on one box: the app binds a local port
-(default `3000`) and the proxy reverse-proxies to it under the contract above. If the
+nginx, a tunnel) is enough for a small instance on one box: the app binds
+`127.0.0.1:3000` by default (`CANVAS_DROP_HOST`, `CANVAS_DROP_PORT`), so only the local
+proxy can reach it, and the proxy reverse-proxies to it under the contract above. Set
+`CANVAS_DROP_HOST=0.0.0.0` only when the proxy runs on another machine, and firewall
+the port. If the
 port is already bound, the process prints a hint and exits `1` rather than retrying.
 
 ## Health, boot, and upgrades

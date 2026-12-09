@@ -207,16 +207,19 @@ async function main() {
     },
   });
 
-  const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
+  // Bind the configured address (loopback by default): the app is meant to sit behind
+  // a reverse proxy on the same host, so it should not answer on public interfaces.
+  const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
     rootLogger.info(
       {
+        host: info.address,
         port: info.port,
         urlMode: config.urlMode,
         db: config.db.driver,
         storage: config.storage.driver,
         auth: config.auth.mode,
       },
-      `canvas-drop listening on http://localhost:${info.port}`,
+      `canvas-drop listening on http://${config.host.includes(":") ? `[${config.host}]` : config.host}:${info.port}`,
     );
   });
 

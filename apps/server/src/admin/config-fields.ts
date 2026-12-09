@@ -126,6 +126,16 @@ export const CONFIG_FIELDS: readonly ConfigField[] = [
     fromConfig: (c) => c.apiBaseUrl,
   },
   {
+    key: "core.host",
+    env: "CANVAS_DROP_HOST",
+    group: "Core",
+    label: "Listen address",
+    type: "string",
+    secret: false,
+    editable: false,
+    fromConfig: (c) => c.host,
+  },
+  {
     key: "core.port",
     env: "CANVAS_DROP_PORT",
     group: "Core",
