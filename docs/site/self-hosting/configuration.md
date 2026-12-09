@@ -337,6 +337,24 @@ reachable before sign-in (`/auth/*` and a canvas's password form) are capped at 
 process. When the queue behind them is full, the gate answers `503` with
 `Retry-After: 2`.
 
+## Deploy size limits
+
+Every way of publishing a canvas (dashboard upload, the editor, the Deploy API, staged
+uploads and MCP) enforces the same three limits. The dashboard reads them from the
+server, so raising them here is enough.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CANVAS_DROP_MAX_CANVAS_BYTES` | `104857600` (100 MB) | Total bytes of one canvas version. A ZIP deploy body may be up to this plus 10 MB of archive overhead. |
+| `CANVAS_DROP_MAX_FILE_BYTES` | `26214400` (25 MB) | Bytes of any single file. Also caps one upload to the runtime Files primitive. Must not exceed the canvas limit. |
+| `CANVAS_DROP_MAX_FILES` | `2000` | Files in one canvas version. |
+
+Values are plain byte counts (`524288000` is 500 MB). A ZIP or single-call deploy is held
+in memory while the server reads it, so keep the canvas limit well below the host's free
+RAM. Staged uploads send one file at a time and avoid that. A reverse proxy or CDN in
+front may cap request bodies on its own (see [CDN](/docs/self-hosting/cdn)). Custom
+preview images stay capped at 25 MB whatever these are set to.
+
 ## AI (optional)
 
 The AI primitive is off until a provider key is present, from `CANVAS_DROP_AI_API_KEY` or a

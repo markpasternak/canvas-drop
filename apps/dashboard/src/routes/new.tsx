@@ -21,7 +21,13 @@ import { SlugField } from "../components/SlugField.js";
 import { InlineNotice, PageHeader } from "../components/Surface.js";
 import { Toggle } from "../components/Toggle.js";
 import { ApiError, api, type DraftView } from "../lib/api.js";
-import { archivePath, readUploadArchive, UPLOAD_ARCHIVE_MAX_BYTES } from "../lib/canvas-archive.js";
+import {
+  archivePath,
+  DEFAULT_UPLOAD_ARCHIVE_LIMITS,
+  formatMb,
+  readUploadArchive,
+  uploadArchiveMaxBytes,
+} from "../lib/canvas-archive.js";
 import { cn } from "../lib/cn.js";
 import {
   applyCreateAudience,
@@ -300,11 +306,12 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
       if (kind === "zip") {
         const file = files[0];
         if (!file) return;
-        if (file.size > UPLOAD_ARCHIVE_MAX_BYTES)
+        const limits = me?.deployLimits ?? DEFAULT_UPLOAD_ARCHIVE_LIMITS;
+        if (file.size > uploadArchiveMaxBytes(limits))
           throw new Error(
-            "ZIP uploads are limited to 110 MB, with 100 MB of expanded canvas files.",
+            `ZIP uploads are limited to ${formatMb(uploadArchiveMaxBytes(limits))}, with ${formatMb(limits.maxCanvasBytes)} of expanded canvas files.`,
           );
-        const entries = readUploadArchive(new Uint8Array(await file.arrayBuffer()));
+        const entries = readUploadArchive(new Uint8Array(await file.arrayBuffer()), limits);
         await stageDraft(
           entries.map((entry) => ({ path: entry.path, body: new Blob([entry.bytes]) })),
         );

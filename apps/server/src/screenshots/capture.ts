@@ -272,6 +272,11 @@ export async function captureCanvas(input: CaptureInput): Promise<CaptureResult>
  *  hundreds of MB of raw bitmap on a small VPS). The caller turns the throw into a 400. */
 const MAX_INPUT_PIXELS = 40_000_000;
 
+/** Max bytes of an owner-uploaded custom preview image (HTTP PUT /:id/preview and MCP
+ *  set_canvas_preview). Fixed on purpose: it bounds the sharp decode input, so it does
+ *  not follow the configurable deploy per-file limit. */
+export const PREVIEW_UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+
 /** sharp: PNG master → one WebP per rendition (`cover` crop to each target size). */
 export async function encodeRenditions(masterPng: Uint8Array): Promise<CaptureResult> {
   const out = {} as CaptureResult;

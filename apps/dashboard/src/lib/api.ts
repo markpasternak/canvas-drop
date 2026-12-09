@@ -49,6 +49,10 @@ export interface Me {
    *  off, title (title + description) or cover (also the custom cover). Optional on the
    *  wire for resilience; absent ⇒ off. Presentation only. */
   linkPreviewDefault?: LinkPreviewDefault;
+  /** The instance's deploy size limits (server config). Optional on the wire for
+   *  resilience; absent ⇒ the defaults (100 MB / 25 MB / 2,000 files). UX only — the
+   *  server enforces them on every deploy path. */
+  deployLimits?: { maxCanvasBytes: number; maxFileBytes: number; maxFiles: number };
   /** The caller's orgs (plan 002 U6) for the Personal/Org workspace switcher. Server-
    *  resolved; empty ⇒ the caller has no org (Personal only). UX state — the server
    *  re-derives membership on every request, so the active workspace can never widen a
@@ -622,9 +626,9 @@ export const SHARED_PAGE_SIZE = 30;
 /** Human/agent-readable hints for the stable deploy + management error codes. */
 const HINTS: Record<string, string> = {
   EMPTY_DEPLOY: "The upload was empty — add at least an index.html.",
-  TOO_MANY_FILES: "Too many files — a canvas allows up to 2,000.",
-  FILE_TOO_LARGE: "A file exceeds the 25 MB per-file limit.",
-  CANVAS_TOO_LARGE: "The canvas exceeds the 100 MB total limit.",
+  TOO_MANY_FILES: "Too many files for this canvas.",
+  FILE_TOO_LARGE: "A file exceeds the per-file size limit.",
+  CANVAS_TOO_LARGE: "The canvas exceeds the total size limit.",
   ZIP_SLIP_REJECTED: "The ZIP contained an unsafe path (`..` or absolute).",
   ZIP_BOMB_REJECTED: "The ZIP's declared size is implausibly large.",
   INVALID_ZIP: "The file isn't a valid ZIP archive.",

@@ -78,7 +78,7 @@ export function canvasFilesRoutes(deps: CanvasFilesDeps): Hono<AppEnv> {
       .catch(() => {});
   };
 
-  app.post("/", blobBodyLimit, async (c) => {
+  app.post("/", blobBodyLimit(deps.config.deployLimits.maxFileBytes), async (c) => {
     const cv = canvas(c);
     let file: unknown;
     let scope: string;

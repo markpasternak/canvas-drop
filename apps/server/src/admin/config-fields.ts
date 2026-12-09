@@ -627,7 +627,7 @@ export const CONFIG_FIELDS: readonly ConfigField[] = [
     key: "quota.files.bytes.file",
     env: "—",
     group: "Limits",
-    label: "Max file bytes",
+    label: "Files primitive: max file bytes",
     type: "number",
     secret: false,
     editable: true,
@@ -638,13 +638,32 @@ export const CONFIG_FIELDS: readonly ConfigField[] = [
     key: "quota.files.bytes.canvas",
     env: "—",
     group: "Limits",
-    label: "Max canvas bytes",
+    label: "Files primitive: max canvas bytes",
     type: "number",
     secret: false,
     editable: true,
     settingKey: "quota.files.bytes.canvas",
     fromConfig: () => MAX_CANVAS_BYTES,
   },
+  ...(
+    [
+      ["maxCanvasBytes", "CANVAS_DROP_MAX_CANVAS_BYTES", "Deploy: max canvas bytes"],
+      ["maxFileBytes", "CANVAS_DROP_MAX_FILE_BYTES", "Deploy: max file bytes"],
+      ["maxFiles", "CANVAS_DROP_MAX_FILES", "Deploy: max files"],
+    ] as const
+  ).map(
+    ([property, env, label]): ConfigField => ({
+      key: `deployLimits.${property}`,
+      env,
+      group: "Limits",
+      label,
+      help: "Read-only deploy size limit enforced on every publish path; change the environment and restart.",
+      type: "number",
+      secret: false,
+      editable: false,
+      fromConfig: (c) => c.deployLimits[property],
+    }),
+  ),
   // Rate limits are read-only for now: they're read on every request's hot path;
   // live-editing them is a deliberate follow-up.
   {

@@ -72,7 +72,6 @@ import type { UsersRepository } from "../db/repositories/users.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { isUniqueViolation, SLUG_UNIQUE } from "../db/unique-violation.js";
 import type { DeployEngine } from "../deploy/engine.js";
-import { LIMITS } from "../deploy/errors.js";
 import { fromFilesArray, fromZip } from "../deploy/ingest.js";
 import { currentVersionView } from "../deploy/publication.js";
 import type { DraftService } from "../draft/service.js";
@@ -80,7 +79,7 @@ import type { InviteService } from "../invites/service.js";
 import type { Logger } from "../log/logger.js";
 import { searchPersonSuggestions } from "../people/search.js";
 import type { RealtimeHub } from "../realtime/hub.js";
-import { encodeRenditions } from "../screenshots/capture.js";
+import { encodeRenditions, PREVIEW_UPLOAD_MAX_BYTES } from "../screenshots/capture.js";
 import { deletePreviewRenditions, keepScreenshotAsCover } from "../screenshots/custom-preview.js";
 import {
   type PreviewHintDeps,
@@ -829,7 +828,13 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
           // DeployError (caught below) cover malformed input.
           const buffer = Buffer.from(zipBase64 as string, "base64");
           if (buffer.byteLength === 0) return fail("empty deploy");
-          result = await deps.engine.deploy(cv, "api", fromZip(buffer), caller.userId, commit);
+          result = await deps.engine.deploy(
+            cv,
+            "api",
+            fromZip(buffer, deps.config.deployLimits.maxFileBytes),
+            caller.userId,
+            commit,
+          );
         }
         // An already_current result created and activated nothing (R3 / KTD7): no audit event.
         if (result.outcome === "published") {
@@ -1681,8 +1686,8 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
       // Cap the decoded bytes BEFORE handing them to sharp — sharp bounds the decoded
       // pixel count, not the compressed input size, so a large valid encode would
       // otherwise allocate freely. Mirrors the HTTP PUT /:id/preview body limit.
-      if (bytes.byteLength > LIMITS.maxFileBytes) {
-        return fail("IMAGE_TOO_LARGE: image exceeds the per-file limit");
+      if (bytes.byteLength > PREVIEW_UPLOAD_MAX_BYTES) {
+        return fail("IMAGE_TOO_LARGE: image exceeds the preview image limit");
       }
       let renditions: Awaited<ReturnType<typeof encodeRenditions>>;
       try {

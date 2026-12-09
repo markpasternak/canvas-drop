@@ -20,7 +20,7 @@ import {
   KEEP_VERSIONS,
   PENDING_VERSION_TTL_MS,
 } from "./constants.js";
-import { DeployError, LIMITS, PublicationConflictError } from "./errors.js";
+import { DeployError, formatLimitBytes, PublicationConflictError } from "./errors.js";
 import type { DeployEntry } from "./ingest.js";
 import {
   alreadyCurrentOutcome,
@@ -211,16 +211,26 @@ export function deployEngine(deps: DeployEngineDeps) {
           if (path === null) continue; // dotfile / directory marker — stripped
 
           const size = entry.bytes.byteLength;
-          if (size > LIMITS.maxFileBytes) {
-            throw new DeployError("FILE_TOO_LARGE", `${path} exceeds 25 MB`, path);
+          if (size > deps.config.deployLimits.maxFileBytes) {
+            throw new DeployError(
+              "FILE_TOO_LARGE",
+              `${path} exceeds ${formatLimitBytes(deps.config.deployLimits.maxFileBytes)}`,
+              path,
+            );
           }
           totalBytes += size;
-          if (totalBytes > LIMITS.maxCanvasBytes) {
-            throw new DeployError("CANVAS_TOO_LARGE", "deploy exceeds 100 MB total");
+          if (totalBytes > deps.config.deployLimits.maxCanvasBytes) {
+            throw new DeployError(
+              "CANVAS_TOO_LARGE",
+              `deploy exceeds ${formatLimitBytes(deps.config.deployLimits.maxCanvasBytes)} total`,
+            );
           }
           fileCount++;
-          if (fileCount > LIMITS.maxFiles) {
-            throw new DeployError("TOO_MANY_FILES", "deploy exceeds 2000 files");
+          if (fileCount > deps.config.deployLimits.maxFiles) {
+            throw new DeployError(
+              "TOO_MANY_FILES",
+              `deploy exceeds ${deps.config.deployLimits.maxFiles} files`,
+            );
           }
 
           const mime = mimeFor(path);

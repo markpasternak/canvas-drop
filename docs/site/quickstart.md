@@ -121,7 +121,7 @@ HTML file sits elsewhere serves that file instead):
 </html>
 ```
 
-Limits: 100 MB per canvas, 25 MB per file, 2 000 files. Each publish creates an
+Default limits: 100 MB per canvas, 25 MB per file, 2 000 files (the instance operator can change them). Each publish creates an
 immutable version; the last 10 are kept, and identical files are stored once.
 
 ## Give it a backend (optional)

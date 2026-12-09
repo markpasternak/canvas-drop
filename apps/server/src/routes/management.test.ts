@@ -1968,6 +1968,7 @@ describe("managementRoutes", () => {
       "avatarUrl",
       "baseUrl",
       "canPublishPublic",
+      "deployLimits",
       "designSkin",
       "email",
       "id",

@@ -131,7 +131,9 @@ root, at the CDN.
 
 CDNs cap proxied request bodies (Cloudflare Free/Pro: **100 MB**). Canvas deploys POST
 file bytes; large uploads through a proxied hostname can `413` at the edge. If that bites,
-route the deploy/upload host DNS-only (un-proxied) or raise your CDN plan.
+route the deploy/upload host DNS-only (un-proxied) or raise your CDN plan. The same applies
+if you raise the app's own deploy limits (`CANVAS_DROP_MAX_CANVAS_BYTES`, see
+[Configuration](/docs/self-hosting/configuration#deploy-size-limits)).
 
 ## Checklist
 

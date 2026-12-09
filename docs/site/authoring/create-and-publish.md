@@ -103,7 +103,7 @@ If a direct publish (folder, ZIP, paste, or API) lands while the draft has unpub
 
 | Rule | Detail |
 |---|---|
-| Size | 100 MB per canvas, 25 MB per file, 2000 files. Over the cap fails with `CANVAS_TOO_LARGE`, `FILE_TOO_LARGE`, or `TOO_MANY_FILES`. |
+| Size | 100 MB per canvas, 25 MB per file, 2000 files by default (your instance may set other limits). Over the cap fails with `CANVAS_TOO_LARGE`, `FILE_TOO_LARGE`, or `TOO_MANY_FILES`. |
 | Dotfiles | Files and directories whose name starts with `.` (`.git`, `.env`, `.DS_Store`) are dropped from every publish. |
 | Home page | `index.html` at the root is the home page. If there is no `index.html` but exactly one HTML file, that file is served at the root and the Overview tab reports an inferred home page. No `index.html` and zero or several HTML files means the root returns 404 and the Overview tab shows **Root page missing**. |
 | Single-page app mode | Off by default. Turn it on under **Settings** → URL & routing to serve the home page for any path that does not match a file (or a directory's own `index.html`), for client-side routing. |

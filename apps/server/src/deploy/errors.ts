@@ -108,12 +108,30 @@ function describeConflict(c: DraftConflictError["conflict"]): string {
     : `${c.path} was changed by ${who} at ${when}; reload it before saving again.`;
 }
 
-/** Deploy limits (§6.1.18). */
-export const LIMITS = {
+/** Deploy size limits (§6.1.18): the shape of `config.deployLimits`. */
+export interface DeployLimits {
+  readonly maxCanvasBytes: number;
+  readonly maxFileBytes: number;
+  readonly maxFiles: number;
+}
+
+/**
+ * The default deploy limits, matching the config defaults for
+ * `CANVAS_DROP_MAX_CANVAS_BYTES` / `_MAX_FILE_BYTES` / `_MAX_FILES`. Enforcement always
+ * reads the effective values from `config.deployLimits`; this constant exists for
+ * tests and the dashboard parity check.
+ */
+export const DEFAULT_DEPLOY_LIMITS: DeployLimits = {
   maxCanvasBytes: 100 * 1024 * 1024, // 100 MB total
   maxFileBytes: 25 * 1024 * 1024, // 25 MB / file
   maxFiles: 2000,
-} as const;
+};
+
+/** Human-readable size for a limit message, e.g. `100 MB` or `2.5 MB`. */
+export function formatLimitBytes(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  return `${Number.isInteger(mb) ? mb : Number(mb.toFixed(1))} MB`;
+}
 
 /**
  * A deployment-coordination conflict (R4 / R9): the live site is unchanged and the caller

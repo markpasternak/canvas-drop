@@ -173,6 +173,14 @@ const rawSchema = z
     CANVAS_DROP_RATELIMIT_LOGIN_PER_MIN: posInt(10),
     CANVAS_DROP_RATELIMIT_PASSWORD_GATE_PER_MIN: posInt(5),
 
+    // Deploy size limits (§6.1.18). Every deploy path (ZIP/folder/paste upload, the
+    // staged upload channel, the draft editor, MCP) enforces the same three numbers,
+    // and the dashboard reads them from /api/me. Whole-archive bodies are buffered in
+    // memory, so size the canvas cap to the host's RAM.
+    CANVAS_DROP_MAX_CANVAS_BYTES: posInt(100 * 1024 * 1024),
+    CANVAS_DROP_MAX_FILE_BYTES: posInt(25 * 1024 * 1024),
+    CANVAS_DROP_MAX_FILES: posInt(2000),
+
     // Serving / CDN. How long (seconds) a SHARED cache (a CDN/proxy in front) may hold
     // a *publicly* reachable canvas's HTML — the `public_link`, no-password rung, the
     // only rung an anonymous request can reach. Emitted as `s-maxage`; the browser
@@ -439,6 +447,15 @@ const rawSchema = z
       }
     }
 
+    // A single file can never be larger than the whole canvas it belongs to.
+    if (r.CANVAS_DROP_MAX_FILE_BYTES > r.CANVAS_DROP_MAX_CANVAS_BYTES) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["CANVAS_DROP_MAX_FILE_BYTES"],
+        message: "must not exceed CANVAS_DROP_MAX_CANVAS_BYTES",
+      });
+    }
+
     // allowed email domains are mandatory once real auth is in play
     if (!devMode && r.CANVAS_DROP_ALLOWED_EMAIL_DOMAINS.length === 0) {
       ctx.addIssue({
@@ -532,6 +549,12 @@ const rawSchema = z
         managementPerMin: r.CANVAS_DROP_RATELIMIT_MANAGEMENT_PER_MIN,
         loginPerMin: r.CANVAS_DROP_RATELIMIT_LOGIN_PER_MIN,
         passwordGatePerMin: r.CANVAS_DROP_RATELIMIT_PASSWORD_GATE_PER_MIN,
+      },
+
+      deployLimits: {
+        maxCanvasBytes: r.CANVAS_DROP_MAX_CANVAS_BYTES,
+        maxFileBytes: r.CANVAS_DROP_MAX_FILE_BYTES,
+        maxFiles: r.CANVAS_DROP_MAX_FILES,
       },
 
       serving: {

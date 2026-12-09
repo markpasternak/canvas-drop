@@ -7,33 +7,38 @@ import {
   conflictDetail,
   DeployError,
   type DeployErrorCode,
-  LIMITS,
+  type DeployLimits,
   PublicationConflictError,
 } from "../deploy/errors.js";
 import type { DeployEntry } from "../deploy/ingest.js";
 import type { AppEnv } from "../http/types.js";
 
+/** Framing headroom above the canvas cap for ZIP/multipart overhead. */
+export const DEPLOY_BODY_HEADROOM_BYTES = 10 * 1024 * 1024;
+
 /**
  * Reject oversized deploy bodies BEFORE buffering them into memory (the engine's
- * limits only apply after the full body is read). Headroom above the 100 MB
+ * limits only apply after the full body is read). Headroom above the configured
  * canvas cap covers ZIP/multipart overhead. Returns the stable error shape.
  */
-export const deployBodyLimit = bodyLimit({
-  maxSize: LIMITS.maxCanvasBytes + 10 * 1024 * 1024,
-  onError: (c) =>
-    c.json({ code: "CANVAS_TOO_LARGE", message: "deploy body exceeds the size limit" }, 413),
-});
+export const deployBodyLimit = (limits: DeployLimits) =>
+  bodyLimit({
+    maxSize: limits.maxCanvasBytes + DEPLOY_BODY_HEADROOM_BYTES,
+    onError: (c) =>
+      c.json({ code: "CANVAS_TOO_LARGE", message: "deploy body exceeds the size limit" }, 413),
+  });
 
 /**
  * Per-blob body limit for the staging upload channel (plan 003): one blob is one
- * file, so the per-file cap (25 MB) + small framing headroom applies — far tighter
+ * file, so the configured per-file cap + small framing headroom applies — far tighter
  * than the whole-archive `deployBodyLimit`.
  */
-export const blobBodyLimit = bodyLimit({
-  maxSize: LIMITS.maxFileBytes + 1024 * 1024,
-  onError: (c) =>
-    c.json({ code: "FILE_TOO_LARGE", message: "blob exceeds the per-file limit" }, 413),
-});
+export const blobBodyLimit = (maxFileBytes: number) =>
+  bodyLimit({
+    maxSize: maxFileBytes + 1024 * 1024,
+    onError: (c) =>
+      c.json({ code: "FILE_TOO_LARGE", message: "blob exceeds the per-file limit" }, 413),
+  });
 
 /**
  * The optional finalize body carries at most two short strings (deployment-coordination

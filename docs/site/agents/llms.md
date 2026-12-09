@@ -81,7 +81,7 @@ Staged errors use the same `{code, message}` shape at a mapped status: size caps
 `UPLOAD_ALREADY_FINALIZED` and `UPLOAD_IN_PROGRESS` `409`; `UPLOAD_EXPIRED`,
 `UPLOAD_MISSING_BLOB`, `BLOB_HASH_MISMATCH`, `INVALID_MANIFEST` `400`.
 
-Limits: 100 MB per canvas, 25 MB per file, 2 000 files. Full contract:
+Default limits: 100 MB per canvas, 25 MB per file, 2 000 files (the instance operator can change them). Full contract:
 [Deploy API](/docs/api/deploy-api).
 
 **Two publishers, one canvas.** When a local tool and a CI job can both ship the same

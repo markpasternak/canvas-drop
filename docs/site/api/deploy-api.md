@@ -126,7 +126,7 @@ declares, or inflates to, more than 25 MB is rejected before it can exhaust memo
   file has another name is served at the root and is not flagged). Warnings never
   fail the deploy.
 
-**Limits:** 100 MB per canvas, 25 MB per file, 2000 files, enforced while the archive
+**Limits** (defaults; the operator sets them with `CANVAS_DROP_MAX_*`): 100 MB per canvas, 25 MB per file, 2000 files, enforced while the archive
 streams. The request body is also capped before buffering at 110 MB (canvas cap plus
 10 MB of archive headroom); an over-cap body returns `413 { "code": "CANVAS_TOO_LARGE" }`.
 An empty body returns `400 { "code": "EMPTY_DEPLOY" }`. Every other validation failure
