@@ -7,6 +7,17 @@ afterEach(() => {
 });
 
 describe("createViewPersistence", () => {
+  it("uses a responsive fallback without overwriting an explicit view or a shared link", () => {
+    const vp = createViewPersistence("cd:test:phone", "grid");
+    expect(vp.resolve(undefined, "list")).toBe("list");
+    expect(vp.resolve("invalid", "list")).toBe("list");
+    expect(vp.readStored()).toBeNull();
+    vp.persist("grid");
+    expect(vp.resolve(undefined, "list")).toBe("grid");
+    expect(vp.resolve("list", "list")).toBe("list");
+    expect(vp.readStored()).toBe("grid");
+  });
+
   it("round-trips a persisted layout choice through localStorage", () => {
     const vp = createViewPersistence("cd:test:view", "grid");
     // Unset → null, falls back to the surface default on resolve.

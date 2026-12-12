@@ -16,7 +16,7 @@ export { coverType };
 
 /** The themed name link stretches its hit area across the caption. */
 export const cardNameLinkClass =
-  "min-w-0 max-w-full truncate font-semibold text-card tracking-[-0.012em] text-fg underline-offset-2 " +
+  "min-w-0 max-w-full sm:truncate max-sm:line-clamp-2 max-sm:[overflow-wrap:anywhere] font-semibold text-card tracking-[-0.012em] text-fg underline-offset-2 " +
   "outline-none after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:underline";
 
 export interface CanvasGridCardProps {
@@ -117,7 +117,7 @@ export function CanvasGridCard({
 
         {topLeft && (
           <div className="absolute left-2 top-2">
-            <CardControls className="rounded-md border border-border bg-surface p-2">
+            <CardControls className="rounded-md border border-border bg-surface p-2 max-sm:p-0">
               {topLeft}
             </CardControls>
           </div>
@@ -168,7 +168,9 @@ export function CanvasGridCard({
         {(footer || actions) && (
           <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-1">
             {footer && <CardControls className="min-w-0 max-w-full flex-1">{footer}</CardControls>}
-            {actions && <CardControls className="ml-auto flex-wrap">{actions}</CardControls>}
+            {actions && (
+              <CardControls className="ml-auto flex-wrap max-sm:gap-4">{actions}</CardControls>
+            )}
           </div>
         )}
       </div>

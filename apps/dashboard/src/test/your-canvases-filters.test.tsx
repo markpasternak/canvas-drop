@@ -542,7 +542,7 @@ describe("Your canvases — server-side filters (plan 005)", () => {
 
     // Rows are still separated by hairline dividers (divide-y) on the page bg.
     const list = listContainer.querySelector("ul") as HTMLElement;
-    expect(list.className).toContain("lg:divide-y");
+    expect(list.classList).toContain("divide-y");
   });
 
   it("flat list keeps select-all working — toggles every row on the page", async () => {

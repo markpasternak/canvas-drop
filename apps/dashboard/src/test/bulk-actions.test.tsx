@@ -4,6 +4,7 @@ import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BulkActionBar } from "../components/BulkActionBar.js";
 import { ToastProvider } from "../components/Toast.js";
 import { useBulkArchive, useBulkDelete } from "../lib/mutations.js";
 import { ThemeProvider } from "../lib/theme.js";
@@ -60,7 +61,7 @@ function recordingFetch(canvases: ReturnType<typeof canvas>[], fail: Set<string>
         return json({ id: "u1", email: "u@x", name: "U", avatarUrl: null, isAdmin: false });
       }
       if (path === "/api/canvases" && method === "GET") {
-        const active = canvases.filter((c) => c.status === "active");
+        const active = canvases.filter((c) => c.status === "active" || c.status === "disabled");
         return json({
           canvases: active,
           total: active.length,
@@ -159,6 +160,67 @@ function renderHome(canvases: ReturnType<typeof canvas>[]) {
 }
 
 describe("Your-canvases bulk selection", () => {
+  it("discards confirmation if targets or permissions change during a refetch", async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>
+        <ToastProvider>{children}</ToastProvider>
+      </QueryClientProvider>
+    );
+    const bar = (ids: string[], canDelete: boolean) => (
+      <BulkActionBar
+        selectedIds={ids}
+        canDelete={canDelete}
+        scope="active"
+        onClear={vi.fn()}
+        onResult={vi.fn()}
+      />
+    );
+    const { rerender } = render(bar(["a", "b"], true), { wrapper });
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByRole("heading", { name: "Delete 2 canvases?" })).toBeVisible();
+    rerender(bar(["a", "b"], false));
+    rerender(bar(["a"], true));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Archive" }));
+    expect(await screen.findByRole("heading", { name: "Archive 1 canvas?" })).toBeVisible();
+    rerender(bar(["c"], true));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+  it("offers a safe action set for mixed roles and skips disabled projects", async () => {
+    const user = userEvent.setup();
+    const calls = renderHome([
+      canvas({ id: "a", slug: "sa", title: "Mine", role: "owner" }),
+      canvas({ id: "b", slug: "sb", title: "Team work", role: "editor" }),
+      canvas({
+        id: "d",
+        slug: "sd",
+        title: "Paused",
+        status: "disabled",
+        publicationState: "disabled",
+      }),
+    ]);
+    await screen.findByText("Paused");
+    expect(screen.getByRole("button", { name: "Show details for Paused" })).toBeEnabled();
+    expect(screen.queryByRole("link", { name: "Open Paused" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Select Paused" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "More actions for Team work" }));
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Archive" })).toBeEnabled();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("checkbox", { name: "Select all canvases on this page" }));
+    expect(screen.getByText("2 canvases selected")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Archive" })).toBeEnabled();
+    const del = screen.getByRole("button", { name: "Delete" });
+    expect(del).toBeDisabled();
+    expect(screen.getByText("To delete, select only canvases you own.")).toBeVisible();
+    await user.click(del);
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(0);
+    await user.click(screen.getByRole("checkbox", { name: "Select Team work" }));
+    expect(del).toBeEnabled();
+  });
+
   it("selects rows, shows the bulk bar, and archives them on confirm", async () => {
     const user = userEvent.setup();
     renderHome([

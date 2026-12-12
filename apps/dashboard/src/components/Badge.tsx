@@ -17,7 +17,7 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium",
+        "inline-flex max-w-full items-center gap-1.5 rounded-md border [overflow-wrap:anywhere] px-2 py-0.5 text-xs font-medium",
         tones[tone],
       )}
     >
@@ -38,7 +38,7 @@ export function ConceptBadge({ concept, children }: { concept: Concept; children
     <span
       data-concept={concept}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border border-transparent px-2 py-0.5 text-xs font-medium",
+        "inline-flex max-w-full items-center gap-1.5 rounded-md border [overflow-wrap:anywhere] border-transparent px-2 py-0.5 text-xs font-medium",
         c.bg,
         c.text,
       )}

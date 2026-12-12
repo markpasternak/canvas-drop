@@ -98,6 +98,22 @@ function renderInRouter(node: ReactNode) {
 }
 
 describe("DetailPanel (plan P4 / U2)", () => {
+  it("exposes protection, the full description and all tags from a compact row", async () => {
+    renderInRouter(
+      <DetailPanel
+        canvas={canvas({
+          hasPassword: true,
+          description: "Complete project description",
+          tags: ["first", "second", "third", "fourth"],
+        })}
+      />,
+    );
+    expect(await screen.findByText("Complete project description")).toBeVisible();
+    expect(screen.getByText("fourth")).toBeVisible();
+    expect(screen.getByText("Whole org")).toBeVisible();
+    expect(screen.getByText("Protected")).toBeVisible();
+  });
+
   it("renders title, status, access and dates for a deployed canvas", async () => {
     renderInRouter(<DetailPanel canvas={canvas({})} />);
     expect(await screen.findByRole("heading", { name: "Three.js demo" })).toBeInTheDocument();

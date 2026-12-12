@@ -35,3 +35,30 @@ exhausted the management request window. A logged replay returned 429
 on the draft file read during restore. Reopen the same temporary starter
 store in a separate process for the visual checks. This preserves the
 default limits and leaves the end-to-end handoff intact.
+
+## U2 · Library and discovery
+
+The first unfiltered list row in the twelve-project study now starts at
+308 px instead of 472 px. At 390 × 844 the fourth row ends at 841 px.
+That measurement includes Open and Details. Real filters, warnings, pinned
+items, shared projects with long owner names and enlarged text can add
+lines. Details keeps the complete description and all tags available.
+The grid and the list share one selection and permission model.
+
+Verified the toolbar, both layouts, archived and empty results, Shared and
+Gallery in 216 local combinations of route, width and skin. Checked the first
+and last menus at 320, 390 and 768 px, including a 350 px high window.
+The 320 px sort popup lost its first 10 px with right alignment. Anchor it to
+the search edge on phones. A long owner needs the inner span to allow line
+breaks as well as the surrounding paragraph.
+
+A captured scroll event inside a menu can make the positioning effect run
+again. Move focus only on opening. Keep the menu out of CSS position
+transitions, including when reduced motion is enabled. Exercise End, Escape
+and focus return in a window shorter than the menu.
+
+Use `pnpm test:handoff` to check the phone fallback, loading width,
+page selection across layouts, URL precedence after clearing a search,
+the details drawer, sort bounds and long names. The dashboard suite also
+covers owner-only deletion, mixed-role selections and disabled rows.
+The service remains authoritative if permissions change during a request.

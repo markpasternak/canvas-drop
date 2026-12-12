@@ -9,7 +9,7 @@ import { Button } from "./Button.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { useToast } from "./Toast.js";
 
-type Pending = "archive" | "unarchive" | "delete" | null;
+type Pending = { action: "archive" | "delete"; selection: string } | null;
 
 /**
  * Contextual bulk-action toolbar for the Your-canvases list (§ owner multi-edit).
@@ -21,11 +21,13 @@ type Pending = "archive" | "unarchive" | "delete" | null;
  */
 export function BulkActionBar({
   selectedIds,
+  canDelete,
   scope,
   onClear,
   onResult,
 }: {
   selectedIds: string[];
+  canDelete: boolean;
   scope: "active" | "archived";
   onClear: () => void;
   /** Hand back which ids settled which way so the page can keep failures selected. */
@@ -36,6 +38,11 @@ export function BulkActionBar({
   const unarchive = useBulkUnarchive();
   const del = useBulkDelete();
   const [pending, setPending] = useState<Pending>(null);
+
+  // A background refetch can disable a project or change ownership while
+  // someone is holding Confirm. Never transfer their confirmation to a new set.
+  const selection = JSON.stringify([scope, canDelete, selectedIds]);
+  if (pending && pending.selection !== selection) setPending(null);
 
   const count = selectedIds.length;
   const noun = count === 1 ? "canvas" : "canvases";
@@ -75,14 +82,18 @@ export function BulkActionBar({
         <button
           type="button"
           onClick={onClear}
-          className="text-xs font-medium text-subtle transition-colors hover:text-fg"
+          className="max-sm:min-h-11 max-sm:min-w-11 text-xs font-medium text-subtle transition-colors hover:text-fg"
         >
           Clear
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {scope === "active" ? (
-          <Button size="sm" variant="secondary" onClick={() => setPending("archive")}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setPending({ action: "archive", selection })}
+          >
             Archive
           </Button>
         ) : (
@@ -95,13 +106,21 @@ export function BulkActionBar({
             Unarchive
           </Button>
         )}
-        <Button size="sm" variant="danger" onClick={() => setPending("delete")}>
+        <Button
+          size="sm"
+          variant="danger"
+          disabled={!canDelete}
+          onClick={() => setPending({ action: "delete", selection })}
+        >
           Delete
         </Button>
       </div>
 
+      {!canDelete && (
+        <p className="w-full text-xs text-muted">To delete, select only canvases you own.</p>
+      )}
       <ConfirmDialog
-        open={pending === "archive"}
+        open={pending?.action === "archive"}
         onClose={() => setPending(null)}
         onConfirm={() => run(archive.mutateAsync, "archive", "Archived")}
         title={`Archive ${count} ${noun}?`}
@@ -113,7 +132,7 @@ export function BulkActionBar({
       </ConfirmDialog>
 
       <ConfirmDialog
-        open={pending === "delete"}
+        open={canDelete && pending?.action === "delete"}
         onClose={() => setPending(null)}
         onConfirm={() => run(del.mutateAsync, "delete", "Deleted")}
         title={`Delete ${count} ${noun}?`}

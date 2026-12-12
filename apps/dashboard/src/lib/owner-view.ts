@@ -1,6 +1,6 @@
 import { createViewPersistence, type LayoutView } from "./view-persistence.js";
 
-/** The owner Your-canvases layout. `grid` is the default; the choice persists
+/** The owner Your-canvases layout. Default to list on phones and grid elsewhere; the choice persists
  *  per-device under its own localStorage key (separate from the gallery's). */
 export type CanvasView = LayoutView;
 

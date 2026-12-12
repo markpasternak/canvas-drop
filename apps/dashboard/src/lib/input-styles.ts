@@ -41,5 +41,5 @@ export const selectSizes = {
  * `SearchInput` migration is visually neutral across the 5 call sites.
  */
 export const searchInput =
-  "h-9 w-full rounded-lg border border-border bg-surface pr-3 pl-9 text-sm text-fg " +
+  "h-9 max-sm:h-11 w-full rounded-md border border-border bg-surface pr-3 pl-9 text-sm max-sm:text-base text-fg " +
   "placeholder:text-subtle focus:border-border-strong focus:outline-none";

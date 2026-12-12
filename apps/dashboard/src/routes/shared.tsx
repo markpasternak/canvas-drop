@@ -6,7 +6,7 @@ import { Badge } from "../components/Badge.js";
 import { Button } from "../components/Button.js";
 import { previewCoverUrl } from "../components/CanvasCover.js";
 import { CanvasGridCard, cardNameLinkClass } from "../components/CanvasGridCard.js";
-import { CanvasListRow } from "../components/CanvasListRow.js";
+import { CanvasListRow, rowNameLinkClass } from "../components/CanvasListRow.js";
 import { EmptyState } from "../components/EmptyState.js";
 import { FilterSelect } from "../components/Filters.js";
 import { coverType } from "../components/GenerativeCover.js";
@@ -33,13 +33,6 @@ function accessBadge(item: SharedCanvas) {
   if (item.access.kind === "team") return <Badge tone="accent">{item.access.label}</Badge>;
   if (item.access.kind === "whole_org") return <Badge tone="neutral">Whole org</Badge>;
   return <Badge tone="neutral">Direct</Badge>;
-}
-
-function accessMeta(item: SharedCanvas) {
-  const owner = item.owner?.name ?? "Unknown owner";
-  if (item.access.kind === "team") return `${item.access.label} · ${owner}`;
-  if (item.access.kind === "whole_org") return `Whole org · ${owner}`;
-  return `Direct · ${owner}`;
 }
 
 function SharedActions({
@@ -83,7 +76,7 @@ function OwnerStrip({ item }: { item: SharedCanvas }) {
       ) : (
         <span className="size-5 shrink-0 rounded-full bg-surface-sunken" aria-hidden />
       )}
-      <span className="truncate text-xs text-muted">{accessMeta(item)}</span>
+      <span className="truncate text-xs text-muted">{item.owner?.name ?? "Unknown owner"}</span>
     </div>
   );
 }
@@ -123,17 +116,12 @@ function SharedRow({ item }: { item: SharedCanvas }) {
       coverType={coverType({ protectedByPassword: item.hasPassword })}
       onActivate={() => openLive(item)}
       nameLink={
-        <a
-          href={item.url}
-          target="_blank"
-          rel="noreferrer"
-          className="min-w-0 basis-full truncate rounded-sm font-semibold text-card tracking-[-0.012em] leading-snug text-fg underline-offset-2 outline-none transition-colors hover:text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent/50"
-        >
+        <a href={item.url} target="_blank" rel="noreferrer" className={rowNameLinkClass}>
           {sharedTitle(item)}
         </a>
       }
       badges={accessBadge(item)}
-      meta={<span className="truncate">{accessMeta(item)}</span>}
+      meta={item.owner?.name ?? "Unknown owner"}
       description={item.description}
       actions={<SharedActions item={item} copy={copy} />}
     />
@@ -324,7 +312,7 @@ export default function Shared() {
               ))}
             </ul>
           ) : (
-            <ul className="space-y-2 lg:space-y-0 lg:divide-y lg:divide-border">
+            <ul className="divide-y divide-border max-lg:border-y max-lg:border-border">
               {items.map((item) => (
                 <SharedRow key={item.id} item={item} />
               ))}

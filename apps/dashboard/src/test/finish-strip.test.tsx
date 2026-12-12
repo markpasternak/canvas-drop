@@ -149,6 +149,27 @@ afterEach(() => {
 });
 
 describe("U11 — sparse 'finish this' strip", () => {
+  it("keeps a disabled project out of the follow-up strip", async () => {
+    stub([canvas({ title: "On hold", status: "disabled", publicationState: "disabled" })]);
+    renderAt("/");
+    await screen.findByText("On hold");
+    expect(findStrip()).toBeNull();
+  });
+  it("chooses an active project even if a disabled project is newer", async () => {
+    stub([
+      canvas({ id: "old", title: "Active project", updatedAt: 10 }),
+      canvas({
+        id: "recent",
+        title: "On hold",
+        status: "disabled",
+        publicationState: "disabled",
+        updatedAt: 20,
+      }),
+    ]);
+    renderAt("/");
+    await screen.findByText("On hold");
+    expect(findStrip()).toHaveTextContent("Active project");
+  });
   it("shows a dev starter without asking the owner to finish sample work", async () => {
     stub([canvas({ starterExample: true })]);
     renderAt("/");

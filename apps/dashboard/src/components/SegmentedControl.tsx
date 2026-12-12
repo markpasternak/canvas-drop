@@ -64,7 +64,7 @@ export function SegmentedControl<V extends string>({
       aria-label={ariaLabel}
       className={cn(
         "inline-flex rounded-lg border border-border bg-surface-sunken p-0.5",
-        vertical ? "flex-col" : "items-center",
+        vertical ? "flex-col" : "max-w-full items-center max-sm:h-auto max-sm:flex-wrap",
         // The vertical stack sizes to its content; the horizontal track is a fixed-height bar.
         !vertical && (size === "sm" ? "h-8" : size === "lg" ? "h-10" : "h-9"),
         className,
@@ -95,11 +95,11 @@ export function SegmentedControl<V extends string>({
             onClick={() => onChange(item.value)}
             className={cn(
               "inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-all duration-100 [transition-timing-function:var(--ease-out)] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40",
-              vertical ? "h-8 w-full" : "h-full",
-              iconOnly ? "px-2.5" : "px-3",
+              vertical ? "h-8 w-full" : "h-full max-sm:h-auto max-sm:min-h-11 max-sm:max-w-full",
+              iconOnly ? "px-2.5 max-sm:min-w-11" : "px-3 max-sm:px-2",
               size === "sm" ? "text-xs" : "text-sm",
               active
-                ? "bg-surface-raised text-fg shadow-[var(--shadow-panel)]"
+                ? "bg-surface-raised text-fg shadow-[var(--shadow-sm)]"
                 : "text-muted hover:text-fg",
             )}
           >

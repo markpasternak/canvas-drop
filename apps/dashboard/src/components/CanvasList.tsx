@@ -1,7 +1,7 @@
 import { ArrowSquareOut, LockSimple } from "@phosphor-icons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { type CanvasListItem, isRestrictedRung } from "../lib/api.js";
+import type { CanvasListItem } from "../lib/api.js";
 import { fullTime, relativeTime } from "../lib/format.js";
 import { useMe } from "../lib/queries.js";
 import { rowPrimaryActionClass } from "../lib/row-styles.js";
@@ -15,8 +15,9 @@ import {
 } from "./Badge.js";
 import { previewCoverUrl } from "./CanvasCover.js";
 import { CanvasGridCard, cardNameLinkClass } from "./CanvasGridCard.js";
-import { CanvasListRow } from "./CanvasListRow.js";
+import { CanvasListRow, rowNameLinkClass } from "./CanvasListRow.js";
 import { CopyButton } from "./CopyButton.js";
+import { conceptColor } from "./concept-colors.js";
 import { coverType } from "./GenerativeCover.js";
 import { Skeleton } from "./Skeleton.js";
 import { Tag } from "./Tag.js";
@@ -47,14 +48,7 @@ function RowBadges({ canvas }: { canvas: CanvasListItem }) {
       )}
       {/* Home tenant (plan 002): Personal vs the org workspace. Only shows for org members. */}
       <ScopeBadge canvas={canvas} orgs={me?.orgs ?? []} />
-      {/* Who can reach it — shown for the two open rungs (Whole org / Public). Restricted
-          is the default, so it gets no badge. */}
-      {!isRestrictedRung(canvas.access) && <AccessBadge access={canvas.access} />}
-      {canvas.galleryTemplatable && <ConceptBadge concept="templates">Template</ConceptBadge>}
-      {/* Listed-but-not-template: gallery state used to be its own column. */}
-      {canvas.galleryListed && !canvas.galleryTemplatable && (
-        <ConceptBadge concept="listed">Listed</ConceptBadge>
-      )}
+      <Audience canvas={canvas} />
       {canvas.hasPassword && (
         <ConceptBadge concept="protected">
           <LockSimple size={12} weight="bold" aria-hidden />
@@ -87,26 +81,27 @@ function RowTags({ tags }: { tags: string[] }) {
   );
 }
 
-function visibility(canvas: CanvasListItem): { primary: string; secondary: string } {
-  const gated = canvas.hasPassword;
-  switch (canvas.access) {
-    case "public_link":
-      // Public ignores the password gate for anonymous visitors? No — public_link
-      // still honors a password; but the headline is the exposure, so lead with it.
-      return { primary: "Public", secondary: gated ? "Anyone (password)" : "Anyone with the link" };
-    case "whole_org":
-      return {
-        primary: gated ? "Whole org + protected" : "Whole org",
-        secondary: gated ? "Password required" : "Org members",
-      };
-    default:
-      // The Restricted family (`private` + its legacy aliases): the people and teams on
-      // the list, nobody else (restricted access model).
-      return {
-        primary: gated ? "Restricted + protected" : "Restricted",
-        secondary: gated ? "Password required" : "People and teams you add",
-      };
-  }
+/** Keep public exposure distinct. Routine audience and gallery facts share
+ *  one quiet line, leaving badges for lifecycle, workspace and protection. */
+function Audience({ canvas }: { canvas: CanvasListItem }) {
+  const gallery = canvas.galleryTemplatable ? "templates" : canvas.galleryListed ? "listed" : null;
+  return (
+    <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-[0.8125rem] text-muted">
+      {canvas.access === "public_link" ? (
+        <AccessBadge access={canvas.access} />
+      ) : (
+        <span>{accessRungLabel(canvas.access)}</span>
+      )}
+      {gallery && (
+        <span>
+          ·{" "}
+          <span data-concept={gallery} className={conceptColor(gallery).text}>
+            {gallery === "templates" ? "Template" : "Listed"}
+          </span>
+        </span>
+      )}
+    </span>
+  );
 }
 
 /** Most recent activity on a canvas: the later of its last edit (settings/deploy
@@ -116,16 +111,6 @@ export function lastActivity(canvas: CanvasListItem): number {
   return Math.max(canvas.updatedAt, canvas.lastDeploy?.createdAt ?? 0);
 }
 
-/** Short visibility line — leads with the access rung and flags a password gate.
- *  Exported (canonical) so the detail rail renders the same label as the list and
- *  the two never drift. */
-export function visibilityLabel(canvas: CanvasListItem): string {
-  const base = accessRungLabel(canvas.access);
-  return canvas.hasPassword ? `${base} · Protected` : base;
-}
-
-/** Quiet, dot-separated identity line — who can see it and when it last changed.
- *  Shared by the list row and the grid card so the two views never drift. */
 /**
  * The owner marker for a canvas the viewer EDITS but does not own (editor-roles plan,
  * R15): "owned by <name> · editor", falling back to the owner's email, then a neutral
@@ -150,7 +135,6 @@ function ownerName(canvas: Pick<CanvasListItem, "owner">): string {
 function metaLine(canvas: CanvasListItem): string {
   return [
     ownerMarker(canvas) ?? (canvas.role === "owner" ? "Owner" : null),
-    visibility(canvas).primary,
     `Edited ${relativeTime(lastActivity(canvas))}`,
   ]
     .filter((part): part is string => !!part)
@@ -209,26 +193,23 @@ export function CanvasListHeader({
   onSelectAll?: (next: boolean) => void;
 } = {}) {
   return (
-    // Flat Lovable-style header: a quiet column label on the plain page background
-    // with just a hairline divider underneath — no filled sunken bar, no card.
-    <div
-      className="hidden items-center gap-3 border-border border-b px-4 py-2 text-xs font-medium text-muted lg:flex"
-      // Not aria-hidden when it carries the interactive select-all control.
-      aria-hidden={selectable ? undefined : true}
-    >
+    <div className="flex items-center gap-3 border-border border-b text-xs font-medium text-muted lg:px-4 lg:py-2">
       {selectable && (
-        <input
-          type="checkbox"
-          checked={allSelected}
-          ref={(el) => {
-            if (el) el.indeterminate = someSelected;
-          }}
-          onChange={(event) => onSelectAll?.(event.target.checked)}
-          aria-label="Select all canvases on this page"
-          className="size-4 shrink-0 cursor-pointer accent-accent"
-        />
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 lg:min-h-0">
+          <input
+            type="checkbox"
+            checked={allSelected}
+            ref={(el) => {
+              if (el) el.indeterminate = someSelected;
+            }}
+            onChange={(event) => onSelectAll?.(event.target.checked)}
+            aria-label="Select all canvases on this page"
+            className="size-4 shrink-0 cursor-pointer accent-accent max-sm:size-5"
+          />
+          <span className="lg:hidden">Select all</span>
+        </label>
       )}
-      <span>Canvas</span>
+      <span className="hidden lg:block">Canvas</span>
     </div>
   );
 }
@@ -299,6 +280,7 @@ export function CanvasRow({
 
   return (
     <CanvasListRow
+      hasDetails
       seed={canvas.id}
       previewUrl={
         canvas.hasPreview
@@ -311,7 +293,7 @@ export function CanvasRow({
         <Link
           to="/canvases/$id"
           params={{ id: canvas.id }}
-          className="min-w-0 basis-full truncate rounded-sm font-semibold text-card tracking-[-0.012em] leading-snug text-fg underline-offset-2 outline-none transition-colors hover:text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent/50"
+          className={rowNameLinkClass}
           aria-label={`View details for ${title}`}
         >
           {title}
@@ -319,7 +301,7 @@ export function CanvasRow({
       }
       badges={<RowBadges canvas={canvas} />}
       meta={
-        <span className="mt-0.5 block truncate" title={fullTime(lastActivity(canvas))}>
+        <span className="mt-0.5 block sm:truncate" title={fullTime(lastActivity(canvas))}>
           {metaLine(canvas)}
         </span>
       }
@@ -327,13 +309,15 @@ export function CanvasRow({
       tags={tags.length > 0 ? <RowTags tags={tags} /> : undefined}
       leading={
         selectable ? (
-          <input
-            type="checkbox"
-            checked={selected}
-            onChange={(event) => onSelectChange?.(event.target.checked)}
-            aria-label={`Select ${title}`}
-            className="size-4 shrink-0 cursor-pointer accent-accent"
-          />
+          <label className="grid cursor-pointer place-items-center max-sm:size-11">
+            <input
+              type="checkbox"
+              checked={selected}
+              onChange={(event) => onSelectChange?.(event.target.checked)}
+              aria-label={`Select ${title}`}
+              className="size-4 max-sm:size-5 shrink-0 cursor-pointer accent-accent"
+            />
+          </label>
         ) : undefined
       }
       stats={
@@ -351,19 +335,16 @@ export function CanvasRow({
 
 export function ListSkeleton() {
   return (
-    <ul className="space-y-2 lg:space-y-0 lg:divide-y lg:divide-border" aria-hidden>
+    <ul className="divide-y divide-border max-lg:border-y max-lg:border-border" aria-hidden>
       {[0, 1, 2].map((i) => (
-        <li
-          key={i}
-          className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-4 sm:gap-4 lg:rounded-none lg:border-0 lg:bg-transparent"
-        >
-          <Skeleton className="aspect-[3/2] w-24 shrink-0 rounded-md sm:w-28" />
-          <div className="flex-1 space-y-2">
+        <li key={i} className="flex items-center gap-3 py-5 sm:gap-4 sm:px-4">
+          <Skeleton className="aspect-[3/2] w-[4.625rem] shrink-0 rounded-md sm:w-20" />
+          <div className="min-w-0 flex-1 space-y-2 [&>*]:max-w-full">
             <Skeleton className="h-4 w-48" />
             <Skeleton className="h-3 w-28" />
             <Skeleton className="h-3 w-40" />
           </div>
-          <Skeleton className="h-8 w-24 shrink-0" />
+          <Skeleton className="hidden h-8 w-24 shrink-0 sm:block" />
         </li>
       ))}
     </ul>
@@ -430,6 +411,12 @@ export function CanvasCard({
       badges={
         <>
           <PublicationBadge state={canvas.publicationState} />
+          <Audience canvas={canvas} />
+          {canvas.hasPassword && (
+            <ConceptBadge concept="protected">
+              <LockSimple size={12} weight="bold" aria-hidden /> Protected
+            </ConceptBadge>
+          )}
           {canvas.starterExample && <Badge tone="accent">Example</Badge>}
           {/* A canvas you edit but don't own is marked with its owner (editor-roles plan
               F1/R15) — the grid card's counterpart to the list row's meta line. */}
@@ -439,13 +426,15 @@ export function CanvasCard({
       }
       topLeft={
         selectable ? (
-          <input
-            type="checkbox"
-            checked={selected}
-            onChange={(event) => onSelectChange?.(event.target.checked)}
-            aria-label={`Select ${title}`}
-            className="size-4 cursor-pointer rounded accent-accent shadow-[var(--shadow-sm)]"
-          />
+          <label className="grid cursor-pointer place-items-center max-sm:size-11">
+            <input
+              type="checkbox"
+              checked={selected}
+              onChange={(event) => onSelectChange?.(event.target.checked)}
+              aria-label={`Select ${title}`}
+              className="size-4 max-sm:size-5 cursor-pointer rounded accent-accent shadow-[var(--shadow-sm)]"
+            />
+          </label>
         ) : undefined
       }
       actions={actions ?? <DefaultRowActions canvas={canvas} />}

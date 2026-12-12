@@ -6,7 +6,7 @@
  */
 
 export const rowPrimaryActionClass =
-  "inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-surface-raised px-3 " +
+  "inline-flex h-8 max-sm:min-h-11 max-sm:h-auto max-sm:border-none max-sm:bg-transparent max-sm:px-0 max-sm:text-sm max-sm:text-muted max-sm:[a&]:text-accent items-center justify-center gap-1.5 rounded-md bg-surface-raised px-3 " +
   "text-[0.8125rem] font-medium text-fg border border-border-strong transition-all duration-100 " +
   "[transition-timing-function:var(--ease-out)] hover:bg-surface-hover active:translate-y-px";
 
@@ -45,7 +45,9 @@ export function isInteractiveTarget(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
     Boolean(
-      target.closest("a, button, input, select, textarea, summary, [role='button'], [role='menu']"),
+      target.closest(
+        "a, button, label, input, select, textarea, summary, [role='button'], [role='menu']",
+      ),
     )
   );
 }
