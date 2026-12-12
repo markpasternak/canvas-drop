@@ -118,6 +118,7 @@ export function composeServices(deps: ServiceGraphDeps): ServiceGraph {
     }),
 
     drafts: draftService({
+      uploadSessions: uploadSessionsRepository(deps.db),
       config: deps.config,
       canvases: deps.canvases,
       versions: deps.versions,

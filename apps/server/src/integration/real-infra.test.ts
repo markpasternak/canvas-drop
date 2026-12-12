@@ -1,19 +1,26 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { S3Client } from "@aws-sdk/client-s3";
 import { loadConfig } from "@canvas-drop/shared";
 import { Client } from "pg";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
+import { createAuditLog } from "../audit/audit-log.js";
+import { blobKey } from "../canvas/storage-keys.js";
 import type { DbClient } from "../db/factory.js";
 import { makeDb } from "../db/factory.js";
+import { auditRepository } from "../db/repositories/audit.js";
 import { canvasesRepository } from "../db/repositories/canvases.js";
 import { draftsRepository } from "../db/repositories/drafts.js";
+import { uploadSessionsRepository } from "../db/repositories/upload-sessions.js";
 import { usersRepository } from "../db/repositories/users.js";
 import { versionsRepository } from "../db/repositories/versions.js";
 import { deployEngine } from "../deploy/engine.js";
 import type { DeployEntry } from "../deploy/ingest.js";
+import { draftService } from "../draft/service.js";
 import { memStorage } from "../storage/mem.js";
 import { S3Driver } from "../storage/s3.js";
+import { importPrefix } from "../upload/draft-import.js";
+import { uploadService } from "../upload/service.js";
 
 /**
  * Real-infrastructure smoke tests for the PRODUCTION drivers — node-postgres
@@ -202,5 +209,67 @@ describe.skipIf(!S3_ENDPOINT)("real S3 (SeaweedFS via S3Driver)", () => {
       await driver.delete(key);
     }
     expect(await driver.exists(key)).toBe(false);
+    if (PG_URL)
+      await withIsolatedDatabase(PG_URL, async (url) => {
+        const config = loadConfig({
+          CANVAS_DROP_AUTH_MODE: "dev",
+          CANVAS_DROP_DB: "postgres",
+          CANVAS_DROP_DATABASE_URL: url,
+        });
+        const db = makeDb(config);
+        const log = pino({ level: "silent" });
+        const hash = createHash("sha256").update("ok").digest("hex");
+        try {
+          await db.migrate();
+          const users = usersRepository(db);
+          const owner = await users.upsert({
+            providerSub: "import",
+            email: "maker@example.net",
+            name: "Maker",
+            isAdmin: false,
+          });
+          const canvases = canvasesRepository(db);
+          const canvas = await canvases.create({
+            ownerId: owner.id,
+            slug: "example",
+            apiKeyHash: "h",
+          });
+          const deps = {
+            config,
+            users,
+            canvases,
+            versions: versionsRepository(db),
+            drafts: draftsRepository(db),
+            log,
+            storage: driver,
+            uploadSessions: uploadSessionsRepository(db),
+          };
+          const drafts = draftService({ ...deps, audit: createAuditLog(auditRepository(db), log) });
+          const service = uploadService({ ...deps, engine: deployEngine(deps) });
+          try {
+            const session = await service.importDraft(
+              canvas,
+              owner.id,
+              { action: "begin", files: [{ path: "a.txt", hash, size: 2 }] },
+              drafts,
+            );
+            const uploadId = String("uploadId" in session && session.uploadId);
+            await service.importDraft(
+              canvas,
+              owner.id,
+              { action: "batch", uploadId, blobs: [{ hash, base64: "b2s=" }] },
+              drafts,
+            );
+            await service.importDraft(canvas, owner.id, { action: "commit", uploadId }, drafts);
+            expect(
+              new TextDecoder().decode((await drafts.readFile(canvas, "a.txt")) ?? undefined),
+            ).toBe("ok");
+          } finally {
+            await driver.deleteMany([importPrefix(canvas.id) + hash, blobKey(canvas.id, hash)]);
+          }
+        } finally {
+          await db.close();
+        }
+      });
   });
 });

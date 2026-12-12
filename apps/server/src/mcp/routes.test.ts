@@ -18,6 +18,14 @@ import { makeTestDb } from "../db/testing.js";
 import { deployEngine } from "../deploy/engine.js";
 import { memStorage } from "../storage/mem.js";
 
+import { mcpBodySize } from "./routes.js";
+
+it("accepts a single base64 import when the configured file and canvas limits coincide", () => {
+  const max = 50 * 1024 * 1024;
+  expect(mcpBodySize({ maxCanvasBytes: max, maxFileBytes: max })).toBeGreaterThan(
+    4 * Math.ceil(max / 3),
+  );
+});
 const silent = pino({ level: "silent" });
 
 function app(client: DbClient, config: Config, storage = memStorage()) {

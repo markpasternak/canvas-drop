@@ -2027,6 +2027,22 @@ export function canvasesRepository(client: DbClient) {
         .orderBy(t.deletedAt)) as Canvas[];
     },
 
+    async hasImportInProgress(id: string, since: number) {
+      const session =
+        client.dialect === "sqlite" ? sqliteSchema.uploadSessions : pgSchema.uploadSessions;
+      const rows = await db
+        .select({ id: session.id })
+        .from(session)
+        .where(
+          and(
+            eq(session.canvasId, id),
+            gt(session.finalizingAt, since),
+            sql`${session.handleHash} LIKE 'draft:%'`,
+          ),
+        )
+        .limit(1);
+      return rows.length > 0;
+    },
     /** Atomic boundary against restore. Once cleanup starts this tombstone cannot
      * return to service, even when storage fails halfway through. A retry starts
      * from a fresh preview/update timestamp and repeats idempotent cleanup. */

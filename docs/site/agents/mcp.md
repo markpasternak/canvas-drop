@@ -250,6 +250,7 @@ the draft was based.
 
 | Tool | Input | Result |
 |---|---|---|
+| `import_draft` | `id`, `operation` | Editor only. Begin with `{action: 'begin', files: [{path, hash, size}]}` using lowercase SHA-256 and byte lengths. Keep `uploadId` private. Within 15 minutes send `batch` with that ID and up to 128 missing `blobs` of `{hash, base64}`. Use `inspect` for missing hashes. Use `commit` to append all files to the original draft revision, or `cancel` to abandon. Review conflicts with `get_draft`. No publication. |
 | `get_draft` | `id` | DraftView. Created from the live version on first open. Works on a disabled canvas. |
 | `read_draft_file` | `id`, `path` | `{path, encoding, content, hash, updatedBy, updatedByName, updatedAt}`. `no draft file at "…"`. |
 | `write_draft_file` | `id`, `path`, `content`, `encoding?` (`utf8` default \| `base64`), `create?`, `expectedHash?` | DraftView. `create: true` refuses to overwrite (`PATH_EXISTS`). `expectedHash` is the `hash` you loaded, or the literal `none` for a path you believe absent; a mismatch fails with `DRAFT_CONFLICT: … (path= currentHash= updatedBy= updatedByName= updatedAt=)`: re-read and retry with the current hash. Without `expectedHash` the write still fails with `DRAFT_CONFLICT` if a different user wrote that file last. Two editors in different files never conflict. |

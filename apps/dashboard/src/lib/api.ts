@@ -52,6 +52,7 @@ export interface Me {
   /** The instance's deploy size limits (server config). Optional on the wire for
    *  resilience; absent ⇒ the defaults (100 MB / 25 MB / 2,000 files). UX only — the
    *  server enforces them on every deploy path. */
+  draftImports?: boolean;
   deployLimits?: { maxCanvasBytes: number; maxFileBytes: number; maxFiles: number };
   /** The caller's orgs (plan 002 U6) for the Personal/Org workspace switcher. Server-
    *  resolved; empty ⇒ the caller has no org (Personal only). UX state — the server

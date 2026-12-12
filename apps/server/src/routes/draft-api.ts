@@ -2,6 +2,7 @@ import type { Config } from "@canvas-drop/shared";
 import type { Canvas, Draft, Manifest } from "@canvas-drop/shared/db";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { resolveAsset } from "../canvas/asset-resolver.js";
 import { liveManifest } from "../canvas/manifest.js";
@@ -22,6 +23,8 @@ import { requireSameOrigin } from "../http/same-origin.js";
 import { canvasFrameAncestors } from "../http/security-headers.js";
 import type { AppEnv } from "../http/types.js";
 import type { StorageDriver } from "../storage/driver.js";
+import { draftImportRequest } from "../upload/draft-import.js";
+import type { UploadService } from "../upload/service.js";
 import { blobBodyLimit } from "./deploy-common.js";
 
 export interface DraftApiDeps {
@@ -29,6 +32,7 @@ export interface DraftApiDeps {
   canvases: CanvasesRepository;
   versions: VersionsRepository;
   drafts: DraftService;
+  upload: UploadService;
   storage: StorageDriver;
 }
 
@@ -115,6 +119,31 @@ export function draftApiRoutes(deps: DraftApiDeps) {
     const draft = await deps.drafts.getOrCreate(cv);
     return viewOf(c, cv, draft);
   });
+
+  app.post(
+    "/:id/draft/import",
+    sameOrigin,
+    bodyLimit({
+      maxSize:
+        4 * Math.ceil(Math.max(deps.config.deployLimits.maxFileBytes, 2 * 1024 * 1024) / 3) +
+        1024 * 1024,
+      onError: (c) =>
+        c.json({ code: "FILE_TOO_LARGE", message: "Split the import into smaller batches." }, 413),
+    }),
+    async (c) => {
+      const cv = await mutableCanvas(c);
+      if (cv instanceof Response) return cv;
+      const input = draftImportRequest.safeParse(await c.req.json().catch(() => null));
+      if (!input.success)
+        return c.json({ code: "INVALID_REQUEST", message: "Invalid draft import operation" }, 400);
+      c.header("Cache-Control", "no-store");
+      try {
+        return c.json(await deps.upload.importDraft(cv, c.get("user").id, input.data, deps.drafts));
+      } catch (err) {
+        return deployErr(c, err);
+      }
+    },
+  );
 
   // Raw draft-file bytes for the editor to load (owner-only, never cached).
   app.get("/:id/draft/file", async (c) => {

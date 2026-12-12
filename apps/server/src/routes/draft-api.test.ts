@@ -7,12 +7,15 @@ import type { DbClient } from "../db/factory.js";
 import { auditRepository } from "../db/repositories/audit.js";
 import { canvasesRepository } from "../db/repositories/canvases.js";
 import { draftsRepository } from "../db/repositories/drafts.js";
+import { uploadSessionsRepository } from "../db/repositories/upload-sessions.js";
 import { usersRepository } from "../db/repositories/users.js";
 import { versionsRepository } from "../db/repositories/versions.js";
 import { DIALECTS, makeTestDb } from "../db/testing.js";
+import { deployEngine } from "../deploy/engine.js";
 import { draftService } from "../draft/service.js";
 import type { AppEnv } from "../http/types.js";
 import { memStorage } from "../storage/mem.js";
+import { uploadService } from "../upload/service.js";
 import { draftApiRoutes } from "./draft-api.js";
 
 const silent = pino({ level: "silent" });
@@ -68,12 +71,44 @@ describe("draftApiRoutes", () => {
       });
       app.route(
         "/api/canvases",
-        draftApiRoutes({ config, canvases, versions, storage, drafts: svc }),
+        draftApiRoutes({
+          config,
+          canvases,
+          versions,
+          storage,
+          drafts: svc,
+          upload: uploadService({
+            config,
+            canvases,
+            users,
+            uploadSessions: uploadSessionsRepository(client),
+            storage,
+            engine: deployEngine({ config, canvases, versions, drafts, storage, log: silent }),
+          }),
+        }),
       );
       return app;
     }
     return { storage, canvases, versions, drafts, svc, owner, other, canvas: cv, appAs };
   }
+
+  it("imports only with same-origin editor authority", async () => {
+    const { appAs, owner, other, canvas } = await setup();
+    const post = (id: string, headers: Record<string, string>) =>
+      appAs(id).request(`/api/canvases/${canvas.id}/draft/import`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          action: "begin",
+          files: [{ path: "a.txt", hash: "a".repeat(64), size: 2 }],
+        }),
+      });
+    expect((await post(other.id, SO)).status).toBe(404);
+    expect((await post(owner.id, { origin: "https://other.invalid" })).status).toBe(403);
+    const ok = await post(owner.id, SO);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ missingHashes: ["a".repeat(64)] });
+  });
 
   it("GET /draft creates an empty draft for a new canvas (R10)", async () => {
     const { appAs, owner, canvas } = await setup();
@@ -727,7 +762,21 @@ describe("draftApiRoutes — editor role", () => {
       });
       app.route(
         "/api/canvases",
-        draftApiRoutes({ config, canvases, versions, storage, drafts: svc }),
+        draftApiRoutes({
+          config,
+          canvases,
+          versions,
+          storage,
+          drafts: svc,
+          upload: uploadService({
+            config,
+            canvases,
+            users,
+            uploadSessions: uploadSessionsRepository(client),
+            storage,
+            engine: deployEngine({ config, canvases, versions, drafts, storage, log: silent }),
+          }),
+        }),
       );
       return app;
     }

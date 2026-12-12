@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Dirent } from "node:fs";
 import {
   access,
@@ -5,6 +6,7 @@ import {
   mkdir,
   readdir,
   readFile,
+  rename,
   rm,
   rmdir,
   stat,
@@ -33,18 +35,31 @@ export class LocalDriver implements StorageDriver {
     return target;
   }
 
+  // Duplicate batches and commit copies may race on the same content hash.
+  // Never expose a truncating write or copy to another reader.
+  private async replace(target: string, write: (temporary: string) => Promise<void>) {
+    const dir = dirname(target);
+    await mkdir(dir, { recursive: true });
+    const temporary = join(dir, `.canvas-write-${randomUUID()}`);
+    try {
+      await write(temporary);
+      await rename(temporary, target);
+    } catch (error) {
+      await rm(temporary, { force: true });
+      throw error;
+    }
+  }
+
   async put(key: string, bytes: Uint8Array, _opts?: PutOptions): Promise<void> {
     const target = this.pathFor(key);
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, bytes);
+    await this.replace(target, (temp) => writeFile(temp, bytes, { flag: "wx" }));
   }
 
   async copy(srcKey: string, dstKey: string): Promise<void> {
     const src = this.pathFor(srcKey);
     const dst = this.pathFor(dstKey);
-    await mkdir(dirname(dst), { recursive: true });
     try {
-      await copyFile(src, dst);
+      await this.replace(dst, (temp) => copyFile(src, temp));
     } catch (err) {
       if (isNotFound(err)) {
         throw new StorageError(`source key does not exist: ${srcKey}`, "not_found");
@@ -131,6 +146,7 @@ export class LocalDriver implements StorageDriver {
       throw new StorageError(`readdir failed for ${dir}: ${(err as Error).message}`, "list_failed");
     }
     for (const entry of entries) {
+      if (entry.isFile() && /^\.canvas-write-[a-f0-9-]{36}$/.test(entry.name)) continue;
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
         yield* this.walk(full);

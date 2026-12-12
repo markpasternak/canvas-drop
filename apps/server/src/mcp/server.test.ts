@@ -1023,6 +1023,25 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
     ).toBe(true);
   });
 
+  it("imports a complete draft over MCP without publishing", async () => {
+    client = await makeTestDb(dialect);
+    const owner = await seedUser(client, "maker@example.com");
+    const mcp = await connect(client, { userId: owner });
+    const { id } = payload(await mcp.callTool({ name: "create_canvas", arguments: {} }));
+    const send = async (operation: Record<string, unknown>) =>
+      payload(await mcp.callTool({ name: "import_draft", arguments: { id, operation } }));
+    const hash = sha("ok");
+    const { uploadId } = await send({
+      action: "begin",
+      files: [{ path: "index.html", hash, size: 2 }],
+    });
+    expect(
+      await send({ action: "batch", uploadId, blobs: [{ hash, base64: "b2s=" }] }),
+    ).toMatchObject({ accepted: [hash] });
+    expect(await send({ action: "commit", uploadId })).toMatchObject({ added: 1 });
+    expect((await canvasesRepository(client).findById(id))?.currentVersionId).toBeNull();
+  });
+
   it("draft loop: write → get_draft (dirty) → publish → read back live (editor parity)", async () => {
     client = await makeTestDb(dialect);
     const userId = await seedUser(client, "owner@example.com");
@@ -3513,6 +3532,7 @@ describe.each(DIALECTS)(
       invite_to_canvas: ({ id }) => ({ id, email: "matrix-new2@example.com" }),
       revoke_access: ({ id }) => ({ id, entryId: "member:nope" }),
       set_access_role: ({ id }) => ({ id, entryId: "member:nope", role: "viewer" }),
+      import_draft: ({ id }) => ({ id, operation: { action: "inspect", uploadId: "invalid" } }),
       get_draft: ({ id }) => ({ id }),
       read_draft_file: ({ id }) => ({ id, path: "index.html" }),
       write_draft_file: ({ id }) => ({ id, path: "m.txt", content: "m" }),

@@ -7,12 +7,15 @@ import { isTextContentType, mimeFor } from "../canvas/mime.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { DraftConflictError } from "../deploy/errors.js";
 import type { DraftService } from "../draft/service.js";
+import { draftImportRequest } from "../upload/draft-import.js";
+import type { UploadService } from "../upload/service.js";
 import type { McpCaller, RequireMutable, RequireRole } from "./server.js";
 import { fail, failDeploy, ok } from "./tool-kit.js";
 
 interface DraftToolDeps {
   versions: VersionsRepository;
   drafts: DraftService;
+  upload: UploadService;
 }
 
 /**
@@ -62,6 +65,30 @@ export function registerDraftTools(
         "DRAFT_CONFLICT naming the last writer. When omitted, the write still fails with " +
         "DRAFT_CONFLICT if a DIFFERENT user wrote this file last — your own solo edits never conflict.",
     );
+
+  server.registerTool(
+    "import_draft",
+    {
+      description:
+        "Import without publishing. Begin with files (path, SHA-256 hash, size), batch up to 128 missing base64 blobs, inspect, then commit. Pass the private uploadId inside operation. Only new paths are attached. Cancel abandons an unfinished session.",
+      inputSchema: { id: z.string(), operation: draftImportRequest },
+    },
+    async ({ id, operation }) => {
+      const gate = await requireMutable("import_draft", id);
+      if ("error" in gate) return gate.error;
+      try {
+        return ok(
+          await deps.upload.importDraft(gate.canvas, caller.userId, operation, deps.drafts),
+        );
+      } catch (e) {
+        if (e instanceof DraftConflictError)
+          return fail(
+            `DRAFT_CONFLICT: ${e.message}. Inspect get_draft and omit this path or use write_draft_file with its current hash.`,
+          );
+        return failConflictOrDeploy(e);
+      }
+    },
+  );
 
   server.registerTool(
     "get_draft",

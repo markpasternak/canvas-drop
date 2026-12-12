@@ -94,6 +94,7 @@ export function meRoutes(deps: MeRoutesDeps) {
       linkPreviewDefault: (await deps.linkPreviewDefault?.()) ?? "off",
       // Deploy size limits (instance config, UX only): the server enforces them on every
       // deploy path; the dashboard uses them for an early, friendlier rejection.
+      draftImports: true,
       deployLimits: {
         maxCanvasBytes: (deps.deployLimits ?? DEFAULT_DEPLOY_LIMITS).maxCanvasBytes,
         maxFileBytes: (deps.deployLimits ?? DEFAULT_DEPLOY_LIMITS).maxFileBytes,

@@ -2,9 +2,12 @@ import { createHash } from "node:crypto";
 import { type Config, loadConfig } from "@canvas-drop/shared";
 import { pino } from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createAuditLog } from "../audit/audit-log.js";
 import { makeOrgMembershipResolver } from "../auth/org-membership.js";
+import { purgeCanvas } from "../canvas/purge.js";
 import { blobKey } from "../canvas/storage-keys.js";
 import type { DbClient } from "../db/factory.js";
+import { auditRepository } from "../db/repositories/audit.js";
 import { canvasesRepository } from "../db/repositories/canvases.js";
 import { draftsRepository } from "../db/repositories/drafts.js";
 import { orgMembersRepository } from "../db/repositories/org-members.js";
@@ -14,10 +17,12 @@ import { usersRepository } from "../db/repositories/users.js";
 import { versionsRepository } from "../db/repositories/versions.js";
 import { DIALECTS, makeTestDb } from "../db/testing.js";
 import { deployEngine } from "../deploy/engine.js";
+import { draftService } from "../draft/service.js";
 import type { StorageDriver } from "../storage/driver.js";
 import { memStorage } from "../storage/mem.js";
+import { collectImports, type DraftImportRequest, importPrefix } from "./draft-import.js";
 import { hashUploadId } from "./handle.js";
-import { FINALIZE_LEASE_MS, type ManifestInput, uploadService } from "./service.js";
+import { FINALIZE_LEASE_MS, type ManifestInput, UPLOAD_TTL_MS, uploadService } from "./service.js";
 
 const config: Config = loadConfig({ CANVAS_DROP_AUTH_MODE: "dev" });
 const silent = pino({ level: "silent" });
@@ -83,6 +88,198 @@ describe.each(DIALECTS)("uploadService (%s)", (dialect) => {
     };
   }
 
+  async function importFixture() {
+    const ctx = await setup();
+    const repo = draftsRepository(client);
+    const sessions = uploadSessionsRepository(client);
+    const audit = createAuditLog(auditRepository(client), silent);
+    const drafts = draftService({
+      config,
+      canvases: ctx.canvases,
+      versions: ctx.versions,
+      drafts: repo,
+      storage: ctx.storage,
+      log: silent,
+      uploadSessions: sessions,
+      audit,
+    });
+    const send = (request: DraftImportRequest, actor = ctx.ownerId) =>
+      ctx.svc.importDraft(ctx.canvas, actor, request, drafts);
+    const start = async (content = "hi") => {
+      const result = await send({
+        action: "begin",
+        files: manifestFor({ "a.txt": content, "b.txt": content }),
+      });
+      if (!("uploadId" in result) || !result.uploadId) throw new Error("Missing session");
+      return result.uploadId;
+    };
+    const batch = (uploadId: string, content = "hi") =>
+      send({
+        action: "batch",
+        uploadId,
+        blobs: [{ hash: sha(content), base64: Buffer.from(content).toString("base64") }],
+      });
+    return { ...ctx, send, start, batch, sessions, drafts, repo, audit };
+  }
+
+  it("isolates draft handles from deployments, endpoints and actors and recovers after a lost response", async () => {
+    const {
+      canvas,
+      storage,
+      versions,
+      canvases,
+      ownerId,
+      otherId,
+      svc,
+      send,
+      start,
+      batch,
+      sessions,
+      drafts,
+      audit,
+    } = await importFixture();
+    await drafts.writeFile(canvas, "untouched", enc("old"), { actor: otherId });
+    const uploadId = await start();
+    const live = await svc.begin(canvas, ownerId, manifestFor({ "c.txt": "hi" }));
+    await expect(send({ action: "inspect", uploadId: live.uploadId })).rejects.toMatchObject({
+      code: "UPLOAD_HANDLE_INVALID",
+    });
+    await expect(send({ action: "commit", uploadId }, otherId)).rejects.toMatchObject({
+      code: "UPLOAD_HANDLE_INVALID",
+    });
+    await expect(send({ action: "commit", uploadId })).rejects.toMatchObject({
+      code: "UPLOAD_MISSING_BLOB",
+    });
+    await expect(batch(uploadId, "wrong")).rejects.toMatchObject({
+      code: "UPLOAD_UNEXPECTED_BLOB",
+    });
+    await batch(uploadId);
+    await expect(svc.finalize(uploadId, ownerId, canvas.id)).rejects.toMatchObject({
+      code: "UPLOAD_HANDLE_INVALID",
+    });
+    await expect(
+      svc.stageBlob(uploadId, ownerId, canvas.id, sha("hi"), enc("hi")),
+    ).rejects.toMatchObject({ code: "UPLOAD_HANDLE_INVALID" });
+    expect(await storage.exists(blobKey(canvas.id, sha("hi")))).toBe(false);
+    await collectImports(storage, sessions, clock);
+    expect(await send({ action: "inspect", uploadId })).toMatchObject({ missingHashes: [] });
+    const replay = await start();
+    expect(await send({ action: "inspect", uploadId: replay })).toMatchObject({
+      missingHashes: [],
+    });
+    const first = await send({ action: "commit", uploadId });
+    expect(first).toMatchObject({ added: 2 });
+    expect(await send({ action: "commit", uploadId })).toEqual({ ...first, added: 0 });
+    const saved = await drafts.getOrCreate(canvas);
+    expect(saved.manifest).toMatchObject({
+      "a.txt": { updatedBy: ownerId },
+      "b.txt": { updatedBy: ownerId },
+      untouched: { updatedBy: otherId },
+    });
+    expect(await versions.listByCanvas(canvas.id)).toHaveLength(0);
+    expect(await canvases.findById(canvas.id)).toEqual(canvas);
+    await audit.flush();
+    clock += UPLOAD_TTL_MS + 1;
+    await expect(send({ action: "commit", uploadId })).rejects.toMatchObject({
+      code: "UPLOAD_EXPIRED",
+    });
+    await collectImports(storage, sessions, clock);
+    expect(await storage.list(importPrefix(canvas.id))).toHaveLength(0);
+    expect(new TextDecoder().decode((await drafts.readFile(canvas, "a.txt")) ?? undefined)).toBe(
+      "hi",
+    );
+  });
+  it("refuses an ambiguous manifest, premature replacement, stale commit, size mismatch and cancelled session", async () => {
+    const { canvas, send, start, batch, drafts, otherId } = await importFixture();
+    const files = manifestFor({ "a.txt": "hi" });
+    await expect(send({ action: "begin", files: [...files, ...files] })).rejects.toMatchObject({
+      code: "INVALID_MANIFEST",
+    });
+    const uploadId = await start();
+    await batch(uploadId);
+    await drafts.writeFile(canvas, "separate", enc("other"), { actor: otherId });
+    await expect(send({ action: "commit", uploadId })).rejects.toMatchObject({
+      code: "DRAFT_BUSY",
+    });
+    const lie = await send({ action: "begin", files: files.map((f) => ({ ...f, size: 0 })) });
+    await expect(
+      send({ action: "commit", uploadId: String("uploadId" in lie && lie.uploadId) }),
+    ).rejects.toMatchObject({
+      code: "BLOB_HASH_MISMATCH",
+    });
+    const newer = await start();
+    await drafts.writeFile(canvas, "b.txt", enc("new"), { actor: otherId });
+    await expect(send({ action: "commit", uploadId: newer })).rejects.toMatchObject({
+      code: "DRAFT_CONFLICT",
+      path: "b.txt",
+    });
+    expect(await drafts.readFile(canvas, "a.txt")).toBeNull();
+    await send({ action: "cancel", uploadId: newer });
+    await expect(send({ action: "commit", uploadId: newer })).rejects.toMatchObject({
+      code: "UPLOAD_ALREADY_FINALIZED",
+    });
+  });
+
+  it("defers purge during a copy and rechecks deletion before attaching bytes", async () => {
+    const { canvas, storage, versions, canvases, repo, send, start, batch } = await importFixture();
+    clock = Date.now();
+    const uploadId = await start();
+    await batch(uploadId);
+    const copy = storage.copy.bind(storage);
+    const purge = () =>
+      purgeCanvas({ canvases, versions, drafts: repo, storage, log: silent }, canvas.id, {
+        now: Date.now() + 1000,
+      });
+    vi.spyOn(storage, "copy").mockImplementationOnce(async (from, to) => {
+      await canvases.setStatus(canvas.id, "deleted");
+      expect(await canvases.hasImportInProgress(canvas.id, clock - 1000)).toBe(true);
+      expect((await purge()).status).toBe("busy");
+      await copy(from, to);
+    });
+    clock = Date.now();
+    await expect(send({ action: "commit", uploadId })).rejects.toMatchObject({
+      code: "UPLOAD_HANDLE_INVALID",
+    });
+    expect((await purge()).status).toBe("purged");
+    expect(await storage.list(importPrefix(canvas.id))).toHaveLength(0);
+    expect(await storage.exists(blobKey(canvas.id, sha("hi")))).toBe(false);
+  });
+  it("re-stages interrupted bytes and preserves a stale draft when a deploy lands", async () => {
+    const { canvas, storage, repo, send, start, batch } = await importFixture();
+    const uploadId = await start();
+    await storage.put(importPrefix(canvas.id) + sha("hi"), enc("h"));
+    expect(await send({ action: "inspect", uploadId })).toMatchObject({
+      missingHashes: [sha("hi")],
+    });
+    await batch(uploadId);
+    await repo.markStale(canvas.id);
+    await send({ action: "commit", uploadId });
+    expect((await repo.getByCanvas(canvas.id))?.stale).toBe(true);
+  });
+  it("rechecks the current editor even when access changed during the commit", async () => {
+    const { send, canvas, otherId, canvases, repo, storage } = await importFixture();
+    const entry = await canvases.addAllowlistEntry({
+      canvasId: canvas.id,
+      principalKind: "member",
+      userId: otherId,
+      role: "editor",
+    });
+    const begin = await send({ action: "begin", files: manifestFor({ "a.txt": "hi" }) }, otherId);
+    const uploadId = String("uploadId" in begin && begin.uploadId);
+    await send(
+      { action: "batch", uploadId, blobs: [{ hash: sha("hi"), base64: "aGk=" }] },
+      otherId,
+    );
+    const copy = storage.copy.bind(storage);
+    vi.spyOn(storage, "copy").mockImplementationOnce(async (from, to) => {
+      await copy(from, to);
+      await canvases.removeAllowlistEntry(canvas.id, entry.id);
+    });
+    await expect(send({ action: "commit", uploadId }, otherId)).rejects.toMatchObject({
+      code: "UPLOAD_HANDLE_INVALID",
+    });
+    expect((await repo.getByCanvas(canvas.id))?.manifest).toEqual({});
+  });
   async function stageAll(
     svc: ReturnType<typeof uploadService>,
     uploadId: string,

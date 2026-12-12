@@ -70,13 +70,14 @@ export function draftsRepository(client: DbClient) {
       canvasId: string,
       manifest: Manifest,
       expectedUpdatedAt?: number,
+      keepStale = false,
     ): Promise<Draft | null> {
       const rows = await db
         .update(t)
         .set({
           // biome-ignore lint/suspicious/noExplicitAny: Manifest is a Json subtype; cast at the seam (KTD-1)
           manifest: manifest as any as Json,
-          stale: false,
+          ...(keepStale ? {} : { stale: false }),
           updatedAt: nextStamp(expectedUpdatedAt),
         })
         .where(
