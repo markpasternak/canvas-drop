@@ -62,3 +62,38 @@ page selection across layouts, URL precedence after clearing a search,
 the details drawer, sort bounds and long names. The dashboard suite also
 covers owner-only deletion, mixed-role selections and disabled rows.
 The service remains authoritative if permissions change during a request.
+
+## U3 · Sharing and navigation
+
+In the 390 × 844 Pricing Calculator study the email field starts at 615 px
+(previously 961 px). The role and Add person controls finish at 737 px,
+both 44 px tall. The audience and link have one home on Share. The
+replacement upload stays on Overview. A 13-view sweep including admin,
+settings, canvas sections and a protection link covered all six widths and
+four skins with no page overflow. At 320 px a long project name, editor
+attribution, protection and expiry can push the controls lower. Keep these
+facts intact. The browser check measures a typical published example.
+
+The router can finish fragment scrolling while the lazy tab still contains
+a skeleton. Reveal a known section after it mounts. Once the person starts
+interacting, stop aligning it. Consuming the fragment once also keeps admin
+search from losing focus when filtering makes a group disappear and return.
+A configuration bookmark opens the full list so read-only groups exist.
+
+Use the published file URL for the link and message. A home page may exist
+alongside a selected file. In that case the signed-out preview only describes
+the home page and should not represent the file. The router quotes numeric
+file names to preserve their string type. Read the parsed string first.
+When a selected file is being rechecked, closing the preview must not cancel
+the verification or re-enable sending. A conflicting response keeps the
+warning visible until refreshed. Keep any manually edited note through
+a destination change and require a reset before copying it.
+
+The Share tests cover multiple roles, draft and offline states, file-only
+and optional files, changed publications, protection and retained inputs.
+The built browser pass checks the form geometry, More and Access settings,
+keyboard focus, Escape, a deep link, Back, unsaved edits and admin search.
+The combined import and history stress run reached the management rate
+limit on the CSV lookup. File-only sharing runs in its own local instance.
+It checks the actual published CSV URL, then forces a 429, confirms the
+actions are unavailable and retries against the real server.

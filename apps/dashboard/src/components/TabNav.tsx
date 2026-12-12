@@ -1,6 +1,7 @@
-import { Link, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { Link, useMatchRoute, useRouterState } from "@tanstack/react-router";
 import { cn } from "../lib/cn.js";
+import { useMediaQuery } from "../lib/use-media-query.js";
+import { NavDisclosure } from "./NavDisclosure.js";
 
 /**
  * One tab in a {@link TabNav}. These are navigation links (not ARIA `tab`s): each
@@ -25,64 +26,57 @@ export interface TabNavProps {
   /** Accessible name for the whole nav (required — this is a `<nav>` landmark). */
   "aria-label": string;
   className?: string;
+  phoneLimit?: number;
 }
 
-/**
- * The single horizontal tab-bar primitive: a row of TanStack `<Link>`s with a
- * consistent underline + padding, the active one marked via `activeProps`
- * (`aria-current="page"`) so the styling and the a11y can't drift apart.
- *
- * Overflow is handled, not clipped: the row scrolls horizontally with a soft
- * edge-fade mask so an overflowing bar (e.g. the ~7-tab canvas-detail nav on a
- * narrow screen) signals there's more rather than hard-cutting a tab off. The
- * active tab is also scrolled into view on each route change.
- */
-export function TabNav({ items, "aria-label": ariaLabel, className }: TabNavProps) {
-  const navRef = useRef<HTMLElement>(null);
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-
-  // Keep the current tab visible in the horizontally-scrolling row. On a phone an
-  // overflowing bar can leave the active tab half-clipped off an edge; re-scroll it
-  // into view whenever the route changes. `nearest` avoids any vertical page jump.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname is the intended trigger — the effect re-scrolls the (newly) active tab into view on each route change, it doesn't read pathname's value.
-  useEffect(() => {
-    // Optional-chain the method: jsdom (tests) doesn't implement scrollIntoView, and
-    // it's a pure progressive enhancement, so a no-op there is correct.
-    const active = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    active?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
-  }, [pathname]);
-
-  return (
-    // The mask gives a soft fade at whichever edge is overflowing, so a scrollable
-    // tab bar reads as "there's more" instead of a hard clip. `overflow-x-auto`
-    // makes it actually scrollable; the negative bottom margin lands the underline
-    // on the container's border.
-    <div
+/** Show the active destination even when it would normally be under More.
+ * Keep actual router links so deep links, Back and unsaved guards still work. */
+export function TabNav({ items, "aria-label": ariaLabel, className, phoneLimit = 3 }: TabNavProps) {
+  const match = useMatchRoute();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const phone = useMediaQuery("(width < 40rem)");
+  const narrow = useMediaQuery("(width < 23rem)");
+  const limit = phone ? phoneLimit - (narrow ? 1 : 0) : items.length;
+  const primary = items.slice(0, limit);
+  const current = items.find((item) =>
+    match({ to: item.to, params: item.params, fuzzy: !item.end, includeSearch: false }),
+  );
+  if (current && !primary.includes(current)) primary[primary.length - 1] = current;
+  const additional = items.filter((item) => !primary.includes(item));
+  const link = (item: TabNavItem, close?: () => void) => (
+    <Link
+      key={item.to}
+      to={item.to}
+      params={item.params}
+      activeOptions={{ exact: item.end, includeSearch: false }}
+      activeProps={{ "aria-current": "page" }}
+      onClick={close}
       className={cn(
-        "overflow-x-auto [-webkit-overflow-scrolling:touch] [mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-1.25rem),transparent)]",
+        "flex min-h-11 items-center text-sm font-medium text-muted transition-colors hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring",
+        close
+          ? "rounded-md px-3 py-2 hover:bg-surface-hover"
+          : "relative max-sm:grow max-sm:justify-center -mb-px border-b-2 border-transparent px-1 py-2 sm:px-3 aria-[current=page]:border-accent aria-[current=page]:text-fg",
+      )}
+    >
+      {item.label}
+    </Link>
+  );
+  return (
+    <nav
+      aria-label={ariaLabel}
+      className={cn(
+        "flex min-w-0 flex-wrap items-center justify-between gap-x-1 sm:justify-start",
         className,
       )}
     >
-      <nav ref={navRef} className="flex w-max min-w-full items-center gap-1" aria-label={ariaLabel}>
-        {items.map((item) => (
-          <Link
-            key={item.to}
-            to={item.to}
-            params={item.params}
-            // Tabs identify sections; query parameters only affect the section's content.
-            activeOptions={{ exact: item.end, includeSearch: false }}
-            activeProps={{ "aria-current": "page" }}
-            className={cn(
-              "relative -mb-px shrink-0 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-muted transition-colors duration-100 [transition-timing-function:var(--ease-out)]",
-              "hover:text-fg",
-              "focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring",
-              "aria-[current=page]:border-accent aria-[current=page]:text-fg",
-            )}
-          >
-            {item.label}
-          </Link>
-        ))}
-      </nav>
-    </div>
+      {primary.map((item) => link(item))}
+      {additional.length > 0 && (
+        <div className="ml-auto">
+          <NavDisclosure key={pathname} label="More">
+            {(close) => additional.map((item) => link(item, close))}
+          </NavDisclosure>
+        </div>
+      )}
+    </nav>
   );
 }

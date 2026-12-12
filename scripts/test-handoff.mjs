@@ -860,6 +860,10 @@ try {
     await editorWidths(page, run, example);
     await previewCheck(page);
     await historyCheck(page, run, example);
+  });
+  // Give file-only publication its own request window. The preceding bulk
+  // import and version checks can exhaust the local management quota.
+  await instance("built", "file-only", false, async (run) => {
     await page.goto(`${run.dashboard}/new?method=upload`);
     const file = "estimate #1 + 20%.csv";
     await page
@@ -880,7 +884,26 @@ try {
     ]);
     try {
       const input = chooser.getByLabel("Message to copy");
-      await chooser.getByRole("button", { name: "Copy message" }).waitFor();
+      const copy = chooser.getByRole("button", { name: "Copy message" });
+      await copy.waitFor();
+      assert.ok((await input.inputValue()).startsWith(fileLink));
+      const lookup = "**/published-files";
+      await chooser.route(lookup, (route) =>
+        route.fulfill({ status: 429, json: { error: "rate_limited" } }),
+      );
+      await chooser.reload();
+      const retry = chooser.getByRole("button", { name: "Retry link check" });
+      await retry.waitFor();
+      const email = chooser.getByLabel("Person's email");
+      const add = chooser.getByRole("button", { name: "Add person" });
+      await email.fill("reviewer@example.com");
+      assert.equal(await copy.count(), 0);
+      assert.ok(await add.isDisabled());
+      await chooser.unroute(lookup);
+      await retry.click();
+      await copy.waitFor();
+      assert.equal(await email.inputValue(), "reviewer@example.com");
+      assert.ok(await add.isEnabled());
       assert.ok((await input.inputValue()).startsWith(fileLink));
     } finally {
       await chooser.close();

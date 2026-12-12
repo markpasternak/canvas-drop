@@ -1,3 +1,4 @@
+import { ArrowLeft } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
@@ -13,7 +14,7 @@ import { useToast } from "../components/Toast.js";
 import { ApiError, api } from "../lib/api.js";
 import { isCanvasId } from "../lib/cosmetic-slug.js";
 import { useUnarchiveCanvas } from "../lib/mutations.js";
-import { useCanvas, useMe, usePublishedFiles } from "../lib/queries.js";
+import { useCanvas, useMe } from "../lib/queries.js";
 
 /**
  * Resolve a non-id path param (a pasted cosmetic slug) to the canonical canvas id and
@@ -50,7 +51,12 @@ function useSlugRedirect(param: string): { resolving: boolean } {
     redirectedForRef.current = param;
     // Preserve the sub-route (e.g. /editor, /share) when swapping slug → id.
     const rest = pathnameRef.current.slice(`/canvases/${param}`.length);
-    void navigate({ to: `/canvases/${resolvedId}${rest}`, replace: true });
+    void navigate({
+      to: `/canvases/${resolvedId}${rest}`,
+      search: true,
+      hash: true,
+      replace: true,
+    });
   }, [resolvedId, param, navigate]);
 
   if (looksLikeId) return { resolving: false };
@@ -64,27 +70,10 @@ export default function CanvasLayout() {
   const { id } = useParams({ strict: false }) as { id: string };
   const { data: canvas, isLoading, isError, error, refetch, isFetching } = useCanvas(id);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const sharedFile = useRouterState({
-    select: (s) =>
-      s.location.pathname.endsWith("/share")
-        ? new URLSearchParams(s.location.searchStr).get("file")
-        : null,
-  });
-  const files = usePublishedFiles(
-    id,
-    canvas?.currentVersionId,
-    pathname.endsWith("/share") && canvas?.currentVersionId ? canvas.url : undefined,
-  );
-  const primaryUrl =
-    pathname.endsWith("/share") && (files.isError || !files.data?.entry)
-      ? undefined
-      : sharedFile
-        ? files.isError
-          ? undefined
-          : files.data?.files.find((f) => f.path === sharedFile)?.url
-        : files.data?.entry?.path === null
-          ? undefined
-          : canvas?.url;
+  // Share owns the verified destination and audience. Keep the editor and
+  // other working tabs focused, with replacement uploads on Overview.
+  const sharing = /\/share\/?$/.test(pathname);
+  const overview = pathname.replace(/\/$/, "") === `/canvases/${id}`;
   const editing = pathname.endsWith("/editor");
   const [detailFor, setDetailFor] = useState<string | null>(null);
   const expanded = detailFor === id;
@@ -146,7 +135,7 @@ export default function CanvasLayout() {
     canvas?.status === "active" &&
     (canvas.publicationState !== "published" || canvas.currentVersionId === null);
   const actions =
-    canvas?.status === "active" && !compact ? (
+    canvas?.status === "active" && overview ? (
       isDraft ? (
         // Draft: the two ways forward dominate — open the draft to keep editing, or
         // publish it live. No "New version" (there is no live version to replace yet).
@@ -161,7 +150,6 @@ export default function CanvasLayout() {
           <DeployButton canvasId={id} size="sm" label="Upload and publish" />
         </>
       ) : (
-        // Upload stays on management tabs; working tabs prioritize their own actions.
         <DeployButton canvasId={id} size="sm" label="Upload new version" />
       )
     ) : canvas?.status === "archived" ? (
@@ -182,7 +170,7 @@ export default function CanvasLayout() {
     ) : null;
 
   return (
-    <div className={editing ? "space-y-2 sm:space-y-4" : "space-y-4"}>
+    <div className={editing ? "space-y-2 sm:space-y-4" : "space-y-3"}>
       {editing && (
         <div className="flex min-w-0 items-center gap-2 sm:hidden">
           <Link
@@ -208,15 +196,12 @@ export default function CanvasLayout() {
         className={`${editing ? "hidden sm:flex" : "flex"} items-center gap-1.5 text-sm text-subtle`}
         aria-label="Breadcrumb"
       >
-        <Link to="/" className="hover:text-fg">
-          Your canvases
+        <Link
+          to="/"
+          className="-my-1 inline-flex min-h-9 max-sm:min-h-11 items-center gap-1 rounded-sm text-accent hover:underline"
+        >
+          <ArrowLeft size={14} aria-hidden /> Your canvases
         </Link>
-        <span aria-hidden>/</span>
-        {isLoading ? (
-          <Skeleton className="h-4 w-28" />
-        ) : (
-          <span className="truncate font-medium text-fg">{title}</span>
-        )}
       </nav>
 
       <div id={detailsId} className={editing && !expanded ? "hidden sm:block" : undefined}>
@@ -224,9 +209,10 @@ export default function CanvasLayout() {
           id={id}
           compact={compact}
           title={title}
-          url={canvas?.status === "active" ? primaryUrl : undefined}
-          draft={isDraft}
+          url={!sharing && canvas?.status === "active" ? canvas.url : undefined}
+          draft={isDraft && !sharing}
           audience={
+            !sharing &&
             canvas && <CanvasAudience canvas={canvas} orgs={me?.orgs} isGuest={me?.isGuest} />
           }
           isLoading={isLoading}

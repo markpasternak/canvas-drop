@@ -1,3 +1,4 @@
+import { useRouterState } from "@tanstack/react-router";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AdminHeader } from "../components/AdminHeader.js";
 import { Badge } from "../components/Badge.js";
@@ -484,7 +485,11 @@ const groupAnchor = (group: string) => `cfg-${group.toLowerCase().replace(/[^a-z
 function Configuration({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   const config = useAdminConfig();
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<SettingsFilter>("editable");
+  const fragment = useRouterState({ select: (s) => s.location.hash });
+  // Bookmarks can name a read-only group hidden by the default filter.
+  const [filter, setFilter] = useState<SettingsFilter>(
+    fragment.startsWith("cfg-") ? "all" : "editable",
+  );
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const draftRevisions = useRef<Record<string, number>>({});
   const [pending, setPending] = useState<Record<string, boolean>>({});
@@ -737,7 +742,7 @@ const TEMPLATE_META: Record<string, { label: string; help: string }> = {
   },
   canvas_invite: {
     label: "Added to a canvas",
-    help: "Sent when a person is added under People and teams with direct access.",
+    help: "Sent when you add a person under Give someone access.",
   },
   individual_canvas_invite: {
     label: "Individual canvas access",

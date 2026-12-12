@@ -54,7 +54,8 @@ export default function Share() {
 
 function ShareCanvas({ id }: { id: string }) {
   const toast = useToast();
-  const { data: canvas, isLoading } = useCanvas(id);
+  const { data: canvas, isLoading, refetch } = useCanvas(id);
+  const [linkConflict, setLinkConflict] = useState(false);
   const { data: me } = useMe();
   // The caller's teams (plan 003) — the picker offers only the teams they BELONG to
   // (`mine`). Only meaningful under active tenancy; for a Personal-only caller this is [].
@@ -88,7 +89,14 @@ function ShareCanvas({ id }: { id: string }) {
   // the list for THIS canvas has loaded (and after a failed load), so the copy below never
   // describes an empty list it has not actually seen (review #3).
   const file = useRouterState({
-    select: (s) => new URLSearchParams(s.location.searchStr).get("file") ?? "",
+    select: (s) => {
+      // The router quotes a string such as "123" to keep it a string. A
+      // manually entered ?file=123 can instead parse as a number.
+      const value = (s.location.search as { file?: unknown }).file;
+      return typeof value === "string"
+        ? value
+        : (new URLSearchParams(s.location.searchStr).get("file") ?? "");
+    },
   });
   const published = usePublishedFiles(
     id,
@@ -97,9 +105,14 @@ function ShareCanvas({ id }: { id: string }) {
   );
   const fileRequired = published.data?.entry?.path === null;
   const unknownDestination = published.isError || !published.data?.entry;
-  const missingTarget =
-    unknownDestination ||
-    ((fileRequired || !!file) && !published.data?.files.some((f) => f.path === file));
+  const verifiedUrl = unknownDestination
+    ? undefined
+    : file
+      ? published.data?.files.find((f) => f.path === file)?.url
+      : fileRequired
+        ? undefined
+        : canvas?.url;
+  const missingTarget = !verifiedUrl;
   const navigate = useNavigate();
   const setFile = (path: string) =>
     void navigate({
@@ -264,15 +277,21 @@ function ShareCanvas({ id }: { id: string }) {
   // Publishing from the CTA invalidates the canvas-detail query (usePublishDraft), so
   // `publicationState` flips and this component re-renders with the full ladder in
   // place — no navigation, no manual reload.
-  if (canvas.publicationState !== "published") {
+  if (canvas.status !== "active" || canvas.publicationState !== "published") {
     return (
       <div className="space-y-4">
-        <ShareLocked
-          canvasId={canvas.id}
-          onPublished={() => {
-            if (activeCanvasId.current === id) setPublishedFromReview(id);
-          }}
-        />
+        {canvas.status !== "active" ? (
+          <InlineNotice tone="warning">
+            Sharing is unavailable while this canvas is offline.
+          </InlineNotice>
+        ) : (
+          <ShareLocked
+            canvasId={canvas.id}
+            onPublished={() => {
+              if (activeCanvasId.current === id) setPublishedFromReview(id);
+            }}
+          />
+        )}
         {dirty && (
           <InlineNotice tone="warning" role="status">
             This canvas is no longer published. Your unsaved sharing edits are retained on this
@@ -319,22 +338,24 @@ function ShareCanvas({ id }: { id: string }) {
     } else setExpiryError("Expiry not saved. Try again or revert to the saved time.");
   };
   return (
-    <TabContentFrame className="lg:grid lg:grid-cols-[180px_minmax(0,1fr)] lg:items-start lg:gap-8">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-x-8 lg:gap-y-2">
+      <h2
+        ref={sharingHeading}
+        tabIndex={-1}
+        className="min-w-0 text-xl max-[23rem]:text-lg font-semibold text-fg lg:col-start-2"
+      >
+        Who has access?
+      </h2>
       <SettingsNav
         sections={sections}
         active={activeSection}
         onSelect={selectSection}
         ariaLabel="Share sections"
+        compactLabel="Access settings"
       />
-      <div className="space-y-6">
-        <header className="space-y-1">
-          <h2 ref={sharingHeading} tabIndex={-1} className="text-xl font-semibold text-fg">
-            Sharing and permissions
-          </h2>
-          <p className="text-sm text-muted">
-            Control who can open this canvas and what they can do.
-          </p>
-          <CanvasAudience canvas={canvas} orgs={me?.orgs} isGuest={me?.isGuest} afterPublish />
+      <div className="col-span-full min-w-0 space-y-5 lg:col-start-2">
+        <header className="space-y-3">
+          <CanvasAudience canvas={canvas} orgs={me?.orgs} isGuest={me?.isGuest} onSharePage />
           {update.isPending ? (
             <p role="status" className="text-sm text-muted">
               Saving sharing settings…
@@ -348,20 +369,19 @@ function ShareCanvas({ id }: { id: string }) {
               Change not saved. Review the field below and try again.
             </p>
           ) : null}
+          <Handoff
+            verifiedUrl={verifiedUrl}
+            onConflict={setLinkConflict}
+            onRefresh={async () => {
+              await Promise.all([refetch(), published.refetch()]);
+            }}
+            required={!!fileRequired}
+            canvas={canvas}
+            selected={file}
+            onSelect={setFile}
+          />
         </header>
-        <Handoff
-          key={`${canvas.id}-${!!fileRequired}`}
-          required={!!fileRequired}
-          canvas={canvas}
-          selected={file}
-          onSelect={setFile}
-        />
-        <Section
-          headingLevel={3}
-          id="people"
-          title="People and teams with direct access"
-          description="Add a person or team, then choose whether they can view or edit."
-        >
+        <Section headingLevel={3} id="people" title="Give someone access">
           {unknownDestination ? (
             published.isFetching ? (
               <p role="status">Checking the published link…</p>
@@ -374,9 +394,20 @@ function ShareCanvas({ id }: { id: string }) {
               </p>
             )
           ) : file && !fileRequired ? (
-            <Button size="sm" variant="secondary" onClick={() => setFile("")}>
-              Use home page
-            </Button>
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+              <p className="min-w-0 [overflow-wrap:anywhere]">
+                {missingTarget ? (
+                  "This file is unavailable. Use the home page to continue."
+                ) : (
+                  <>
+                    Email links open <code>{file}</code>. Access covers the whole canvas.
+                  </>
+                )}
+              </p>
+              <Button size="sm" variant="secondary" onClick={() => setFile("")}>
+                Use home page
+              </Button>
+            </div>
           ) : missingTarget ? (
             <p role="alert" className="text-sm">
               Choose a published file in Prepare a handoff before adding a person.
@@ -391,7 +422,7 @@ function ShareCanvas({ id }: { id: string }) {
           )}
           <PeopleAccessList
             file={file || undefined}
-            needsFile={!!missingTarget}
+            needsFile={missingTarget || linkConflict}
             canvasId={canvas.id}
             teams={shareableTeams}
             orgs={me?.orgs ?? []}
@@ -837,7 +868,7 @@ function ShareCanvas({ id }: { id: string }) {
           )}
         </div>
       </ConfirmDialog>
-    </TabContentFrame>
+    </div>
   );
 }
 

@@ -133,6 +133,69 @@ async function checkLongOwner(page) {
   await page.setViewportSize({ width: 390, height: 844 });
 }
 
+async function phoneSharing(page) {
+  const action = (name) => page.getByRole("button", { name, exact: true });
+  const more = action("More");
+  const jump = action("Access settings");
+  const link = (name) => page.getByRole("link", { name, exact: true });
+  await action("Copy link").waitFor();
+  for (const control of [
+    page.getByLabel("Person's email"),
+    page.getByLabel("Role for the person to add"),
+    action("Add person"),
+  ]) {
+    const box = await control.boundingBox();
+    assert.ok(
+      box && box.y > 0 && box.y + box.height <= 844 && box.height >= 44,
+      JSON.stringify(box),
+    );
+  }
+  await more.press("Enter");
+  await page.keyboard.press("Tab");
+  assert.ok(await link("Backend").evaluate((el) => el === document.activeElement));
+  await page.keyboard.press("Escape");
+  assert.ok(await more.evaluate((el) => el === document.activeElement));
+  await jump.tap();
+  await link("Protection").tap();
+  const atProtection = () =>
+    page.waitForFunction(() => {
+      const section = document.getElementById("locks");
+      const top = section?.getBoundingClientRect().top;
+      return (
+        location.hash === "#locks" && document.activeElement === section && top >= 60 && top < 125
+      );
+    });
+  await atProtection();
+  await page.reload();
+  await atProtection();
+  await more.tap();
+  await link("Settings").tap();
+  await page.waitForURL(/\/settings$/);
+  const nav = page.getByRole("navigation", { name: "Canvas sections" });
+  await nav.locator('[aria-current="page"]').filter({ hasText: "Settings" }).waitFor();
+  assert.equal(
+    await nav.getByRole("link", { name: "Settings", exact: true }).getAttribute("aria-current"),
+    "page",
+  );
+  await page.goBack();
+  await atProtection();
+  const password = page.getByLabel("Password", { exact: true });
+  await password.fill("unsaved local draft");
+  await more.tap();
+  await link("Usage").tap();
+  const confirm = page.getByRole("dialog", { name: "Leave with unsaved changes?" });
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(await password.inputValue(), "unsaved local draft");
+  await password.fill("");
+  await page.setViewportSize({ width: 320, height: 844 });
+  await jump.tap();
+  const bounds = await link("General access").boundingBox();
+  assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320);
+  await page.keyboard.press("Escape");
+  assert.ok(await jump.evaluate((el) => el === document.activeElement));
+  await page.setViewportSize({ width: 390, height: 844 });
+}
+
 export async function verifyDesign(browser, { server }, example) {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -150,13 +213,30 @@ export async function verifyDesign(browser, { server }, example) {
       ["/new?method=workshop", "h2"],
       [`${canvas}/share`, "#people h3"],
       [`${canvas}/versions`, 'nav[aria-label="Canvas sections"]'],
-      ["/admin/settings", "h2"],
+      ["/admin/settings#cfg-auth", "#cfg-auth"],
       ["/welcome", ".capacity b"],
       ["/docs/quickstart", ".doc h2"],
       ["/privacy", ".legal-content h2"],
     ]) {
       await page.goto(server + path);
       await hierarchy(page, path, selector);
+      if (path.endsWith("/share")) {
+        await page.evaluate(() => delete document.documentElement.dataset.skin);
+        await page.evaluate(() => document.fonts.ready);
+        await phoneSharing(page);
+      }
+      if (path === "/admin/settings#cfg-auth") {
+        await page.waitForFunction(() => document.activeElement?.id === "cfg-auth");
+        const search = page.getByRole("searchbox", { name: "Search configuration settings" });
+        await search.fill("no-such-group");
+        await page.locator("#cfg-auth").waitFor({ state: "detached" });
+        await search.fill("");
+        await page.locator("#cfg-auth").waitFor();
+        await page.evaluate(
+          () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+        );
+        assert.ok(await search.evaluate((el) => el === document.activeElement));
+      }
       if (path === "/shared") {
         await checkLongOwner(page);
       }

@@ -296,11 +296,6 @@ function CanvasPeopleAccessList({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">
-        General access never removes people or teams listed here. Editors can also manage the
-        canvas's content, settings, and sharing. Only org members and teams can be editors.
-      </p>
-
       <div role="tablist" aria-label="Add direct access" className="flex border-b border-border">
         <button
           ref={peopleTab}
@@ -310,7 +305,7 @@ function CanvasPeopleAccessList({
           aria-selected={addMode === "people"}
           aria-controls={`${tabsId}-people-panel`}
           tabIndex={addMode === "people" ? 0 : -1}
-          className={`border-b-2 px-3 py-2 text-sm font-medium ${
+          className={`min-h-11 border-b-2 px-3 py-2 text-sm font-medium ${
             addMode === "people"
               ? "border-accent text-fg"
               : "border-transparent text-muted hover:text-fg"
@@ -329,7 +324,7 @@ function CanvasPeopleAccessList({
           aria-controls={`${tabsId}-teams-panel`}
           tabIndex={addMode === "teams" ? 0 : -1}
           disabled={teams.length === 0}
-          className={`border-b-2 px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`min-h-11 border-b-2 px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
             addMode === "teams"
               ? "border-accent text-fg"
               : "border-transparent text-muted hover:text-fg"
@@ -346,9 +341,9 @@ function CanvasPeopleAccessList({
           id={`${tabsId}-people-panel`}
           role="tabpanel"
           aria-labelledby={`${tabsId}-people-tab`}
-          className="flex flex-wrap items-start gap-2"
+          className="grid min-w-0 grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_auto]"
         >
-          <div className="min-w-[16rem] flex-1">
+          <div className="min-w-0 max-sm:col-span-full">
             <PeopleEmailCombobox
               label="Person's email"
               placeholder="colleague@example.com"
@@ -358,7 +353,7 @@ function CanvasPeopleAccessList({
               suggestions={suggestions}
               searchEnabled={searchEnabled}
               searching={searchingPeople}
-              inputClassName="h-10"
+              inputClassName="h-10 max-sm:h-11"
             />
           </div>
           <label
@@ -369,7 +364,7 @@ function CanvasPeopleAccessList({
             <NativeSelect
               id={`${tabsId}-person-role`}
               aria-label="Role for the person to add"
-              wrapperClassName="min-w-28"
+              aria-describedby={`${tabsId}-roles`}
               value={personRole}
               onChange={(event) => setPersonRole(event.target.value as AccessRole)}
             >
@@ -377,30 +372,27 @@ function CanvasPeopleAccessList({
               <option value="editor">Editor</option>
             </NativeSelect>
           </label>
-          <div className="flex flex-col gap-1.5">
-            <span aria-hidden="true" className="invisible text-sm font-medium">
-              Action
-            </span>
-            <Button
-              size="md"
-              loading={personBusy}
-              disabled={!email.trim() || needsFile}
-              onClick={() => void addPerson()}
-            >
-              Add
-            </Button>
-          </div>
+
+          <Button
+            className="max-sm:px-1"
+            size="md"
+            loading={personBusy}
+            disabled={!email.trim() || needsFile}
+            onClick={() => void addPerson()}
+          >
+            Add person
+          </Button>
         </div>
       ) : (
         <div
           id={`${tabsId}-teams-panel`}
           role="tabpanel"
           aria-labelledby={`${tabsId}-teams-tab`}
-          className="flex flex-wrap items-start gap-2"
+          className="grid min-w-0 grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_auto]"
         >
           <label
             htmlFor={`${tabsId}-team`}
-            className="flex min-w-[12rem] flex-1 flex-col gap-1.5 text-sm font-medium text-fg"
+            className="flex min-w-0 max-sm:col-span-full flex-col gap-1.5 text-sm font-medium text-fg"
           >
             Team
             <NativeSelect
@@ -426,7 +418,7 @@ function CanvasPeopleAccessList({
             <NativeSelect
               id={`${tabsId}-team-role`}
               aria-label="Role for the team to add"
-              wrapperClassName="min-w-28"
+              aria-describedby={`${tabsId}-roles`}
               value={teamRole}
               onChange={(event) => setTeamRole(event.target.value as AccessRole)}
             >
@@ -434,16 +426,26 @@ function CanvasPeopleAccessList({
               <option value="editor">Editor</option>
             </NativeSelect>
           </label>
-          <div className="flex flex-col gap-1.5">
-            <span aria-hidden="true" className="invisible text-sm font-medium">
-              Action
-            </span>
-            <Button size="md" loading={teamBusy} disabled={!teamId} onClick={() => void addTeam()}>
-              Add
-            </Button>
-          </div>
+
+          <Button
+            className="max-sm:px-1"
+            size="md"
+            loading={teamBusy}
+            disabled={!teamId}
+            onClick={() => void addTeam()}
+          >
+            Add team
+          </Button>
         </div>
       )}
+
+      <div className="space-y-2 text-[0.8125rem] leading-relaxed text-muted">
+        <p id={`${tabsId}-roles`}>
+          Viewers can open this canvas. Editors can also change the content, settings and sharing.
+          Only org members and teams can be editors.
+        </p>
+        <p>Changing general access keeps direct grants in place.</p>
+      </div>
 
       {entries === null ? (
         <Skeleton className="h-8" />

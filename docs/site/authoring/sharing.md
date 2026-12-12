@@ -4,17 +4,21 @@ You own or edit a canvas and want to decide who can open it, who edits it with y
 
 Every canvas starts **Restricted**: only you, the owner, can open it. Sharing is two controls plus optional layers, and they read the way Google Docs does:
 
-1. **People and teams with direct access** names who can open the canvas, each as a **viewer** or an **editor**. This list **always applies**, whatever the next control says.
+1. **Give someone access** names who can open the canvas, each as a **viewer** or an **editor**. This list **always applies**, whatever the next control says.
 2. **General access** says who *else* can open it: **Restricted** (nobody beyond the list), **Whole org**, or **Public link**.
 3. Optionally add a **password** or a **share expiry** under **Protection**.
 4. Optionally opt into discovery: **List for your org** (the Shared page, Whole org only) or **List in the gallery**.
 
-The summary beside **Copy link** describes the current audience, password protection, and expiry. **People and teams** opens the direct-access section. A paused public-sharing policy is shown explicitly; changing that policy never removes existing direct grants.
+**Who has access?** describes the audience, password protection and expiry beside the verified link. Choose **Copy link** for the address or **Prepare a handoff** for a message you can edit. From Overview, **People and teams** jumps to direct access.
+
+On a phone, use **More** for additional canvas sections. In Share, **Access settings** takes you to the people list, general access, protection and gallery settings. Owners also see **Advanced**. Return to **Overview** to upload a replacement version.
+
+If an administrator pauses public sharing, the page says so. Direct grants still apply.
 
 ## Share with one colleague
 
-1. Publish first. Until the canvas has a live version, the Share tab shows one locked panel with a **Publish** button.
-2. Under **People and teams with direct access**, keep **People** selected, type their email, pick **Viewer** or **Editor**, and choose **Add**.
+1. Publish first. Until the canvas has a live version, the Share tab shows a **Review and publish** button.
+2. Under **Give someone access**, keep **People** selected, type their email, pick **Viewer** or **Editor**, and choose **Add person**.
 
 That is all: they can open the canvas on their next request, with General access still on **Restricted**. Over MCP it is one call:
 
@@ -76,7 +80,7 @@ People and teams on the list always see the canvas in **Shared** (a team's membe
 
 ## Roles: viewers and editors
 
-Every entry under **People and teams with direct access**, whether a person, a pending email, or a team, is a **viewer** or an **editor**. The owner is pinned first and has no role control. Use the **People** and **Teams** tabs to change what the single add form accepts; the access list stays visible below.
+Every entry under **Give someone access**, whether a person, a pending email, or a team, is a **viewer** or an **editor**. The owner is pinned first and has no role control. Use the **People** and **Teams** tabs to change what the single add form accepts; the access list stays visible below.
 
 ![Sharing and permissions: People and Teams add tabs, the owner pinned first, and direct-access rows with role and action controls](/docs/assets/tour-people.webp)
 
@@ -112,7 +116,7 @@ When an owner leaves, an admin can **reassign** any of their canvases to another
 
 ## Adding specific people
 
-Under **People and teams with direct access**, leave the **People** tab selected and add by email as a **viewer** or an **editor**. The outcome is deterministic:
+Under **Give someone access**, leave the **People** tab selected and add by email as a **viewer** or an **editor**. The outcome is deterministic:
 
 | Outcome | Meaning |
 | --- | --- |
@@ -134,7 +138,7 @@ Pending people show in the list with the role you gave them and can be re-roled 
 
 ## Sharing with a team
 
-A team can be granted two ways from the **Teams** tab under **People and teams with direct access**, and either way the grant applies at every General-access choice:
+A team can be granted two ways from the **Teams** tab under **Give someone access**, and either way the grant applies at every General-access choice:
 
 - As **viewers**: every current member can open and use the canvas (full backend).
 - As **editors**: every current member edits with you. People who join the team later are editors too; a member who leaves the team stops being one.
