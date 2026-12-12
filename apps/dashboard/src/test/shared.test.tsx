@@ -137,7 +137,8 @@ describe("shared page", () => {
     const row = link.closest("li");
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).getByText("Design")).toBeInTheDocument();
-    expect(within(row as HTMLElement).getByText("Design · Colleague")).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByText("Colleague")).toBeInTheDocument();
+    expect(row?.textContent?.match(/Design/g)).toHaveLength(1);
     expect(screen.getByText("Showing 31-31 of 31")).toBeInTheDocument();
 
     await vi.waitFor(() => {

@@ -42,6 +42,97 @@ async function hierarchy(page, path, selector) {
   }
 }
 
+async function phoneLibrary(page, server) {
+  const action = (name) => page.getByRole("button", { name, exact: true });
+  const row = page.locator("[data-canvas-item]").first();
+  const all = page.getByRole("checkbox", { name: "Select all canvases on this page" });
+  const list = action("List view");
+  const grid = action("Grid view");
+  const isLibrary = (url) => url.pathname === "/api/canvases";
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route(isLibrary, async (route) => {
+    await pending;
+    await route.continue();
+  });
+  try {
+    await page.goto(server, { waitUntil: "domcontentloaded" });
+    await page.getByText("Loading canvases...", { exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  } finally {
+    release();
+  }
+  await row.waitFor();
+  await page.unroute(isLibrary);
+  assert.equal(await list.getAttribute("aria-pressed"), "true");
+  assert.equal(await row.getByRole("checkbox").count(), 0);
+  await action("Select").tap();
+  await all.tap();
+  assert.ok(await row.getByRole("checkbox").isChecked());
+  await grid.tap();
+  await page.waitForURL(/view=grid/);
+  assert.ok(await row.getByRole("checkbox").isChecked());
+  await action("Done").tap();
+  assert.equal(await all.count(), 0);
+  assert.equal(await row.getByRole("checkbox").count(), 0);
+  await page.goto(`${server}/?view=list&q=pricing`);
+  await row.waitFor();
+  await action("Clear all").tap();
+  await page.waitForURL((url) => !url.searchParams.has("q"));
+  await row.waitFor();
+  assert.equal(await list.getAttribute("aria-pressed"), "true");
+  await page.setViewportSize({ width: 320, height: 844 });
+  const sort = page.getByRole("combobox", { name: "Sort your canvases" });
+  await sort.press("Enter");
+  const rect = await page.getByRole("listbox").boundingBox();
+  assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= 320, JSON.stringify(rect));
+  await page.keyboard.press("Escape");
+  await row.getByRole("button", { name: /Show details/ }).press("Enter");
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.setViewportSize({ width: 390, height: 200 });
+  const more = row.getByRole("button", { name: /More actions/ });
+  await more.press("Enter");
+  const menu = page.getByRole("menu");
+  await menu.waitFor();
+  await page.keyboard.press("End");
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  assert.ok(
+    await menu
+      .getByRole("menuitem")
+      .last()
+      .evaluate((el) => el === document.activeElement),
+  );
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "detached" });
+  assert.ok(await more.evaluate((el) => el === document.activeElement));
+  await page.goto(server);
+  await row.waitFor();
+  assert.equal(await grid.getAttribute("aria-pressed"), "true");
+  await page.setViewportSize({ width: 390, height: 844 });
+}
+
+async function checkLongOwner(page) {
+  await page.getByRole("button", { name: "List view" }).click();
+  await page.locator("[data-row-meta]").first().waitFor();
+  await page.setViewportSize({ width: 320, height: 844 });
+  const row = page.locator("[data-canvas-item]").first();
+  await row.waitFor();
+  const overflow = await row.evaluate((el) => {
+    const meta = el.querySelector("[data-row-meta]");
+    const owner = document.createTreeWalker(meta, NodeFilter.SHOW_TEXT).nextNode();
+    owner.textContent = "LongOwner".repeat(12);
+    return document.documentElement.scrollWidth - innerWidth;
+  });
+  assert.ok(overflow <= 1, "The owner name extends past the screen");
+  await page.setViewportSize({ width: 390, height: 844 });
+}
+
 export async function verifyDesign(browser, { server }, example) {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -49,6 +140,7 @@ export async function verifyDesign(browser, { server }, example) {
     hasTouch: true,
   });
   try {
+    await phoneLibrary(page, server);
     const canvas = `/canvases/${example.id}`;
     for (const [path, selector] of [
       ["/?view=list", "[data-canvas-item]"],
@@ -65,6 +157,9 @@ export async function verifyDesign(browser, { server }, example) {
     ]) {
       await page.goto(server + path);
       await hierarchy(page, path, selector);
+      if (path === "/shared") {
+        await checkLongOwner(page);
+      }
       if (path.startsWith("/?view=")) {
         const link = page
           .getByRole("link", { name: /View details for Pricing Calculator/ })

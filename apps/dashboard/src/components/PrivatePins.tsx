@@ -78,7 +78,7 @@ export function PrivatePins() {
         <button
           type="button"
           ref={heading}
-          className="inline-flex min-h-10 items-center gap-2 font-medium hover:text-fg"
+          className="inline-flex min-h-11 items-center gap-2 font-medium text-accent hover:underline"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >
@@ -103,7 +103,7 @@ export function PrivatePins() {
     );
   const shown = expanded ? items : items.slice(0, 4);
   return (
-    <section aria-label="Private pins" aria-busy={mutation.isPending} className="space-y-2">
+    <section aria-label="Private pins" aria-busy={mutation.isPending} className="w-full space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-fg">Pinned for you</h2>
         <button

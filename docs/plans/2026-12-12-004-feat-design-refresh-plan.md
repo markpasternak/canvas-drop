@@ -26,7 +26,7 @@ and operator settings. Static canvas content belongs to its authors.
 
 ## U2 · Library and discovery
 
-- [ ] Implement the phone study with a compact search and filter toolbar,
+- [x] Implement the phone study with a compact search and filter toolbar,
   unobtrusive private pins, explicit selection and well-spaced rows. Aim for
   four project names visible at 390 × 844 with the study fixtures.
 - Preserve search scope, grid mode, archived actions, detail panel, pins and

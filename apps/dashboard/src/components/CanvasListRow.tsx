@@ -20,6 +20,9 @@ import { type CoverType, coverType } from "./GenerativeCover.js";
 
 export { coverType };
 
+export const rowNameLinkClass =
+  "min-w-0 max-w-full basis-full max-sm:line-clamp-2 max-sm:[overflow-wrap:anywhere] sm:truncate rounded-sm font-semibold text-card tracking-[-0.012em] leading-snug text-fg underline-offset-2 outline-none transition-colors hover:text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent/50";
+
 export interface CanvasListRowProps {
   /** Stable seed for the generative fallback cover (the canvas id). */
   seed: string;
@@ -41,6 +44,8 @@ export interface CanvasListRowProps {
   tags?: ReactNode;
   /** Wide-screen (lg) right-aligned stat gutter (owner: Published/Views/Created). */
   stats?: ReactNode;
+  /** Owner rows also show the full description and tags in Details. */
+  hasDetails?: boolean;
   /** Leading bulk-select checkbox (owner only). */
   leading?: ReactNode;
   /** Trailing actions cluster (owner: Details/Open/menu; gallery: Use-template/menu). */
@@ -60,6 +65,7 @@ export function CanvasListRow({
   description,
   tags,
   stats,
+  hasDetails = false,
   leading,
   actions,
   selected = false,
@@ -72,9 +78,9 @@ export function CanvasListRow({
     <li
       data-canvas-item
       className={cn(
-        "cursor-pointer rounded-xl border border-border bg-surface px-3 py-3 shadow-[var(--shadow-panel)] lg:px-4 lg:py-2 lg:rounded-none lg:border-0 lg:bg-transparent lg:shadow-none lg:hover:bg-surface-raised",
+        "relative cursor-pointer py-2.5 sm:py-3 sm:px-2 lg:px-4 lg:py-2",
         rowHoverClass,
-        selected && "bg-accent-subtle lg:bg-accent-subtle",
+        selected && "bg-accent-subtle",
       )}
       onClick={(event) => {
         if (isInteractiveTarget(event.target)) return;
@@ -87,40 +93,60 @@ export function CanvasListRow({
         onActivate();
       }}
     >
-      {/* The row wraps below `lg` (where it presents as a card): the cover+text block
-          takes the full width so the trailing actions drop onto their own line instead
-          of crushing the title down to a few characters on a phone. At `lg` the block
-          shares the row (basis-0 + grow) and the actions sit inline at the end. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-4">
-        <div className="flex min-w-0 grow basis-full items-center gap-3 sm:gap-4 lg:basis-0">
+      {/* On a phone the menu sits by the title. Keep its touch target clear of
+          the title link, including on rows with long project or workspace names. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-4">
+        <div className="flex min-w-0 grow basis-full items-start gap-3 sm:items-center sm:gap-4 lg:basis-0">
           {leading}
           {/* Hero thumbnail (decorative; the name is the affordance). The row thumb is
               too small to legibly overlay a title, so it stays the plain seeded mesh —
               pure background, no baked-in text — the row's own columns carry the labels. */}
-          <div className="aspect-[3/2] w-16 shrink-0 overflow-hidden rounded-md border border-border/60 sm:w-20">
+          <div
+            className={cn(
+              "aspect-[3/2] w-[4.625rem] shrink-0 overflow-hidden rounded-md border border-border/60 max-sm:mt-1 sm:w-20",
+              !!leading && "max-sm:hidden",
+            )}
+          >
             <CanvasCover seed={seed} previewUrl={previewUrl} type={type} plain />
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="min-w-0 flex-1 max-sm:pr-10">
+            <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-1.5">
               {nameLink}
               {badges && (
                 <span className="flex min-w-0 flex-wrap items-center gap-1">{badges}</span>
               )}
             </div>
-            {meta && <div className="mt-0.5 truncate text-xs text-subtle">{meta}</div>}
+            {meta && (
+              <div
+                data-row-meta
+                className="mt-0.5 text-xs text-subtle max-sm:[overflow-wrap:anywhere] sm:truncate"
+              >
+                {meta}
+              </div>
+            )}
             {desc && (
-              <div className="mt-1 truncate text-xs text-muted" title={desc}>
+              <div
+                className={cn("mt-1 truncate text-xs text-muted", hasDetails && "max-sm:hidden")}
+                title={desc}
+              >
                 {desc}
               </div>
             )}
-            {tags && <div className="mt-1.5">{tags}</div>}
+            {tags && <div className={cn("mt-1.5", hasDetails && "max-sm:hidden")}>{tags}</div>}
           </div>
         </div>
 
         {stats && <div className="hidden shrink-0 items-center gap-8 lg:flex">{stats}</div>}
 
         {actions && (
-          <div className="flex shrink-0 items-center gap-1 max-lg:ml-auto">{actions}</div>
+          <div
+            className={cn(
+              "flex max-w-full flex-wrap items-center gap-1 max-sm:gap-4 sm:ml-auto lg:shrink-0 max-sm:[&_[data-action-menu]]:absolute max-sm:[&_[data-action-menu]]:right-0 max-sm:[&_[data-action-menu]]:top-1",
+              leading ? "max-sm:ml-14" : "max-sm:ml-[5.375rem]",
+            )}
+          >
+            {actions}
+          </div>
         )}
       </div>
     </li>

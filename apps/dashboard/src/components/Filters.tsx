@@ -22,6 +22,7 @@ export interface FilterSelectProps
   /** Accessible label (visually hidden) describing what the select controls. */
   label: string;
   options: FilterOption[];
+  align?: "start" | "end";
   value: string;
   onValueChange: (value: string) => void;
 }
@@ -34,6 +35,7 @@ export function FilterSelect({
   options,
   value,
   onValueChange,
+  align = "end",
   className,
   disabled,
   ...rest
@@ -155,7 +157,10 @@ export function FilterSelect({
           id={listboxId}
           role="listbox"
           aria-labelledby={labelId}
-          className="absolute top-full right-0 z-50 mt-1 max-h-72 min-w-full overflow-auto rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-[var(--shadow-popover)]"
+          className={cn(
+            "absolute top-full z-50 mt-1 max-h-72 min-w-full max-w-[calc(100vw-2.5rem)] overflow-auto rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-[var(--shadow-popover)]",
+            align === "start" ? "left-0" : "right-0",
+          )}
         >
           {options.map((o, index) => {
             const active = index === activeIndex;

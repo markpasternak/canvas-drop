@@ -190,6 +190,16 @@ Type part of a title, slug, description or tag. Results you manage take you
 to the dashboard. Other results open the live canvas and show when a password
 is required. Eligible templates include a separate **Make a copy** action.
 
+**Your canvases** opens as a list on phones and a grid on larger screens.
+Use **List view** or **Grid view** to save your choice on this device. A link
+with a view already selected opens that layout for the visit. Tap **Details**
+to read the full description and see every tag without leaving the list.
+
+On a phone, tap **Select** to reveal the checkboxes. **Select all** covers
+the current page and skips disabled canvases. Delete is available only when
+you own every selected canvas. **Done** clears the selection. Changing the search, filters,
+sort, page or archive view also clears it.
+
 To keep a shortcut across devices, open a canvas’s actions menu and choose
 **Pin for me**. Find it at the top of **Your canvases** and **Shared**. Open **Organize pins**
 (or **See all** for a longer list) to move or remove pins with the keyboard.

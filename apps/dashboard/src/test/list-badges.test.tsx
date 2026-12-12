@@ -114,7 +114,7 @@ beforeEach(() => {
 });
 
 describe("list row badges", () => {
-  it("shows the access rung on the row's meta line, distinctly flagging Public", async () => {
+  it("states each audience once and keeps Public and Protected distinct", async () => {
     renderListWith([
       canvas({ id: "a", slug: "s-priv", title: "Private one", access: "private", shared: false }),
       canvas({ id: "b", slug: "s-org", title: "Org one", access: "whole_org", shared: true }),
@@ -138,19 +138,16 @@ describe("list row badges", () => {
     ]);
     await screen.findAllByText("Private one"); // list rendered
 
-    // Visibility now rides the quiet meta line (the access "primary"), not a dedicated
-    // column. The protected-on-org primary is unique to the row (not a filter option).
-    expect(screen.getByText(/Whole org \+ protected/)).toBeInTheDocument();
-    // Public is the only beyond-the-org rung, so it gets a distinct near-title pill.
-    // Custom filter menus render their options only while open, so the row badge is the
-    // stable visible assertion here.
-    expect(screen.getByText("Public")).toBeInTheDocument();
+    const rowText = (name: string) => screen.getByText(name).closest("li")?.textContent ?? "";
+    expect(rowText("Protected one").match(/Whole org/g)).toHaveLength(1);
+    expect(screen.getByText("Protected", { selector: "[data-concept=protected]" })).toBeVisible();
+    expect(rowText("Public one").match(/Public(?! one)/g)).toHaveLength(1);
+    expect(screen.getByText("Public")).toBeVisible();
     // The old Visibility column's secondary lines are gone.
     expect(screen.queryByText("Owner only")).toBeNull();
     expect(screen.queryByText("Anyone with the link")).toBeNull();
     expect(screen.queryByText("Password required")).toBeNull();
-    // The Restricted family (private / specific people / team) is the default: it gets no
-    // access badge, the old rung names never appear, and the meta line reads "Restricted".
+    // Legacy aliases all read as Restricted.
     expect(screen.queryByText("Team")).toBeNull();
     expect(screen.queryByText("Specific people")).toBeNull();
     expect(screen.getAllByText(/^Restricted/).length).toBeGreaterThanOrEqual(3);

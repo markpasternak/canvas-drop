@@ -3,10 +3,11 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { CanvasListItem } from "../lib/api.js";
 import { formatBytes, fullTime, relativeTime } from "../lib/format.js";
-import { AccessBadge, PublicationBadge } from "./Badge.js";
+import { AccessBadge, ConceptBadge, PublicationBadge } from "./Badge.js";
 import { CanvasCover, previewCoverUrl } from "./CanvasCover.js";
-import { canvasTitle, lastActivity, visibilityLabel } from "./CanvasList.js";
+import { canvasTitle, lastActivity } from "./CanvasList.js";
 import { coverType } from "./GenerativeCover.js";
+import { Tag } from "./Tag.js";
 
 const actionBase =
   "cd-touch-target inline-flex h-9 w-full items-center justify-center gap-2 rounded-md px-3 text-[0.8125rem] " +
@@ -93,6 +94,7 @@ export function DetailPanel({
         <div className="flex flex-wrap items-center gap-1.5">
           <PublicationBadge state={canvas.publicationState} />
           <AccessBadge access={canvas.access} />
+          {canvas.hasPassword && <ConceptBadge concept="protected">Protected</ConceptBadge>}
         </div>
       </div>
 
@@ -149,6 +151,20 @@ export function DetailPanel({
         )}
       </div>
 
+      {canvas.description?.trim() && (
+        <p className="whitespace-pre-line text-sm text-muted [overflow-wrap:anywhere]">
+          {canvas.description}
+        </p>
+      )}
+      {Array.isArray(canvas.tags) && canvas.tags.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {canvas.tags.map((tag) => (
+            <Tag key={tag} className="max-w-full break-all">
+              {tag}
+            </Tag>
+          ))}
+        </div>
+      )}
       <dl className="divide-y divide-border/60 border-y border-border/60 py-1">
         <DetailRow
           label="Updated"
@@ -175,7 +191,6 @@ export function DetailPanel({
           More details
         </summary>
         <dl className="mt-1 divide-y divide-border/60">
-          <DetailRow label="Visibility" value={visibilityLabel(canvas)} />
           <DetailRow
             label="Created"
             value={relativeTime(canvas.createdAt)}

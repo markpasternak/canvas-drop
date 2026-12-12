@@ -6,7 +6,7 @@ import { Badge } from "../components/Badge.js";
 import { Button } from "../components/Button.js";
 import { previewCoverUrl } from "../components/CanvasCover.js";
 import { CanvasGridCard, cardNameLinkClass } from "../components/CanvasGridCard.js";
-import { CanvasListRow } from "../components/CanvasListRow.js";
+import { CanvasListRow, rowNameLinkClass } from "../components/CanvasListRow.js";
 import { CloneDialog } from "../components/CloneDialog.js";
 import { EmptyState, galleryEmptyState } from "../components/EmptyState.js";
 import { FilterBar, FilterChip, FilterSelect } from "../components/Filters.js";
@@ -188,18 +188,13 @@ function GalleryRow({ item }: { item: GalleryItem }) {
         coverType={coverType({ templatable: item.templatable, listed: true })}
         onActivate={() => openLive(item)}
         nameLink={
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noreferrer"
-            className="min-w-0 truncate rounded-sm font-semibold text-card tracking-[-0.012em] text-fg underline-offset-2 outline-none transition-colors hover:text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent/50"
-          >
+          <a href={item.url} target="_blank" rel="noreferrer" className={rowNameLinkClass}>
             {galleryTitle(item)}
           </a>
         }
         badges={item.templatable ? <Badge tone="accent">Template</Badge> : undefined}
         meta={
-          <span className="truncate">
+          <span>
             by <GalleryOwner item={item} />
           </span>
         }
@@ -647,7 +642,7 @@ export default function Gallery() {
               ))}
             </ul>
           ) : (
-            <ul className="space-y-2 lg:space-y-0 lg:divide-y lg:divide-border">
+            <ul className="divide-y divide-border max-lg:border-y max-lg:border-border">
               {items.map((item) => (
                 <GalleryRow key={item.id} item={item} />
               ))}

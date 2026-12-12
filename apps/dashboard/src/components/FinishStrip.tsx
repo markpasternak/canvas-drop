@@ -11,9 +11,8 @@ const SPARSE_MAX_ACTIVE = 3;
 /** Is this canvas still in the draft (not-yet-live) lifecycle? `publicationState` is
  *  the server-derived lifecycle truth: a draft is anything not yet "published" (its
  *  underlying mechanism is `currentVersionId === null`, but the derived state is the
- *  authoritative signal — a published canvas is never treated as a draft). The
- *  active-scope caller only passes active canvases, so archived/disabled/deleted
- *  states don't reach here in practice. */
+ *  authoritative signal — a published canvas is never treated as a draft). The active list also includes
+ *  disabled canvases, so filter for actionable rows before choosing a candidate. */
 function isDraft(canvas: CanvasListItem): boolean {
   return canvas.publicationState === "draft";
 }
@@ -42,7 +41,7 @@ export function pickFinishCanvas(
   // Most-recently-touched first, so "the most recent draft" and "the most recent
   // canvas" both fall out of the same ordering.
   const byRecency = canvases
-    .filter((c) => !c.starterExample)
+    .filter((c) => c.status === "active" && !c.starterExample)
     .sort((a, b) => lastActivity(b) - lastActivity(a));
   const mostRecent = byRecency[0];
   if (!mostRecent) return null;

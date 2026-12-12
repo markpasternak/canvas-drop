@@ -45,8 +45,7 @@ type Align = "start" | "end";
 
 interface Position {
   top: number;
-  left?: number;
-  right?: number;
+  left: number;
 }
 
 export function ActionMenu({
@@ -83,13 +82,19 @@ export function ActionMenu({
     const rect = trigger.getBoundingClientRect();
     const gap = 4;
     const menuH = menuRef.current?.offsetHeight ?? 0;
-    // Flip above when there isn't room below but there is above.
+    const menuW = menuRef.current?.offsetWidth ?? 0;
+    // Prefer a clear edge of the trigger. Clamp both axes when a keyboard,
+    // a short window or large text leaves too little room on either side.
+    const inset = 8;
     const below = rect.bottom + gap;
-    const flipUp = menuH > 0 && below + menuH > window.innerHeight && rect.top - gap - menuH > 0;
-    const top = flipUp ? rect.top - gap - menuH : below;
-    setPos(
-      align === "end" ? { top, right: window.innerWidth - rect.right } : { top, left: rect.left },
-    );
+    const above = rect.top - gap - menuH;
+    const preferredTop =
+      below + menuH > window.innerHeight - inset && above >= inset ? above : below;
+    const preferredLeft = align === "end" ? rect.right - menuW : rect.left;
+    setPos({
+      top: Math.max(inset, Math.min(preferredTop, window.innerHeight - menuH - inset)),
+      left: Math.max(inset, Math.min(preferredLeft, window.innerWidth - menuW - inset)),
+    });
   }, [align]);
 
   // Position before paint to avoid a flash at the wrong spot, then keep it pinned
@@ -100,7 +105,10 @@ export function ActionMenu({
     // the next open.
     if (!open) return;
     computePosition();
-    const onChange = () => computePosition();
+    const onChange = (event: Event) => {
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return;
+      computePosition();
+    };
     window.addEventListener("scroll", onChange, true);
     window.addEventListener("resize", onChange);
     return () => {
@@ -109,11 +117,13 @@ export function ActionMenu({
     };
   }, [open, computePosition]);
 
-  // Focus the first item once the menu is positioned.
-  useEffect(() => {
-    if (!open || !pos) return;
+  // Focus once per opening, before the next key. Scrolling or rotating
+  // must not move focus back to the first item.
+  const positioned = pos !== null;
+  useLayoutEffect(() => {
+    if (!open || !positioned) return;
     orderedItems(menuRef.current)[0]?.focus();
-  }, [open, pos]);
+  }, [open, positioned]);
 
   useEffect(() => {
     if (!open) return;
@@ -167,11 +177,11 @@ export function ActionMenu({
   }
 
   return (
-    <div className={cn("relative inline-flex", className)}>
+    <div data-action-menu className={cn("relative inline-flex", className)}>
       <button
         ref={triggerRef}
         type="button"
-        className="grid size-8 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        className="grid size-8 max-sm:size-11 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
         aria-label={label}
         title={label}
         aria-haspopup="menu"
@@ -200,11 +210,8 @@ export function ActionMenu({
               position: "fixed",
               top: pos?.top ?? -9999,
               left: pos?.left,
-              right: pos?.right,
-              // Hide until positioned so it never paints at the wrong spot.
-              visibility: pos ? "visible" : "hidden",
             }}
-            className="cd-anim-pop z-50 min-w-44 rounded-lg border border-border bg-surface-raised p-1 shadow-[var(--shadow-popover)]"
+            className="cd-anim-pop transition-none z-50 max-h-[calc(100dvh-16px)] w-max min-w-[min(11rem,100vw-16px)] max-w-[calc(100vw-16px)] overflow-auto rounded-lg border border-border bg-surface-raised p-1 shadow-[var(--shadow-popover)]"
           >
             <ActionMenuCtx.Provider value={{ close }}>{children}</ActionMenuCtx.Provider>
           </div>,
@@ -223,7 +230,7 @@ function orderedItems(menu: HTMLElement | null): HTMLElement[] {
 }
 
 const itemBase =
-  "flex h-8 w-full items-center justify-start gap-2 rounded-md px-2 text-left text-xs font-medium " +
+  "flex min-h-8 max-sm:min-h-11 w-full items-center justify-start gap-2 rounded-md px-2 text-left text-xs max-sm:text-sm font-medium " +
   "transition-colors duration-100 [transition-timing-function:var(--ease-out)] " +
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
 

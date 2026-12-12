@@ -38,7 +38,7 @@ export function Tag({
   className?: string;
 }) {
   const base = cn(
-    "inline-flex items-center border border-border bg-surface-sunken font-medium",
+    "inline-flex max-w-full items-center border border-border bg-surface-sunken font-medium [overflow-wrap:anywhere]",
     SIZES[size],
     TONES[tone],
     className,
@@ -51,7 +51,7 @@ export function Tag({
         title={title}
         className={cn(
           base,
-          "transition-colors duration-100 [transition-timing-function:var(--ease-out)] hover:text-fg",
+          "max-sm:min-h-9 transition-colors duration-100 [transition-timing-function:var(--ease-out)] hover:text-fg",
         )}
       >
         {children}

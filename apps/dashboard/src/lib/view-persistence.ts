@@ -13,7 +13,7 @@ export interface ViewPersistence {
    * Read this synchronously in the initial render (not a post-mount effect) so the
    * correct layout paints first — no grid↔list flash. Pure client SPA, no SSR.
    */
-  resolve(urlView: string | undefined): LayoutView;
+  resolve(urlView: string | undefined, defaultView?: LayoutView): LayoutView;
   /** Read the persisted layout choice, or `null` when unset/unavailable. */
   readStored(): LayoutView | null;
   /** Best-effort persist of an explicit layout choice (private mode is non-fatal). */
@@ -38,9 +38,9 @@ export function createViewPersistence(key: string, fallback: LayoutView): ViewPe
   }
 
   return {
-    resolve(urlView) {
+    resolve(urlView, defaultView = fallback) {
       if (urlView === "grid" || urlView === "list") return urlView;
-      return readStored() ?? fallback;
+      return readStored() ?? defaultView;
     },
     readStored,
     persist(view) {
