@@ -63,6 +63,23 @@ describe("rootEntry", () => {
       reason: "ambiguous",
     });
   });
+  it.each([
+    "image.jpg",
+    "poster.PNG",
+    "files/test #1.pdf",
+    "a.json",
+    "sheet.csv",
+    "stuff.zip",
+    "brand.woff2",
+    "guide.md",
+  ])("offers a direct file at the root for %s", (path) => {
+    const only = { [path]: asset("text/plain") };
+    expect(rootEntry(only)).toEqual({ path, reason: "file" });
+    expect(rootEntry({ ...only, "other.jpg": asset("image/jpeg") })).toEqual({
+      path: null,
+      reason: "none",
+    });
+  });
   it("is none with no HTML at all", () => {
     expect(rootEntry({ "app.js": asset("text/javascript") })).toEqual({
       path: null,

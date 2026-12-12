@@ -130,7 +130,16 @@ same `search.revision`. Restart if `changed`. A nonzero `failed` or a true
 
 For a new project, use `create_canvas` with `includeDeployKey: false` to keep
 credentials out of the conversation. The default still returns the key once.
-For a draft, send `import_draft` with `id` and
+
+To edit a still draft image without downloading it, call `get_draft` for the
+path and hash. Call `import_draft` with `id` and
+`operation: {action:"image",path,expectedHash,output,width:640}`.
+Choose a new PNG, JPEG, WebP or AVIF path. Optional crop uses pixels before
+resize. Rotation follows resize. The original, references and live files stay
+unchanged. For a single hosted asset, share the exact URL from
+`get_canvas_file` so it still works after a second file is added.
+
+For a small draft, send `import_draft` with `id` and
 `operation: {action:"inline",files:[{path,content,encoding?,expectedHash?}]}`.
 Use a reviewed draft hash for each replacement. Omit the hash for new files.
 The entire batch attaches atomically without publishing.

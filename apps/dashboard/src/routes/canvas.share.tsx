@@ -105,9 +105,10 @@ function ShareCanvas({ id }: { id: string }) {
   );
   // Preserve explicit destinations, including a stale link to a removed file.
   const entry = published.data?.entry;
-  const file = requestedFile || (entry?.reason === "media" ? entry.path : "");
+  const file =
+    requestedFile || (entry?.reason === "media" || entry?.reason === "file" ? entry.path : "");
   const fileRequired = entry?.path === null;
-  const autoMedia = entry?.reason === "media" && file === entry.path;
+  const autoMedia = (entry?.reason === "media" || entry?.reason === "file") && file === entry.path;
   const unknownDestination = published.isError || !published.data?.entry;
   const verifiedUrl = unknownDestination
     ? undefined
@@ -402,8 +403,8 @@ function ShareCanvas({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
               <p className="min-w-0 [overflow-wrap:anywhere]">
                 {missingTarget ? (
-                  entry?.reason === "media" ? (
-                    "This file is unavailable. Switch to the published media file to continue."
+                  entry?.reason === "media" || entry?.reason === "file" ? (
+                    "This file is unavailable. Switch to the published file to continue."
                   ) : (
                     "This file is unavailable. Use the home page to continue."
                   )
@@ -414,7 +415,9 @@ function ShareCanvas({ id }: { id: string }) {
                 )}
               </p>
               <Button size="sm" variant="secondary" onClick={() => setFile("")}>
-                {entry?.reason === "media" ? "Use published file" : "Use home page"}
+                {entry?.reason === "media" || entry?.reason === "file"
+                  ? "Use published file"
+                  : "Use home page"}
               </Button>
             </div>
           ) : missingTarget ? (

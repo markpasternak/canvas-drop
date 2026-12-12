@@ -51,7 +51,7 @@ option. Refresh your connector after an upgrade if the option is missing.
 A brief management result contains `id`, `title`, `slug`, `role`, `status`,
 `publicationState`, `accessMode`, `url`, `dashboardUrl` and `publicationToken`.
 The URL is the canvas root. Check publication and the entry file before sharing
-it. A project with only a PDF, for example, needs the exact file URL. The
+it. One PDF opens at the root. Two PDFs need exact file URLs. The
 single-canvas brief also includes `editorUrl`, `shareUrl`, `currentVersion`
 and `publicLinkEnabled`. Dashboard links require management access.
 
@@ -90,6 +90,35 @@ changes, then pass the returned object as `publish_draft({id, review: draft.revi
 On `PUBLICATION_CHANGED`, read the latest draft and confirm the changes again.
 Publishing keeps the access rules.
 Only change the audience when requested separately.
+
+### Make an image copy in the draft
+
+Call `get_draft` and take the source path and hash from the same file.
+Pass both to `import_draft`. The server reads the original locally, so you
+can resize an existing image without transferring its bytes through the chat.
+
+```json
+{
+  "id": "<id>",
+  "operation": {
+    "action": "image",
+    "path": "images/hero.jpg",
+    "expectedHash": "<source SHA-256>",
+    "output": "images/thumbnail.webp",
+    "crop": { "left": 0, "top": 0, "width": 800, "height": 600 },
+    "width": 400,
+    "rotate": 90,
+    "quality": 82
+  }
+}
+```
+
+This example produces a 300 × 400 WebP. The server applies orientation,
+then the optional pixel crop, width and clockwise rotation (0, 90, 180 or
+270 degrees). The new extension selects PNG, JPEG, WebP or AVIF. Quality is
+1–100 for lossy output. Use a still image up to 24 MiB and 16 megapixels.
+Choose an unused path. Review the new file and update references separately.
+The original stays in the draft. Publishing still requires a separate action.
 
 ### Update one live file
 
@@ -346,7 +375,7 @@ the draft was based.
 
 | Tool | Input | Result |
 |---|---|---|
-| `import_draft` | `id`, `operation` | Owner or editor. Choose `{action: "inline", files: [{path, content, encoding?, expectedHash?}]}` for a small batch. For a staged draft, begin with `{action: 'begin', files: [{path, hash, size}]}` using lowercase SHA-256 and byte lengths. Keep `uploadId` private. Within 15 minutes send `batch` with that ID and up to 128 missing `blobs` of `{hash, base64}`. Use `inspect` for missing hashes. Use `commit` to append all files to the original draft revision. For a single replacement, pass its current `expectedHash` at commit. For a mixed selection, pass `replacements` with `{path, hash}` for each existing file. Other paths must be new or identical. Use `cancel` to abandon. Review conflicts with `get_draft`. No publication. |
+| `import_draft` | `id`, `operation` | Owner or editor. Use [image](#make-an-image-copy-in-the-draft) for a new image from an existing file. Choose `{action: "inline", files: [{path, content, encoding?, expectedHash?}]}` for a small batch. For a staged draft, begin with `{action: 'begin', files: [{path, hash, size}]}` using lowercase SHA-256 and byte lengths. Keep `uploadId` private. Within 15 minutes send `batch` with that ID and up to 128 missing `blobs` of `{hash, base64}`. Use `inspect` for missing hashes. Use `commit` to append all files to the original draft revision. For a single replacement, pass its current `expectedHash` at commit. For a mixed selection, pass `replacements` with `{path, hash}` for each existing file. Other paths must be new or identical. Use `cancel` to abandon. Review conflicts with `get_draft`. No publication. |
 | `get_draft` | `id`, optional `search` | DraftView by default. For text matches use [draft search](#find-text-in-a-draft). Created from the live version on first open. Works on a disabled canvas. |
 | `read_draft_file` | `id`, `path`, optional `offset` and `expectedHash` | `{path, size, encoding, content, hash, updatedBy, updatedByName, updatedAt}`. Files above 2 MiB return metadata with `truncated: true`. Pass `offset: 0` and the returned hash, then follow `nextOffset` for base64 chunks up to 256 KiB until it is null. `no draft file at "…"`. |
 | `write_draft_file` | `id`, `path`, `content`, `encoding?` (`utf8` default \| `base64`), `create?`, `expectedHash?` | DraftView. `create: true` refuses to overwrite (`PATH_EXISTS`). `expectedHash` is the `hash` you loaded, or the literal `none` for a path you believe absent; a mismatch fails with `DRAFT_CONFLICT: … (path= currentHash= updatedBy= updatedByName= updatedAt=)`: re-read and retry with the current hash. Without `expectedHash` the write still fails with `DRAFT_CONFLICT` if a different user wrote that file last. Two editors in different files never conflict. |
@@ -483,7 +512,7 @@ unauthenticated `GET` returns a login page, not your files. Verify through the s
 - `list_versions` shows the new version as `current`.
 - Call `get_canvas_file` without `path` to list live files with `path`, `url`,
   `size`, `mime` and `hash`. Share the returned `url` for a specific file. A
-  standalone audio or video file also opens at the canvas URL. A `path`
+  [supported standalone file](/docs/authoring/create-and-publish#host-a-single-file) also opens at the canvas URL. A `path`
   such as `index.html` returns that file's content
   (text as UTF-8, binary as base64; files over 256 KiB return their hash only, so compare
   it to what you deployed).

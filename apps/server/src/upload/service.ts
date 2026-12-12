@@ -32,6 +32,7 @@ import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
 import { type DraftImportRequest, importPrefix } from "./draft-import.js";
 import { generateUploadId, hashUploadId } from "./handle.js";
+import { makeImageCopy } from "./image-copy.js";
 import { type PartOperation, transferPart } from "./parts.js";
 
 /** How long an upload session lives before finalize must have happened (plan 003). */
@@ -207,6 +208,7 @@ export function uploadService(deps: UploadServiceDeps) {
         strict &&
         (!path ||
           path !== e.path ||
+          /[\uD800-\uDFFF]/u.test(path) ||
           Object.hasOwn(manifest, path) ||
           path === "__proto__" ||
           path.split("/").includes("") ||
@@ -383,6 +385,58 @@ export function uploadService(deps: UploadServiceDeps) {
     drafts: DraftService,
   ) {
     const id = canvas.id;
+    if (request.action === "image") {
+      const { path, expectedHash, output } = request;
+      // Apply the same strict path checks as a staged import *before* allocating the image.
+      canonicalManifest([{ path: output, hash: expectedHash, size: 0 }], true);
+      if (!/\.(?:png|jpe?g|webp|avif)$/i.test(path) || path === output)
+        throw new DeployError("INVALID_PATH", "Select a still raster image and a new output path.");
+      const match = await drafts.locateFile(
+        await requireMutableActor(id, actorId),
+        path,
+        expectedHash,
+      );
+      if (!match)
+        throw new DeployError("DRAFT_BUSY", "Image changed. Refresh files before editing.");
+      if (Object.hasOwn(match.draft.manifest as Manifest, output))
+        throw new DeployError("PATH_EXISTS", "Choose a new file name.", output);
+      const { info, data } = await makeImageCopy(request, match.entry.size, () =>
+        deps.storage.get(blobKey(id, expectedHash)),
+      );
+      const size = data.length;
+      if (size > deps.config.deployLimits.maxFileBytes)
+        throw new DeployError("FILE_TOO_LARGE", "The edited copy exceeds the file limit.");
+      const hash = createHash("sha256").update(data).digest("hex");
+      const incoming = canonicalManifest([{ path: output, hash, size }], true);
+      const current = await drafts.getOrCreate(await requireMutableActor(id, actorId));
+      if (current.updatedAt !== match.draft.updatedAt)
+        throw new DeployError("DRAFT_BUSY", "The draft changed. Review it before saving a copy.");
+      const entries = Object.values(current.manifest as Manifest);
+      if (entries.length >= deps.config.deployLimits.maxFiles)
+        throw new DeployError("TOO_MANY_FILES", "No room for a copy in this draft.");
+      if (entries.reduce((sum, e) => sum + e.size, size) > deps.config.deployLimits.maxCanvasBytes)
+        throw new DeployError("CANVAS_TOO_LARGE", "The copy would exceed the canvas limit.");
+      // Lease the output hash before storage. A simultaneous version deletion
+      // can run a garbage sweep between this put and the manifest commit.
+      await deps.uploadSessions.create({
+        canvasId: id,
+        actorId,
+        handleHash: draftKey(`di_${current.updatedAt}_${generateUploadId()}`),
+        manifest: incoming,
+        stagedHashes: [],
+        expiresAt: now() + UPLOAD_TTL_MS,
+      });
+      await putBlobIfAbsent(id, hash, data);
+      if ((await deps.storage.size(blobKey(id, hash))) !== size)
+        throw new DeployError("BLOB_HASH_MISMATCH", "Could not verify the saved copy.");
+      const saved = await drafts.attachImport(
+        await requireMutableActor(id, actorId),
+        actorId,
+        incoming,
+        match.draft.updatedAt,
+      );
+      return { ...saved, path: output, hash, size, width: info.width, height: info.height };
+    }
     if (request.action === "begin") {
       const manifest = canonicalManifest(request.files, true);
       const current = await drafts.getOrCreate(await requireMutableActor(id, actorId));

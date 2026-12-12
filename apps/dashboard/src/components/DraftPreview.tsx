@@ -300,7 +300,7 @@ export function DraftPreview({
       </span>
       <span className="flex min-w-0 items-center gap-2">
         <span className="truncate font-mono text-[0.6875rem] text-subtle">
-          {media?.path ?? `/api/canvases/${canvasId}/preview/`}
+          {media?.path ?? draft?.entry?.path ?? "Home page"}
         </span>
         <a
           href={fullSrc}

@@ -6,7 +6,17 @@ import { Button } from "./Button.js";
 type Pdf = import("pdfjs-dist").PDFDocumentProxy;
 type Model = { font: FontFace } | { pdf: Pdf } | { zip: ReturnType<typeof zipDirectory> };
 const MIB = 1024 * 1024;
-export function BinaryAsset({ src, path, size }: { src: string; path: string; size: number }) {
+export function BinaryAsset({
+  src,
+  path,
+  size,
+  local,
+}: {
+  local?: Blob;
+  src: string;
+  path: string;
+  size: number;
+}) {
   const kind = binaryView(path);
   const limit = (kind === "Font" ? 4 : kind === "Document" ? 24 : 32) * MIB;
   const [result, setResult] = useState<Model>();
@@ -17,7 +27,8 @@ export function BinaryAsset({ src, path, size }: { src: string; path: string; si
     const { signal } = controller;
     let dispose = () => {};
     async function load() {
-      const data = await previewBytes(src, limit, signal);
+      const data = local ? await local.arrayBuffer() : await previewBytes(src, limit, signal);
+      if (signal.aborted) return;
       if (signal.aborted) return;
       if (kind === "Archive") setResult({ zip: zipDirectory(data) });
       if (kind === "Font") {
@@ -66,7 +77,7 @@ export function BinaryAsset({ src, path, size }: { src: string; path: string; si
       controller.abort();
       dispose();
     };
-  }, [src, kind, size, limit]);
+  }, [src, kind, size, limit, local]);
   if (size > limit)
     return (
       <p className="text-sm text-muted">

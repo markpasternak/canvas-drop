@@ -104,3 +104,10 @@ export function findLines(path: string, text: string, query: string, max = 100):
   }
   return hits;
 }
+
+/** A standalone asset can be linked at the canvas root without an HTML page. */
+export function isStandaloneAsset(path: string) {
+  return /\.(?:png|jpe?g|gif|webp|avif|bmp|ico|svg|pdf|zip|woff2?|otf|ttf|csv|tsv|md|txt|json)$/i.test(
+    path,
+  );
+}

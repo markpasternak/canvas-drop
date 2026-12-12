@@ -153,7 +153,7 @@ async function landingStory(browser, run) {
       assert.ok(await example.isVisible());
       assert.equal(await example.locator(".roadmap-track span").count(), 5);
       assert.equal(await example.locator("a,button,input,[tabindex]").count(), 0);
-      assert.equal(await page.locator(".tour .slide").count(), 12);
+      assert.equal(await page.locator(".tour .slide").count(), 13);
       assert.equal(await page.locator("[data-embla-controls]").isVisible(), script);
       assert.ok(await guide.isVisible());
       for (const skin of ["editorial", "studio", "workshop", "canvas"]) {
@@ -895,7 +895,10 @@ try {
     await page
       .locator("input[type=file]:not([webkitdirectory])")
       .first()
-      .setInputFiles([{ name: file, mimeType: "text/csv", buffer: Buffer.from("capacity,124") }]);
+      .setInputFiles([
+        { name: file, mimeType: "text/csv", buffer: Buffer.from("capacity,124") },
+        { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Exact link") },
+      ]);
     await page.getByLabel(/Link directly to a file/).selectOption(file);
     await page.getByRole("button", { name: "Create draft" }).click();
     await page.getByRole("button", { name: "Review and publish" }).click();

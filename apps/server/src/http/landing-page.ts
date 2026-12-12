@@ -130,7 +130,14 @@ const TOUR: ReadonlyArray<{ img: string; label: string; title: string; caption: 
     label: "Edit & publish",
     title: "Improve the canvas. Keep its link.",
     caption:
-      "Edit a draft, check local links and preview it at phone or desktop widths. Compare published versions and restore one file to the draft.",
+      "Work in Split view, test a draft at phone or desktop widths, then review changed lines before publishing. Restore one file from an earlier version.",
+  },
+  {
+    img: "tour-images",
+    label: "Images & files",
+    title: "See what you’re about to share.",
+    caption:
+      "Check images against the live version, crop a copy or trace a photo to its page. Open PDFs, data tables and Markdown right in the editor.",
   },
   {
     img: "tour-media",

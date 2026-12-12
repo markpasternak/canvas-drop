@@ -1128,6 +1128,28 @@ describe("Editor route", () => {
     );
   });
 
+  it("blocks publication after a standalone image changes during review", async () => {
+    let hash = "old";
+    const path = "landscape.png";
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/draft": () =>
+        json(
+          draftView({
+            files: [{ path, size: 12, mime: "image/png", hash }],
+            dirty: true,
+            entry: { path, reason: "file" },
+          }),
+        ),
+    });
+    renderEditor();
+    await screen.findByAltText(path);
+    hash = "new";
+    await userEvent.click(screen.getByRole("button", { name: "Review and publish" }));
+    expect(await screen.findByText(/file changed after your preview/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Publish update" })).toBeDisabled();
+  });
+
   it("blocks review of changed media until the displayed file is refreshed", async () => {
     let hash = "old";
     const path = "clip.mp4";

@@ -39,3 +39,13 @@ Compare saved content against an immutable version and require both the latest r
 Use a revision path for the entire preview, including late relative assets. A query on the initial document cannot pin a script loaded afterwards. A stale test returns 409. Do not rely on a sandbox attribute change to stop already running code.
 
 Both client surfaces can pass the review returned by get_draft. The draft stamp, publication token, canvas settings revision and current actor are checked in the activation statement. Return the SQL predicate from async permission helpers. Returning a thenable query would execute the subquery before the write.
+
+## Single files and image copies
+
+Resolve a supported single file at its exact path and the root. A second file can change root resolution. Always hand off a segment-encoded file URL and revalidate a single file even if its name looks hashed. Offer link HTML for gated files. A resource policy can block cross-origin embeds when the viewer could still follow a normal link.
+
+Pin the displayed hash when review opens. A fresh manifest alone cannot confirm the user saw the same standalone image. Test replacing that path between inspection and opening review. Remount a failed preview on explicit retry, while preserving an active image edit when the published manifest arrives late.
+
+Process a copy on the server from the existing draft blob. Check input bounds before decode, apply EXIF orientation before pixel coordinates, then resize and rotate. Lease the output hash before writing bytes so a concurrent garbage sweep cannot collect it. The draft import compare-and-swap guards the manifest and the actor. Exercise the actual collector between storage and attach on both dialects.
+
+For the product tour, capture a populated local instance. Set `CANVAS_DROP_TOUR_IMAGE_ID` to a synthetic image canvas in that instance and wait for the visible editor controls. The workspace hides the normal canvas heading. The tour loop is an animated WebP. Capture the three onboarding views with an empty instance. Browser coverage includes narrow screens and an intact ZIP with a space and hash sign in its filename.

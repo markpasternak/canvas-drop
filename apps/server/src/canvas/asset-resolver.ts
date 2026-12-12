@@ -45,6 +45,7 @@ export function assetPathFor(config: Config, slug: string, reqPath: string): str
  * single-page app with a non-index entry works at the root AND for deep client
  * routes when SPA fallback is on. With several HTML files and no index, the entry
  * is undefined and both 404 (there's no way to pick the home page).
+ * A supported standalone file can answer at root but never as an SPA fallback.
  */
 export function resolveAsset(
   manifest: Manifest,
@@ -59,8 +60,9 @@ export function resolveAsset(
     if (Object.hasOwn(manifest, dirIndex)) return { path: dirIndex };
   }
   const root = rootEntry(manifest);
-  // A standalone recording has no client router. Never return it for a missing asset.
-  if (root.reason === "media") return assetPath === "" ? { path: root.path } : null;
+  // A standalone file has no client router. Never return it for a missing asset.
+  if (root.reason === "media" || root.reason === "file")
+    return assetPath === "" ? { path: root.path } : null;
   const entry = root.path;
   // Root → the entry.
   if (assetPath === "" && entry) return { path: entry };

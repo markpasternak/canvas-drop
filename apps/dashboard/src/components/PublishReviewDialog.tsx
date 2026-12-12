@@ -9,6 +9,7 @@ import {
   type DraftView,
   type PublishResult,
 } from "../lib/api.js";
+import { mediaKind } from "../lib/file-kind.js";
 import { formatBytes } from "../lib/format.js";
 import { usePublishDraft } from "../lib/mutations.js";
 import { fileAddress } from "../lib/publish-handoff.js";
@@ -210,8 +211,9 @@ export function PublishReviewDialog({
               </p>
               {mediaChanged && (
                 <p role="alert" className="text-warning text-sm">
-                  The media file changed after your preview. Return to the draft and refresh the
-                  preview or reopen the editor before publishing.
+                  The {previewedMedia && mediaKind(previewedMedia.path) ? "media file" : "file"}{" "}
+                  changed after your preview. Return to the draft and refresh the preview or reopen
+                  the editor before publishing.
                 </p>
               )}
               {fileMissing && (
@@ -223,16 +225,19 @@ export function PublishReviewDialog({
                 {review.draft.files.length} {review.draft.files.length === 1 ? "file" : "files"} ·{" "}
                 {formatBytes(review.draft.files.reduce((total, file) => total + file.size, 0))}
               </p>
-              {review.draft.entry?.path && review.draft.entry.reason !== "media" && (
-                <p className="mt-1 text-xs text-muted">
-                  Home page: <code className="break-all">{review.draft.entry.path}</code>
-                </p>
-              )}
-              {review.draft.entry?.reason === "media" && !selectedFile && (
-                <p className="text-sm break-all">
-                  The canvas opens {review.draft.entry.path} directly.
-                </p>
-              )}
+              {review.draft.entry?.path &&
+                review.draft.entry.reason !== "media" &&
+                review.draft.entry.reason !== "file" && (
+                  <p className="mt-1 text-xs text-muted">
+                    Home page: <code className="break-all">{review.draft.entry.path}</code>
+                  </p>
+                )}
+              {(review.draft.entry?.reason === "media" || review.draft.entry?.reason === "file") &&
+                !selectedFile && (
+                  <p className="text-sm break-all">
+                    The canvas opens {review.draft.entry.path} directly.
+                  </p>
+                )}
               {selectedFile && (
                 <p className="text-sm break-all">The shared link opens {selectedFile} directly.</p>
               )}

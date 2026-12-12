@@ -43,6 +43,8 @@ const MIME: Record<string, string> = {
   mp3: "audio/mpeg",
   wav: "audio/wav",
   pdf: "application/pdf",
+  zip: "application/zip",
+  tsv: "text/tab-separated-values; charset=utf-8",
   wasm: "application/wasm",
   csv: "text/csv; charset=utf-8",
 };

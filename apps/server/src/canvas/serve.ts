@@ -81,7 +81,11 @@ export function serveCanvas(deps: ServeDeps) {
     const cacheControl = canvasCacheControl({
       // Media players may re-request a range long after publication. Even
       // hash-looking filenames can be replaced, and root URLs have no hash.
-      contentHashed: !/^(?:audio|video)\//.test(contentType) && isContentHashed(resolved.path),
+      contentHashed:
+        assetPath !== "" &&
+        !/^(?:audio|video)\//.test(contentType) &&
+        isContentHashed(resolved.path) &&
+        Object.keys(manifest).length > 1,
       anonymouslyPublic,
       edgeTtlSec: effectiveEdgeTtlSec(
         deps.config.serving.publicEdgeCacheTtlSec,
@@ -106,6 +110,18 @@ export function serveCanvas(deps: ServeDeps) {
     // origin, so the inline SVG can't reach across canvases there — leave it inline.
     if (deps.config.urlMode === "path" && contentType.startsWith("image/svg+xml")) {
       headers.set("Content-Disposition", "attachment");
+    }
+    if (
+      contentType === "application/zip" ||
+      (assetPath === "" && contentType.startsWith("font/")) ||
+      contentType.startsWith("text/csv") ||
+      contentType.startsWith("text/tab-separated-values")
+    ) {
+      const name = encodeURIComponent(resolved.path.split("/").pop() ?? "file").replace(
+        /['()*]/g,
+        (ch) => `%${ch.charCodeAt(0).toString(16)}`,
+      );
+      headers.set("Content-Disposition", `attachment; filename*=UTF-8''${name}`);
     }
     securityHeaders(headers, deps.config);
     return (

@@ -50,11 +50,13 @@ import { textView } from "../lib/asset-preview.js";
 import { useClipboardCopy } from "../lib/clipboard.js";
 import { cn } from "../lib/cn.js";
 import { clearWorkspace, workspaceFor } from "../lib/editor-workspace.js";
+import { embedHtml } from "../lib/embed.js";
 import {
   draftAssetUrl,
   draftUsesScripts,
   isEditableFile,
   isHtmlFile,
+  isImage,
   mediaKind,
   nonEditableReason,
   normalizeDraftPath,
@@ -69,7 +71,7 @@ import {
   useUploadDraftFile,
   useUploadDraftFiles,
 } from "../lib/mutations.js";
-import { confirmedHandoff, type LinkAction } from "../lib/publish-handoff.js";
+import { confirmedHandoff, type LinkAction, publicationAction } from "../lib/publish-handoff.js";
 import { keys, useCanvas, useDraft, useMe, usePublishedFiles } from "../lib/queries.js";
 import { useMediaQuery } from "../lib/use-media-query.js";
 import { useUnsavedChanges } from "../lib/use-unsaved-changes.js";
@@ -924,7 +926,7 @@ function EditorWorkspace({ id }: { id: string }) {
         <div className="min-h-0 flex-1">
           <Suspense fallback={<Skeleton label="Opening image" className="h-full" />}>
             <ImageInspector
-              key={JSON.stringify([selectedFile.path, selectedFile.hash, publishedFile?.hash])}
+              key={JSON.stringify([selectedFile.path, selectedFile.hash])}
               file={selectedFile}
               id={id}
               live={!fileIsLive || publishedFiles.isError ? undefined : publishedFile}
@@ -935,6 +937,7 @@ function EditorWorkspace({ id }: { id: string }) {
               revision={draft.updatedAt}
               openFile={(path, line) => void openFile(path, line)}
               canReplace={canvas?.status === "active" && !upload.isPending && !lockedOut}
+              standalone={draft.files.length === 1}
               replace={(f) => void onReplaceChosen(f)}
             />
           </Suspense>
@@ -1004,66 +1007,67 @@ function EditorWorkspace({ id }: { id: string }) {
   const showTree = !siteOnly && (!singleMedia || pane === "files");
   const paneVisible = (target: EditorPane) => pane === target;
   const shareFile =
-    draft.entry?.reason === "media"
+    draft.entry?.reason === "media" || draft.entry?.reason === "file"
       ? draft.entry.path
       : draft.entry?.path === null
         ? (selected ?? undefined)
         : undefined;
   const selectedIsHtml = selectedFile ? isHtmlFile(selectedFile) : false;
-  const draftRepairNotice = mediaOnly ? null : htmlCount === 0 ? (
-    <DraftRepairNotice
-      title="No HTML page in this draft"
-      description="Add an index.html file so the canvas has a root page to publish."
-      action={
-        <Button
-          size="sm"
-          variant="secondary"
-          loading={create.isPending}
-          onClick={() => void addIndexFile()}
-        >
-          Add index.html
-        </Button>
-      }
-    />
-  ) : rootHtmlFile === null && htmlCount === 1 && htmlFile ? (
-    <DraftRepairNotice
-      title="Home page is inferred"
-      description={`${htmlFile.path} can publish as the only HTML page, but renaming it to index.html makes the canvas root explicit.`}
-      action={
-        indexPathAvailable ? (
+  const draftRepairNotice =
+    mediaOnly || draft.entry?.reason === "file" ? null : htmlCount === 0 ? (
+      <DraftRepairNotice
+        title="No HTML page in this draft"
+        description="Add an index.html file so the canvas has a root page to publish."
+        action={
           <Button
             size="sm"
             variant="secondary"
-            loading={rename.isPending}
-            onClick={() => void renameFileToIndex(htmlFile.path)}
+            loading={create.isPending}
+            onClick={() => void addIndexFile()}
           >
-            Rename to index.html
+            Add index.html
           </Button>
-        ) : undefined
-      }
-    />
-  ) : rootHtmlFile === null && htmlCount > 1 ? (
-    <DraftRepairNotice
-      title="Choose the root page"
-      description={
-        selectedIsHtml
-          ? "Multiple HTML files need an index.html. Rename the selected page if it should load at the canvas root."
-          : "Multiple HTML files need an index.html. Select the intended home page, then rename it."
-      }
-      action={
-        selected && selectedIsHtml && indexPathAvailable ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            loading={rename.isPending}
-            onClick={() => void renameFileToIndex(selected)}
-          >
-            Rename selected
-          </Button>
-        ) : undefined
-      }
-    />
-  ) : null;
+        }
+      />
+    ) : rootHtmlFile === null && htmlCount === 1 && htmlFile ? (
+      <DraftRepairNotice
+        title="Home page is inferred"
+        description={`${htmlFile.path} can publish as the only HTML page, but renaming it to index.html makes the canvas root explicit.`}
+        action={
+          indexPathAvailable ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={rename.isPending}
+              onClick={() => void renameFileToIndex(htmlFile.path)}
+            >
+              Rename to index.html
+            </Button>
+          ) : undefined
+        }
+      />
+    ) : rootHtmlFile === null && htmlCount > 1 ? (
+      <DraftRepairNotice
+        title="Choose the root page"
+        description={
+          selectedIsHtml
+            ? "Multiple HTML files need an index.html. Rename the selected page if it should load at the canvas root."
+            : "Multiple HTML files need an index.html. Select the intended home page, then rename it."
+        }
+        action={
+          selected && selectedIsHtml && indexPathAvailable ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={rename.isPending}
+              onClick={() => void renameFileToIndex(selected)}
+            >
+              Rename selected
+            </Button>
+          ) : undefined
+        }
+      />
+    ) : null;
 
   const changePane = async (next: EditorPane) => {
     if (next === "onpage" && mode === "onpage") {
@@ -1159,6 +1163,13 @@ function EditorWorkspace({ id }: { id: string }) {
     </WorkspacePane>
   );
 
+  const canEmbed = !!(
+    canvas?.access === "public_link" &&
+    !canvas.hasPassword &&
+    publicationAction(canvas, undefined) === "copy" &&
+    publishedFile &&
+    (mediaKind(publishedFile.path) || isImage(publishedFile))
+  );
   const fileLinkMenu = fileUrl ? (
     <ActionMenu label="File link" icon={<LinkSimple size={15} weight="bold" aria-hidden />}>
       <div className="w-72 max-w-[calc(100vw-2rem)] space-y-1 border-b border-border px-2 py-2">
@@ -1175,9 +1186,28 @@ function EditorWorkspace({ id }: { id: string }) {
                   : publishedFile.hash !== selectedFile?.hash || localDirty !== "clean"
                     ? "Draft differs from published file"
                     : "Published file"}
+          {fileIsLive && publishedFile && (
+            <span className="block mt-1">
+              {canEmbed
+                ? "Uses the published file. Changing access can stop playback or display."
+                : "This link keeps the current access settings. Visitors may need to sign in."}
+            </span>
+          )}
         </p>
       </div>
       <ActionMenuItem onSelect={() => copy(fileUrl, "File URL copied")}>Copy URL</ActionMenuItem>
+      {fileIsLive && publishedFile && !publishedFiles.isError && (
+        <ActionMenuItem
+          onSelect={() =>
+            copy(
+              embedHtml(publishedFile, canEmbed),
+              canEmbed ? "Embed HTML copied" : "Link HTML copied",
+            )
+          }
+        >
+          {canEmbed ? "Copy embed HTML" : "Copy link HTML"}
+        </ActionMenuItem>
+      )}
       {fileIsLive && publishedFile && !publishedFiles.isError && (
         <ActionMenuItem
           href={publishedFile.url}
@@ -1594,7 +1624,11 @@ function EditorWorkspace({ id }: { id: string }) {
             })()
           }
           selectedFile={shareFile}
-          previewedMedia={selectedFile && mediaKind(selectedFile.path) ? selectedFile : undefined}
+          previewedMedia={
+            selectedFile && (mediaKind(selectedFile.path) || draft?.entry?.reason === "file")
+              ? selectedFile
+              : undefined
+          }
           onClose={() => setReviewCanvasId(null)}
           onPublished={async (result) => {
             if (!canvas || !result.versionId) return;
