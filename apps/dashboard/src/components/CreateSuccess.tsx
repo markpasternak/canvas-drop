@@ -48,7 +48,7 @@ export function CreateSuccess({
           )}
           {result.action === "add" && (
             <a
-              href={`/canvases/${result.id}/share#people`}
+              href={`/canvases/${result.id}/share${result.file ? `?file=${encodeURIComponent(result.file)}` : ""}#people`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-11 items-center gap-2 rounded-md bg-accent px-4 font-medium text-accent-fg"
@@ -70,7 +70,7 @@ export function CreateSuccess({
           </a>
           {result.action === "copy" && (
             <a
-              href={`/canvases/${result.id}/share`}
+              href={`/canvases/${result.id}/share${result.file ? `?file=${encodeURIComponent(result.file)}` : ""}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 text-muted hover:text-fg"

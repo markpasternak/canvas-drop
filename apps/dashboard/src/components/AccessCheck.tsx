@@ -12,22 +12,28 @@ const explanations = {
   unavailable: "Access could not be verified for this account.",
   pending:
     "Pending sign-in. This grant activates only after the person signs in with the invited address.",
-  legacy: "This is a legacy guest grant. A valid guest session is required.",
+  legacy:
+    "Guest links have retired. This row no longer grants access. Add the person using their sign-in address.",
 };
 export function AccessCheck({
   canvasId,
   entry,
   removing = false,
+  onReady,
 }: {
   canvasId: string;
   entry: AllowlistEntry;
   removing?: boolean;
+  onReady?: (ready: boolean) => void;
 }) {
   const [roster, setRoster] = useState<TeamMember[] | null>(null);
   const [subject, setSubject] = useState("");
   const [details, setDetails] = useState<AccessExplanation | null>(null);
   const [failed, setFailed] = useState(false);
   const label = useId();
+  useEffect(() => {
+    onReady?.(!!details || failed || !!(entry.teamId && roster && !subject));
+  }, [onReady, details, failed, roster, entry.teamId, subject]);
   useEffect(() => {
     let active = true;
     if (entry.teamId)
@@ -87,7 +93,7 @@ export function AccessCheck({
             <option value="">Choose a member</option>
             {roster.map((m) => (
               <option key={m.userId} value={m.userId}>
-                {m.name || m.email || "Team member"}
+                {[m.name, m.email].filter(Boolean).join(" · ") || "Team member"}
               </option>
             ))}
           </NativeSelect>

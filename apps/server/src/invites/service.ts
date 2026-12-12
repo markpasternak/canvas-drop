@@ -34,6 +34,7 @@ export type InviteTarget =
       kind: "canvas";
       canvasId: string;
       canvasSlug: string;
+      file?: string;
       canvasTitle: string;
       /** `add` = Specific-people add (notifyOnCanvasAdd); `invite` = one-off (notifyOnCanvasInvite). */
       mode: "add" | "invite";
@@ -227,7 +228,9 @@ export function inviteService(deps: InviteServiceDeps) {
     try {
       const body = await effectiveTemplate(deps.templates, templateKeyFor(target));
       const link =
-        target.kind === "canvas" ? canvasUrl(deps.config, target.canvasSlug) : deps.config.baseUrl;
+        target.kind === "canvas"
+          ? `${canvasUrl(deps.config, target.canvasSlug)}${target.file ? target.file.split("/").map(encodeURIComponent).join("/") : ""}`
+          : deps.config.baseUrl;
       const instanceName = await deps.settings.effectiveInstanceName();
       const orgName = target.kind === "account" ? orgNameForEmail(deps.config, to) : undefined;
       const role = target.kind === "canvas" ? (target.role ?? "viewer") : undefined;

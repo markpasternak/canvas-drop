@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import type { DbClient } from "../db/factory.js";
+import { allowedEmailsRepository } from "../db/repositories/allowed-emails.js";
 import { orgMembersRepository } from "../db/repositories/org-members.js";
 import { orgsRepository } from "../db/repositories/orgs.js";
+import { settingsRepository } from "../db/repositories/settings.js";
 import { teamsRepository } from "../db/repositories/teams.js";
 import { usersRepository } from "../db/repositories/users.js";
 import { DIALECTS, makeTestDb } from "../db/testing.js";
@@ -433,6 +435,9 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     const team = await teams.create({ orgId: null, name: "Design", createdBy: owner });
     await teams.addMember(team.id, owner);
     await teams.addMember(team.id, viewer);
+    expect(
+      (await h.SEND(OWNER, "POST", base, { teamId: team.id, file: "unavailable.csv" })).status,
+    ).toBe(400);
     await grant(h, id, { teamId: team.id, role: "editor" });
     const grantId = `team:${team.id}`;
     const visible = await (await explain(OWNER, direct)).json();
@@ -459,6 +464,19 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
       tenancyActive: true,
     });
     try {
+      expect(
+        mcpIsError(
+          await agent.callTool({
+            name: "grant_access",
+            arguments: { id, teamId: team.id, file: "unavailable.csv" },
+          }),
+        ),
+      ).toBe(true);
+      const card = await h.GET(EDITOR, `/api/canvases/${id}/link-card`);
+      expect(card.status).toBe(200);
+      expect((await h.GET(NEWBIE, `/api/canvases/${id}/link-card`)).status).toBe(404);
+      const cardResponse = await agent.callTool({ name: "get_link_card", arguments: { id } });
+      expect(mcpPayload(cardResponse)).toEqual(await card.json());
       const answer = await agent.callTool({
         name: "explain_access",
         arguments: { id, entryId: direct },
@@ -479,6 +497,78 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     });
     expect([200, 204]).toContain((await h.SEND(OWNER, "DELETE", `${base}/${grantId}`)).status);
     expect((await h.GET(MATE, url)).status).toBe(404);
+  });
+  it("checks a revoked external sign-in permit on both explanation surfaces", async () => {
+    client = await makeTestDb(dialect);
+    const org = await seedAcme(client);
+    const h = makeHarness(client, { config: editorConfig() });
+    const outsider = "permit@outside.test";
+    const permits = allowedEmailsRepository(client);
+    const permit = await permits.add(outsider, null);
+    const { canvasId: id, slug } = await setupCanvas(h, [OWNER, outsider]);
+    await grant(h, id, { email: outsider });
+    const entryId = await entryIdFor(h, id, outsider);
+    const query = () =>
+      h.GET(OWNER, `/api/canvases/${id}/allowlist/explain?entryId=${encodeURIComponent(entryId)}`);
+    expect(await (await query()).json()).toMatchObject({ access: "allowed" });
+    const agent = await connectMcp(h, {
+      userId: await userId(client, OWNER),
+      orgIds: new Set([org]),
+      tenancyActive: true,
+    });
+    try {
+      const check = async () =>
+        mcpPayload(await agent.callTool({ name: "explain_access", arguments: { id, entryId } }));
+      expect(await check()).toMatchObject({ access: "allowed" });
+      await permits.remove(permit.id);
+      expect((await h.GET(outsider, `/c/${slug}/`)).status).not.toBe(200);
+      expect(await (await query()).json()).toMatchObject({ access: "unavailable" });
+      expect(await check()).toMatchObject({ access: "unavailable" });
+    } finally {
+      await agent.close();
+    }
+  });
+  it("publishes a file-only canvas and serves the exact encoded path in the captured access email", async () => {
+    client = await makeTestDb(dialect);
+    await seedAcme(client);
+    await settingsRepository(client).set("config.email.invitesEnabled", true);
+    const h = makeHarness(client, { config: editorConfig() });
+    const { id, slug } = await jsonOf<{ id: string; slug: string }>(
+      await h.SEND(OWNER, "POST", "/api/canvases", { title: "Files" }),
+    );
+    const file = "reports/estimate #1?+%23.csv";
+    const encoded = file.split("/").map(encodeURIComponent).join("/");
+    const base = `/api/canvases/${id}`;
+    const content = "capacity,124";
+    const write = await h.app.request(`${base}/draft/file?path=${encodeURIComponent(file)}`, {
+      method: "PUT",
+      headers: h.headers(OWNER, {
+        "Sec-Fetch-Site": "same-origin",
+        "content-type": "application/octet-stream",
+      }),
+      body: content,
+    });
+    expect(write.status).toBe(200);
+    expect(await (await h.GET(OWNER, `${base}/preview/${encoded}`)).text()).toBe(content);
+    expect((await h.SEND(OWNER, "POST", `${base}/publish`, {})).ok).toBe(true);
+    await h.GET(MATE, "/api/me");
+    const link = `/c/${slug}/${encoded}`;
+    expect((await h.GET(MATE, link)).status).toBe(404);
+    expect(
+      (await h.SEND(OWNER, "POST", `${base}/allowlist`, { email: MATE, file: "gone.csv" })).status,
+    ).toBe(400);
+    expect(h.mailer.sent).toHaveLength(0);
+    const grantRes = await h.SEND(OWNER, "POST", `${base}/allowlist`, { email: MATE, file });
+    expect(await grantRes.json()).toMatchObject({
+      status: "granted",
+      emailDelivery: { status: "sent" },
+    });
+    expect(h.mailer.sent[0]?.text).toContain(link);
+    expect(await (await h.GET(MATE, link)).text()).toBe(content);
+    expect((await h.GET(MATE, link.replace("reports/", "reports%2F"))).status).toBe(404);
+    expect(await (await h.GET(OWNER, `${base}/link-card`)).json()).toMatchObject({
+      files: [{ path: file }],
+    });
   });
   it("explains only visible password, expiry, guest, public and direct paths with the actual grant rules", async () => {
     client = await makeTestDb(dialect);

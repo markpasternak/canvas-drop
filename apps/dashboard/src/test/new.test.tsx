@@ -170,6 +170,25 @@ describe("draft-first creation and recovery", () => {
       discoverability: "listed",
     });
   });
+  it("stops a first publish when a grant is added from another tab", async () => {
+    const calls = mockFetch();
+    renderNew();
+    await pasteDraft();
+    await userEvent.click(screen.getByRole("button", { name: "Review and publish" }));
+    const review = await screen.findByRole("dialog", { name: "Review before publishing" });
+    await within(review).findByText(CANVAS.url);
+    const changed = vi.spyOn(api, "listAllowlist").mockResolvedValue({
+      entries: [{ kind: "owner" }, { kind: "team", id: "team:1" }],
+    } as Awaited<ReturnType<typeof api.listAllowlist>>);
+    try {
+      await userEvent.click(within(review).getByRole("button", { name: "Publish canvas" }));
+      expect(await within(review).findByText(/planned audience can no longer/)).toBeVisible();
+      expect(within(review).getByRole("button", { name: "Publish canvas" })).toBeDisabled();
+      expect(calls.some((c) => c.path.endsWith("/publish"))).toBe(false);
+    } finally {
+      changed.mockRestore();
+    }
+  });
   it("shows the reviewed address and sends the owner to Add a teammate", async () => {
     mockFetch();
     renderNew();

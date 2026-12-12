@@ -32,6 +32,7 @@ export async function confirmedHandoff(
   expected: Canvas["access"],
   target?: string,
   versionId?: string,
+  expectedPassword = false,
 ) {
   const uncertain = { action: "check" as const, url: fileAddress(fallback, target) };
   try {
@@ -40,6 +41,8 @@ export async function confirmedHandoff(
     if (
       failed ||
       canvas.access !== expected ||
+      canvas.hasPassword !== expectedPassword ||
+      canvas.sharedExpiresAt !== null ||
       (versionId && canvas.currentVersionId !== versionId)
     )
       return { ...uncertain, url };

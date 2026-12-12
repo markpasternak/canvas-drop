@@ -4,7 +4,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { resolveAsset } from "../canvas/asset-resolver.js";
+import { decodeAssetPath, resolveAsset } from "../canvas/asset-resolver.js";
 import { liveManifest } from "../canvas/manifest.js";
 import { mimeFor } from "../canvas/mime.js";
 import {
@@ -256,9 +256,11 @@ export function draftApiRoutes(deps: DraftApiDeps) {
       // Derive the asset sub-path from the URL (Hono doesn't populate param("*") for
       // a trailing wildcard) by stripping the `/api/canvases/:id/preview` prefix.
       const prefix = `/api/canvases/${c.req.param("id")}/preview`;
-      const assetPath = (
-        c.req.path.startsWith(prefix) ? c.req.path.slice(prefix.length) : ""
-      ).replace(/^\/+/, "");
+      const raw = new URL(c.req.url).pathname;
+      const assetPath = decodeAssetPath(
+        raw.startsWith(prefix) ? raw.slice(prefix.length).replace(/^\/+/, "") : "",
+      );
+      if (assetPath === null) return previewNotFound(c);
       const resolved = resolveAsset(manifest, assetPath, cv.spaFallback);
       if (!resolved) return previewNotFound(c);
 

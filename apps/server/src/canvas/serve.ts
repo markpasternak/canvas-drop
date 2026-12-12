@@ -10,7 +10,7 @@ import { baseSecurityHeaders, canvasFrameAncestors } from "../http/security-head
 import type { AppEnv } from "../http/types.js";
 import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
-import { assetPathFor, resolveAsset } from "./asset-resolver.js";
+import { assetPathFor, decodeAssetPath, resolveAsset } from "./asset-resolver.js";
 import { isAnonymouslyPublic, principalAttributionId, requestPrincipal } from "./authorization.js";
 import { mimeFor } from "./mime.js";
 import { blobKey } from "./storage-keys.js";
@@ -56,7 +56,10 @@ export function serveCanvas(deps: ServeDeps) {
     if (version?.status !== "ready" || !version.manifest) return notFound(c, "unpublished");
     const manifest = version.manifest as Manifest;
 
-    const assetPath = assetPathFor(deps.config, canvas.slug, c.req.path);
+    const assetPath = decodeAssetPath(
+      assetPathFor(deps.config, canvas.slug, new URL(c.req.url).pathname),
+    );
+    if (assetPath === null) return notFound(c, "missing");
     const resolved = resolveAsset(manifest, assetPath, canvas.spaFallback);
     // A root request that resolves to nothing means there's no home page (no
     // index.html / no single HTML file); a non-root miss is just a missing path.

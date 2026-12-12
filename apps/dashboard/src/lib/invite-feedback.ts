@@ -27,10 +27,10 @@ function baseMessage(context: InviteFeedbackContext, status: AddMemberStatus): s
 
 export function addPersonFeedback(
   context: InviteFeedbackContext,
-  status: AddMemberStatus,
+  status: AddMemberStatus | "role_changed",
   emailDelivery?: EmailDelivery,
 ): InviteFeedback {
-  const message = baseMessage(context, status);
+  const message = status === "role_changed" ? "Role updated" : baseMessage(context, status);
   if (emailDelivery?.status === "sent") return { message: `${message}. Email sent` };
   if (emailDelivery?.status === "failed") {
     return { message: `${message}. Email couldn't be sent`, tone: "error" };

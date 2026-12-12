@@ -1,7 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { ApiError, api, type Canvas, type DraftView, type PublishResult } from "../lib/api.js";
+import {
+  type AllowlistEntry,
+  ApiError,
+  api,
+  type Canvas,
+  type DraftView,
+  type PublishResult,
+} from "../lib/api.js";
 import { formatBytes } from "../lib/format.js";
 import { usePublishDraft } from "../lib/mutations.js";
 import { fileAddress } from "../lib/publish-handoff.js";
@@ -14,12 +21,15 @@ import { useToast } from "./Toast.js";
 interface Review {
   canvas: Canvas;
   draft: DraftView;
+  grants?: AllowlistEntry[];
 }
 
 /** Check content, its comparison baseline and audience again before submitting.
  * Publishing retains the existing server snapshot semantics; this is a review, not a lock. */
-function fingerprint({ canvas, draft }: Review) {
+function fingerprint({ canvas, draft, grants }: Review) {
   return JSON.stringify([
+    canvas.role,
+    grants?.map(({ id, kind, role }) => JSON.stringify([id, kind, role])).sort(),
     draft.baseVersionId,
     draft.stale,
     draft.files
@@ -59,7 +69,10 @@ export function PublishReviewDialog({
     queryKey: ["publish-review", canvasId],
     queryFn: async (): Promise<Review> => {
       const [draft, canvas] = await Promise.all([api.getDraft(canvasId), api.getCanvas(canvasId)]);
-      return { draft, canvas };
+      const grants = plannedAudience ? (await api.listAllowlist(canvasId)).entries : undefined;
+      if (plannedAudience && !grants?.some((g) => g.kind === "owner"))
+        throw new Error("Cannot verify sharing");
+      return { draft, canvas, grants };
     },
     gcTime: 0,
     retry: false,
@@ -78,7 +91,12 @@ export function PublishReviewDialog({
   const creationChanged =
     !!plannedAudience &&
     !!review &&
-    (review.canvas.currentVersionId !== null || review.canvas.access !== "private");
+    (review.canvas.role !== "owner" ||
+      review.canvas.currentVersionId !== null ||
+      review.canvas.access !== "private" ||
+      review.canvas.hasPassword ||
+      review.canvas.sharedExpiresAt !== null ||
+      review.grants?.some((g) => g.kind !== "owner"));
   const fileMissing =
     !!selectedFile && !!review && !review.draft.files.some((f) => f.path === selectedFile);
   const canPublish =
@@ -222,7 +240,11 @@ export function PublishReviewDialog({
               <h3 className="text-xs font-semibold text-fg">Who can open after publishing</h3>
               {plannedAudience ? (
                 <>
-                  <p className="text-sm font-medium text-fg">{plannedAudience}</p>
+                  <p className="text-sm font-medium text-fg">
+                    {creationChanged
+                      ? "The planned audience can no longer be confirmed."
+                      : plannedAudience}
+                  </p>
                   <p className="text-xs leading-relaxed text-muted">
                     Publication happens first with Restricted access, then your selected audience is
                     applied. If sharing cannot be confirmed, check sharing before sending the link.

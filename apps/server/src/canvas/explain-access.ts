@@ -1,5 +1,7 @@
-import { domainOfEmail } from "@canvas-drop/shared";
+import { type Config, domainOfEmail } from "@canvas-drop/shared";
 import type { Canvas } from "@canvas-drop/shared/db";
+import { isEmailAllowed } from "../auth/identity-mapping.js";
+import type { AllowedEmailsRepository } from "../db/repositories/allowed-emails.js";
 import type { CanvasesRepository } from "../db/repositories/canvases.js";
 import type { OrgsRepository } from "../db/repositories/orgs.js";
 import type { TeamsRepository } from "../db/repositories/teams.js";
@@ -10,6 +12,8 @@ import { decideCanvasAccess, memberPrincipal, resolvePublicLinkEnabled } from ".
 import { editorOrgPredicate } from "./role.js";
 
 export interface ExplainDeps {
+  config: Config;
+  allowedEmails?: Pick<AllowedEmailsRepository, "isAllowed">;
   canvases: Pick<CanvasesRepository, "isOwnerPublishEnabled">;
   users: Pick<UsersRepository, "findById">;
   teams?: Pick<TeamsRepository, "isTeamMember" | "listCanvasTeamGrantsForUser" | "findByIds">;
@@ -77,6 +81,13 @@ export async function explainAccess(
   if (!user) return null;
   // Read-only counterpart to auth/org-membership. Avoid upsertDomainMember:
   // an access explanation must never create a new roster row.
+  const unavailable =
+    user.isBlocked ||
+    !(await isEmailAllowed(
+      user.email,
+      deps.config,
+      deps.allowedEmails ?? { isAllowed: async () => false },
+    ));
   const domain = domainOfEmail(user.email);
   const org = domain ? await deps.orgs?.findByDomain(domain) : undefined;
   const ids = new Set(org ? [org.id] : []);
@@ -111,7 +122,7 @@ export async function explainAccess(
     const access =
       status !== "published"
         ? "offline"
-        : user?.isBlocked
+        : unavailable
           ? "unavailable"
           : decision.action === "allow"
             ? decision.staticOnly

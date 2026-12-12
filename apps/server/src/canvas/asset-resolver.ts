@@ -8,6 +8,22 @@ import { rootEntry } from "./manifest.js";
  * the full resolution table stays unit-testable in one place.
  */
 
+/** Reverse the segment encoding applied by manifestFiles. Read the raw URL
+ * pathname so a literal percent sequence in a filename decodes exactly once. */
+export function decodeAssetPath(raw: string): string | null {
+  try {
+    const parts = raw.split("/").map((part) => decodeURIComponent(part));
+    if (
+      parts.some(
+        (p) => p === "." || p === ".." || p.includes("/") || p.includes("\\") || p.includes("\0"),
+      )
+    )
+      return null;
+    return parts.join("/");
+  } catch {
+    return null;
+  }
+}
 /** Extract the asset path (after the slug) from the request path. */
 export function assetPathFor(config: Config, slug: string, reqPath: string): string {
   let p = reqPath;
@@ -36,11 +52,11 @@ export function resolveAsset(
   spaFallback: boolean,
 ): { path: string } | null {
   // Exact file hit (non-root).
-  if (assetPath !== "" && manifest[assetPath]) return { path: assetPath };
+  if (assetPath !== "" && Object.hasOwn(manifest, assetPath)) return { path: assetPath };
   // Directory request → its own index.html.
   if (assetPath !== "") {
     const dirIndex = `${assetPath.replace(/\/$/, "")}/index.html`;
-    if (manifest[dirIndex]) return { path: dirIndex };
+    if (Object.hasOwn(manifest, dirIndex)) return { path: dirIndex };
   }
   const entry = rootEntry(manifest).path;
   // Root → the entry.

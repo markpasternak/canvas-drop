@@ -46,3 +46,28 @@ concurrent live deployment survives the draft update. The test matrix also
 covers an editor losing access during copy, cancellation, mismatched sizes,
 duplicate paths, conflict attribution and the separation from keyed deployment.
 The Postgres and S3-compatible import test runs in CI.
+
+## U3 · Publication and access
+
+The browser journey publishes the recovered draft, follows the owner-only
+action in a new tab and edits a handoff without sending it. The review and
+Share layouts fit 320, 390, 768, 1024, 1280 and 1440 px. A separate CSV-only
+upload follows the encoded file link through publication and Share. An
+in-process test reads the exact bytes at the link in a captured access
+email. Decode raw URL path segments once to preserve literal percent escapes
+and reserved characters. Reject encoded separators.
+
+The HTTP and MCP checks use the same point-in-time projection. A roster
+the manager cannot view does not contribute membership evidence. Removing
+a direct grant can leave another grant in place. The tests cover team
+membership, observed and hidden grants, disallowed sign-in, a revoked grant,
+legacy guests, pending invitations, the owner, expiry and password checks.
+Preview tests distinguish gated custom covers from automatic screenshots.
+If a gateway or page supplies its own preview, the UI says so.
+
+Review caught stale grants during first publication, password changes after
+saving access, delayed removal checks and a broken file-only handoff.
+Recheck visible roles before publishing, compare the verified protection
+settings before recommending a copy, and keep a failed publication-link
+lookup out of the invitation flow. A fresh preview checks both the URL and
+the protection snapshot. No real mail or provider calls are needed.

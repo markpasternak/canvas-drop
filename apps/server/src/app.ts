@@ -1,5 +1,4 @@
 import type { Config } from "@canvas-drop/shared";
-import type { Manifest } from "@canvas-drop/shared/db";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
@@ -17,12 +16,11 @@ import { onlyWhenNoPrincipal, publicCanvasResolver } from "./auth/public-canvas-
 import { authRoutes } from "./auth/routes.js";
 import { SESSION_COOKIE, type SessionService } from "./auth/session.js";
 import type { AuthStrategy } from "./auth/strategy.js";
-import { resolveAsset } from "./canvas/asset-resolver.js";
 import { canvasAccess } from "./canvas/authorization.js";
 import { filesService } from "./canvas/files-service.js";
 import { passwordGate } from "./canvas/password-gate.js";
 import { serveCanvas } from "./canvas/serve.js";
-import { blobKey, screenshotKey } from "./canvas/storage-keys.js";
+import { screenshotKey } from "./canvas/storage-keys.js";
 import { connectionLimits } from "./connections/limits.js";
 import { createSecretCipher } from "./connections/secret-cipher.js";
 import { connectionService } from "./connections/service.js";
@@ -75,7 +73,7 @@ import {
 import { restrictedResourcePolicy } from "./http/resource-policy.js";
 import { securityHeadersMiddleware } from "./http/security-headers.js";
 import { smallFormLimit } from "./http/small-form.js";
-import { socialPreview } from "./http/social-preview.js";
+import { publishedSocialHtml, socialPreview } from "./http/social-preview.js";
 import type { AppEnv } from "./http/types.js";
 import { inviteService } from "./invites/service.js";
 import type { Logger } from "./log/logger.js";
@@ -586,19 +584,7 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
       // Reads the published home document so socialPreview can defer to a canvas that
       // ships its own OG/Twitter tags. Bounded to the <head>-bearing prefix (64 KiB)
       // so a large HTML doc can't turn a crawler unfurl into a big read/decode.
-      async (canvas) => {
-        if (!canvas.currentVersionId) return null;
-        const version = await deps.versions.findById(canvas.currentVersionId);
-        if (version?.status !== "ready" || !version.manifest) return null;
-        const manifest = version.manifest as Manifest;
-        const resolved = resolveAsset(manifest, "", canvas.spaFallback);
-        if (!resolved || !/\.html?$/i.test(resolved.path)) return null;
-        const entry = manifest[resolved.path];
-        if (!entry) return null;
-        const bytes = await deps.storage.get(blobKey(canvas.id, entry.hash));
-        if (!bytes) return null;
-        return new TextDecoder().decode(bytes.subarray(0, 64 * 1024));
-      },
+      (canvas) => publishedSocialHtml(canvas, deps.versions, deps.storage),
       // The custom cover a gated canvas unfurls with when its link preview is `cover`.
       (canvas) => deps.storage.get(screenshotKey(canvas.id, "og")),
       // The admin's link-preview default for whole-org canvases.
@@ -723,6 +709,8 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
   app.route(
     "/api/canvases",
     managementRoutes({
+      allowedEmails,
+      linkPreviewDefault: () => settingsSvc.effectiveLinkPreviewDefault(),
       orgs,
       config: deps.config,
       drafts: deps.drafts,

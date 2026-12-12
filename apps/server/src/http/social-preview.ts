@@ -1,19 +1,29 @@
 import { BRAND_TOKENS, type Config } from "@canvas-drop/shared";
-import type { Canvas } from "@canvas-drop/shared/db";
+import type { Canvas, Manifest } from "@canvas-drop/shared/db";
 import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { loginUrl, publicOrigin, requestReturnTo } from "../auth/return-to.js";
 import { SESSION_COOKIE } from "../auth/session.js";
-import { isAnonymouslyPublic } from "../canvas/authorization.js";
+import { resolveAsset } from "../canvas/asset-resolver.js";
+import {
+  isAnonymouslyPublic,
+  isAnonymouslyReachable,
+  resolvePublicLinkEnabled,
+} from "../canvas/authorization.js";
 import {
   type LinkPreviewDefault,
   type LinkPreviewLevel,
   linkPreviewLevel,
 } from "../canvas/link-preview.js";
+import { liveManifest, manifestFiles, rootEntry } from "../canvas/manifest.js";
+import { blobKey } from "../canvas/storage-keys.js";
 import { canvasUrl } from "../canvas/url.js";
 import type { CanvasesRepository } from "../db/repositories/canvases.js";
+import type { VersionsRepository } from "../db/repositories/versions.js";
 import { resolveRequest } from "../routing/resolve-request.js";
+import { type PreviewHintDeps, resolvePreviewIds } from "../screenshots/preview-ids.js";
 import { PREVIEW_ASSET_PATH } from "../screenshots/serve.js";
+import type { StorageDriver } from "../storage/driver.js";
 import { escapeAttribute, escapeHtml } from "./error-pages.js";
 import { baseSecurityHeaders } from "./security-headers.js";
 import type { AppEnv } from "./types.js";
@@ -54,6 +64,101 @@ import type { AppEnv } from "./types.js";
  * visitors reach the static canvas without socialPreview minting metadata first.
  */
 
+export async function publishedSocialHtml(
+  canvas: Canvas,
+  versions: Pick<VersionsRepository, "findById">,
+  storage: StorageDriver,
+) {
+  if (!canvas.currentVersionId) return null;
+  const version = await versions.findById(canvas.currentVersionId);
+  if (version?.status !== "ready" || !version.manifest) return null;
+  const manifest = version.manifest as Manifest;
+  const resolved = resolveAsset(manifest, "", canvas.spaFallback);
+  if (!resolved || !/\.html?$/i.test(resolved.path)) return null;
+  const file = manifest[resolved.path];
+  if (!file) return null;
+  const bytes = await storage.get(blobKey(canvas.id, file.hash));
+  return bytes ? new TextDecoder().decode(bytes.subarray(0, 64 * 1024)) : null;
+}
+
+function cardText(canvas: Canvas) {
+  const title = canvas.title?.trim() || PREVIEW_TITLE;
+  const description =
+    canvas.description?.replace(/\s+/g, " ").trim() ||
+    `${canvas.title?.trim() ? `“${title}” — ` : ""}a canvas shared on canvas-drop.`;
+  return { title, description };
+}
+
+/** Manager-only projection. Never return the raw HTML, external image URLs,
+ * credentials, or an automatic screenshot of a gated canvas. */
+type CardDeps = PreviewHintDeps & {
+  config: Config;
+  canvases: CanvasesRepository;
+  publicLinksEnabled?: () => Promise<boolean>;
+  linkPreviewDefault?: () => Promise<LinkPreviewDefault>;
+  versions: VersionsRepository;
+  storage: StorageDriver;
+};
+export async function signedOutCard(canvas: Canvas, deps: CardDeps) {
+  const live = await liveManifest(deps.versions, canvas.currentVersionId);
+  if (canvas.currentVersionId && !live) throw new Error("Published version unavailable");
+  const url = canvasUrl(deps.config, canvas.slug);
+  const files =
+    live && !rootEntry(live.manifest).path
+      ? manifestFiles(live.manifest, url).map(({ path, url }) => ({ path, url }))
+      : undefined;
+  const publicLinkEnabled = await resolvePublicLinkEnabled(
+    deps.canvases,
+    canvas,
+    deps.publicLinksEnabled,
+  );
+  return {
+    versionId: canvas.currentVersionId,
+    url,
+    files,
+    updatedAt: canvas.updatedAt,
+    access: canvas.access,
+    hasPassword: !!canvas.passwordHash,
+    sharedExpiresAt: canvas.sharedExpiresAt,
+    publicLinkEnabled,
+    status: canvas.status,
+    ...(await cardContents(canvas, deps, publicLinkEnabled)),
+  };
+}
+async function cardContents(canvas: Canvas, deps: CardDeps, publicLinkEnabled: boolean) {
+  if (deps.config.auth.mode === "proxy") return { source: "gateway", image: "none" };
+  const now = Date.now();
+  const reachable =
+    canvas.status === "active" &&
+    !!canvas.currentVersionId &&
+    isAnonymouslyReachable(canvas.access, canvas.sharedExpiresAt, now) &&
+    publicLinkEnabled;
+  if (
+    reachable &&
+    isAnonymouslyPublic(canvas.access, !!canvas.passwordHash, canvas.sharedExpiresAt, now)
+  ) {
+    const home = await publishedSocialHtml(canvas, deps.versions, deps.storage).catch(() => null);
+    if (home && htmlDeclaresSocialTags(home)) return { source: "document", image: "none" };
+    const ids = await resolvePreviewIds(deps, [canvas.id]);
+    return {
+      ...cardText(canvas),
+      source: "public",
+      image: canvas.previewMode !== "off" && ids.has(canvas.id) ? "cover" : "brand",
+    };
+  }
+  if (!reachable && deps.config.auth.mode !== "oidc") return { source: "gateway", image: "none" };
+  const level = linkPreviewLevel(
+    canvas,
+    (await deps.linkPreviewDefault?.().catch(() => "off" as const)) ?? "off",
+    now,
+  );
+  if (level === "none")
+    return reachable
+      ? { source: "password", image: "none" }
+      : { source: "generic", title: canvas.slug, description: PRIVATE_CANVAS_DESC, image: "brand" };
+  const custom = level === "cover" && canvas.previewMode === "custom";
+  return { ...cardText(canvas), source: "gated", image: custom ? "custom" : "brand" };
+}
 const PREVIEW_TITLE = "canvas-drop";
 const PREVIEW_DESC =
   "A shared canvas on canvas-drop. Sign in with your organization account to open it.";
@@ -161,13 +266,7 @@ export function socialPreview(
 
   /** The unfurl card: the canvas's own title and description, or generic wording. */
   function canvasCard(origin: string, path: string, canvas: Canvas, image: string): Response {
-    const title = canvas.title?.trim() || PREVIEW_TITLE;
-    // The owner's own description wins when set (escaped downstream); otherwise fall
-    // back to the generic line so an undescribed canvas still unfurls with something.
-    const ownDescription = canvas.description?.replace(/\s+/g, " ").trim();
-    const description =
-      ownDescription ||
-      `${canvas.title?.trim() ? `“${title}” — ` : ""}a canvas shared on canvas-drop.`;
+    const { title, description } = cardText(canvas);
     return htmlResponse(
       renderPreviewShell(origin, path, { title, description, redirect: false, image }),
     );

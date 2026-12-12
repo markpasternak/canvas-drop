@@ -78,6 +78,7 @@ const ERR = {
 };
 
 export interface PeopleServiceDeps {
+  versions?: Pick<import("../db/repositories/versions.js").VersionsRepository, "findById">;
   canvases: Pick<
     CanvasesRepository,
     "listAllowlist" | "findAllowlistEntry" | "setAllowlistRole" | "removeAllowlistEntry"
@@ -167,9 +168,27 @@ export function peopleService(deps: PeopleServiceDeps) {
     async addPerson(
       canvas: Canvas,
       actor: PeopleActor,
-      input: { email: string; role?: AccessRole; mode: "add" | "invite" },
+      input: { email: string; file?: string; role?: AccessRole; mode: "add" | "invite" },
     ): Promise<AddPersonOutcome | PeopleError> {
       if (!deps.invites) return ERR.emailNotConfigured();
+      if (input.file !== undefined) {
+        const version = canvas.currentVersionId
+          ? await deps.versions?.findById(canvas.currentVersionId)
+          : null;
+        if (
+          !version?.manifest ||
+          version.canvasId !== canvas.id ||
+          version.status !== "ready" ||
+          typeof version.manifest !== "object" ||
+          !Object.hasOwn(version.manifest, input.file)
+        )
+          return {
+            ok: false,
+            code: "INVALID_REQUEST",
+            message:
+              "This file is no longer published. Check the file link before granting access.",
+          };
+      }
       const result = await deps.invites.resolveOrInvite(
         {
           kind: "canvas",
@@ -177,6 +196,7 @@ export function peopleService(deps: PeopleServiceDeps) {
           canvasSlug: canvas.slug,
           canvasTitle: canvas.title,
           mode: input.mode,
+          file: input.file,
           role: input.role,
         },
         input.email,

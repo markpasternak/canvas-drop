@@ -538,7 +538,11 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     setRevealed(null);
     setApiResult(null);
     if (shareFailed) {
-      navigate({ to: "/canvases/$id/share", params: { id } });
+      navigate({
+        to: "/canvases/$id/share",
+        params: { id },
+        search: target ? { file: target } : {},
+      });
       return;
     }
     navigate({ to: "/canvases/$id", params: { id }, search: deployed ? { live: true } : {} });
@@ -692,6 +696,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                     : "private",
                 target,
                 published.versionId,
+                audience.choice === "public" && audience.requirePassword,
               );
               setRevealed({
                 id: prepared.canvas.id,
