@@ -8,7 +8,7 @@ import { CopyButton } from "./CopyButton.js";
  *
  * - `inline` (default): a single-line truncated value with an inline Copy
  *   button on the right (the shown-once secret-key box).
- * - `block`: a scrollable multiline `<pre>` (the curl snippet); no border, since
+ * - `block`: a wrapping multiline `<pre>` (the curl snippet); no border, since
  *   it sits under its own labelled header with the copy control.
  *
  * `copy` adds a {@link CopyButton} (inline variant only); set `copyToast` for
@@ -33,7 +33,7 @@ export function CodeBox({
     return (
       <pre
         className={cn(
-          "overflow-x-auto rounded-lg bg-surface-sunken p-4 font-mono text-xs text-muted",
+          "overflow-x-auto rounded-lg bg-surface-sunken p-4 font-mono text-xs text-muted whitespace-pre-wrap [overflow-wrap:anywhere]",
           className,
         )}
       >

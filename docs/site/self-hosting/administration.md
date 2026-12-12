@@ -28,7 +28,9 @@ team grants, and unconsumed invitations; an invitation alone does not grant acce
 Remove individual conditions from their summaries or reset the view. The URL preserves
 filters, sorting, and page. **Save view** stores up to 20 named filter/sort combinations
 for your account in this browser. **Table display** controls optional columns and row
-density. Saved views and display preferences do not sync between browsers.
+density. On narrow screens, each row stacks its fields with labels. **Compact rows**
+also reduces the space between these fields. Saved views and display preferences
+do not sync between browsers.
 
 ![The admin table combining effective public access with no password, using a locally published example guide.](/docs/assets/tour-admin.webp)
 

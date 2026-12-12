@@ -25,7 +25,7 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function mockFetch(handlers: Record<string, () => Response>) {
+function mockFetch(handlers: Record<string, () => Response | Promise<Response>>) {
   const calls: { method: string; url: string; body?: string }[] = [];
   const defaults: Record<string, () => Response> = {
     "GET /api/me": () => json(ME),
@@ -68,6 +68,28 @@ afterEach(() => {
 });
 
 describe("teams page", () => {
+  it("clears a no-match filter without losing a new team name", async () => {
+    const calls = mockFetch({
+      "GET /api/teams": () =>
+        json({
+          teams: [
+            { id: "t1", orgId: null, name: "Design", slug: "design", mine: true, canManage: true },
+          ],
+        }),
+    });
+    renderTeams();
+    const user = userEvent.setup();
+    const filter = await screen.findByRole("searchbox", { name: "Find a team" });
+    const name = screen.getByLabelText("New team name");
+    await user.type(name, "Editorial");
+    await user.type(filter, "xyz");
+    await user.click(screen.getByRole("button", { name: "Clear team search" }));
+    expect(filter).toHaveValue("");
+    expect(name).toHaveValue("Editorial");
+    expect(screen.getByText("Design")).toBeVisible();
+    expect(calls.every((call) => call.method === "GET")).toBe(true);
+  });
+
   it("distinguishes a failed team list and roster from empty data and retries each", async () => {
     let listFailed = true;
     let rosterFailed = true;
@@ -233,6 +255,33 @@ describe("teams page", () => {
     });
   });
 
+  it("keeps the next email if the previous addition finishes late", async () => {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const calls = mockFetch({
+      "GET /api/teams": () =>
+        json({
+          teams: [
+            { id: "t1", orgId: null, name: "Design", slug: "design", mine: true, canManage: true },
+          ],
+        }),
+      "GET /api/teams/t1/members": () => json({ members: [], pending: [] }),
+      "POST /api/teams/t1/members": () => pending,
+    });
+    renderTeams();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^members$/i }));
+    const email = await screen.findByLabelText(/person's email/i);
+    await user.type(email, "first@example.com{Enter}");
+    await user.clear(email);
+    await user.type(email, "second@example.com{Enter}");
+    finish(json({ ok: true, status: "pending", emailDelivery: { status: "sent" } }));
+    await screen.findByText(/Team access pending/);
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+    expect(email).toHaveValue("second@example.com");
+  });
   it("a member can cancel a pending invite from its roster row", async () => {
     const calls = mockFetch({
       "GET /api/teams": () =>

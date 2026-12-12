@@ -317,7 +317,8 @@ async function editorWidths(page, run, example) {
     pos.every(([top, bottom]) => top >= 0 && bottom <= 844 && bottom > top),
     JSON.stringify(pos),
   );
-  assert.ok(await page.locator('span[title="index.html"]').first().isVisible());
+  // Phones keep the filename in the pane header and hide its duplicate in PublishBar.
+  assert.equal(await page.locator('span[title="index.html"]:visible').count(), 1);
   console.log("Editor at 390 px, first five lines", pos);
   for (const width of [320, 390, 768, 1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: 844 });
@@ -438,9 +439,12 @@ async function historyCheck(page, run, example) {
       .filter({ has: page.getByLabel("Select version 2", { exact: true }) })
       .getByRole("button", { name: "Inspect", exact: true })
       .click();
+    const select = page.getByLabel("Version file", { exact: true });
+    await page.setViewportSize({ width: 320, height: 844 });
+    const fileBox = await select.boundingBox();
+    assert.ok(fileBox && fileBox.width > 190, "Version file should fit beside or above Compare");
     await button("Compare with current v3").click();
     await button("Hide comparison").waitFor();
-    const select = page.getByLabel("Version file", { exact: true });
     await select.selectOption("index.html");
     await page.getByRole("heading", { name: "Changed lines" }).waitFor();
     await page.getByText("Plain text changes", { exact: true }).click();

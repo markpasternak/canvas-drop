@@ -860,7 +860,9 @@ export default function AdminConnections() {
       <CreateProfile onDirtyChange={markDirty} />
       {isLoading ? (
         <Panel>
-          <p className="text-sm text-muted">Loading connections…</p>
+          <p role="status" className="text-sm text-muted">
+            Loading connections…
+          </p>
         </Panel>
       ) : null}
       {isError ? (

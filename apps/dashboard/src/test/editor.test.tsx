@@ -304,7 +304,7 @@ describe("Editor route", () => {
     });
     renderEditor();
     expect(await screen.findByText(/newer version was published/i)).toBeInTheDocument();
-    expect(screen.getByText(/unpublished changes/i)).toBeInTheDocument();
+    expect(screen.getByText(/Saved to draft · Unpublished changes/i)).toBeVisible();
   });
 
   it("shows a published state and disables Publish when the draft is clean", async () => {
@@ -323,7 +323,7 @@ describe("Editor route", () => {
       "GET /api/canvases/c1": () => json(CANVAS),
       "GET /api/canvases/c1/draft": () => json(draftView({ dirty: false })),
       "GET /api/canvases/c1/draft/file": () => new Response("x", { status: 200 }),
-      // Keep the autosave from settling within the test — never resolves to "saved".
+      // The local change precedes the debounced server acknowledgement.
       "PUT /api/canvases/c1/draft/file": () => json(draftView({ dirty: true })),
     });
     renderEditor();
@@ -335,6 +335,7 @@ describe("Editor route", () => {
     // Before any autosave lands, the bar must already say unsaved — and Publish
     // must be enabled (publishing flushes the buffer first).
     expect(await screen.findByText(/unsaved changes/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Saved to draft/)).toBeNull();
     expect(screen.getByRole("button", { name: "Review and publish" })).toBeEnabled();
   });
 

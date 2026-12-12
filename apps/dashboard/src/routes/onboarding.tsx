@@ -15,35 +15,29 @@ function PathCard({
   icon,
   title,
   body,
-  cta,
   onClick,
 }: {
   icon: ReactNode;
   title: string;
   body: string;
-  cta: string;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group flex min-h-28 w-full flex-col items-start gap-2 border-b border-border py-4 text-left transition-colors hover:bg-surface-hover"
+      className="group grid w-full grid-cols-[auto_1fr_auto] items-start gap-x-3 gap-y-1 border-b border-border py-3 text-left transition-colors hover:bg-surface-hover"
     >
-      <span className="grid size-9 place-items-center rounded-lg border border-border bg-surface-sunken text-subtle transition-colors duration-100 [transition-timing-function:var(--ease-out)] group-hover:text-accent">
-        {icon}
-      </span>
+      <span className="mt-0.5 text-accent">{icon}</span>
       <span className="text-sm font-semibold text-fg">{title}</span>
-      <span className="text-sm text-muted">{body}</span>
-      <span className="mt-auto inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-accent">
-        {cta}
-        <ArrowRight
-          size={14}
-          weight="bold"
-          aria-hidden
-          className="transition-transform duration-100 [transition-timing-function:var(--ease-out)] group-hover:translate-x-0.5"
-        />
-      </span>
+
+      <ArrowRight
+        size={14}
+        weight="bold"
+        aria-hidden
+        className="mt-1 text-accent transition-transform duration-100 motion-safe:group-hover:translate-x-0.5"
+      />
+      <span className="col-start-2 text-sm text-muted">{body}</span>
     </button>
   );
 }
@@ -72,7 +66,7 @@ export default function Onboarding() {
             Ship your first canvas
           </Heading>
           <p className="max-w-2xl text-sm text-muted">
-            A canvas is a web page or app with its own link. Follow along here or open the{" "}
+            A canvas is a web page or app with its own link. Read the{" "}
             <a
               href="/docs/quickstart"
               className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
@@ -89,9 +83,9 @@ export default function Onboarding() {
         <SectionHeading className="font-semibold text-h2 text-fg">
           Three steps to a working link
         </SectionHeading>
-        <ol className="grid gap-4 text-sm sm:grid-cols-3">
+        <ol className="grid gap-3 text-sm sm:grid-cols-3">
           <li>
-            <strong className="block">1. Start a draft</strong>Choose a project or{" "}
+            <strong className="block font-semibold">1. Start a draft</strong>Use your own files or{" "}
             <button
               className="text-accent underline"
               type="button"
@@ -99,21 +93,21 @@ export default function Onboarding() {
             >
               try the workshop planner
             </button>
-            . Check its files before saving.
+            .
           </li>
           <li>
-            <strong className="block">2. Check the result</strong>Preview on a phone and laptop.
-            Review who can open the link, then publish.
+            <strong className="block font-semibold">2. Check the result</strong>Preview on a phone
+            and laptop. Check who can open the link before you publish.
           </li>
           <li>
-            <strong className="block">3. Share the link</strong>With Restricted access, add a
-            teammate in Share. Check their access and copy the handoff.
+            <strong className="block font-semibold">3. Share the link</strong>Add a teammate in
+            Share, check their access and copy the link.
           </li>
         </ol>
       </section>
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_1.1fr]">
         <section
-          className="min-w-0 space-y-3 rounded-xl border border-border bg-surface p-5"
+          className="min-w-0 rounded-xl border border-border bg-surface px-4 py-4 sm:px-5"
           aria-label="Creation paths"
         >
           <SectionHeading className="font-semibold text-h2 text-fg">
@@ -122,19 +116,17 @@ export default function Onboarding() {
           <PathCard
             icon={<FileHtml size={18} aria-hidden />}
             title="Paste HTML"
-            body="Start with a page or snippet. Review the draft before publishing."
-            cta="Paste HTML"
+            body="Preview a page or snippet as a draft."
             onClick={() => go("paste")}
           />
           <PathCard
             icon={<FolderOpen size={18} aria-hidden />}
-            title="Files, folder, or ZIP"
-            body="Keep your file structure and preview an unpublished draft."
-            cta="Upload files"
+            title="Upload files"
+            body="Choose files, a folder or a ZIP. Keep your folder structure."
             onClick={() => go("folder")}
           />
           <details className="space-y-4 pt-2">
-            <summary className="cursor-pointer py-2 text-sm font-medium">
+            <summary className="cd-touch-target cursor-pointer py-3 text-sm font-medium">
               Deploy from a script or CI
             </summary>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -165,11 +157,14 @@ export default function Onboarding() {
           </details>
         </section>
         <section
-          className="min-w-0 space-y-4 rounded-xl border border-border bg-surface p-4 sm:p-6"
+          className="min-w-0 space-y-3 lg:border-l lg:border-border lg:pl-8"
           aria-labelledby="connect-agent-title"
         >
-          <Code size={28} className="text-accent" aria-hidden />
-          <SectionHeading id="connect-agent-title" className="font-semibold text-h2 text-fg">
+          <SectionHeading
+            id="connect-agent-title"
+            className="flex items-center gap-2 font-semibold text-h2 text-fg"
+          >
+            <Code size={20} className="text-accent" aria-hidden />
             Connect your agent
           </SectionHeading>
           <p className="max-w-prose text-sm leading-relaxed text-muted">

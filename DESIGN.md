@@ -143,8 +143,9 @@ The dashboard is an **app shell**, not a page:
 
 - **Left rail** — primary navigation to Canvases, Shared, Gallery, Teams and
   administration where available, with account controls nearby.
-- **Center** — the working library: **gallery-first**, cards are the hero, metadata
-  secondary; search, scope, sort and view controls above the results.
+- **Center** holds the working library. Default to Grid on desktop and List on
+  phones. Honor links and saved choices. Keep search, filters, scope, sort and
+  layout above the results. Phone selection begins with **Select**.
 - **Right detail rail** — the selected canvas as a living object: cover, status, primary
   actions (Open / Share / Duplicate / More), Details (Access / Visibility / Status /
   edited / created), and recent activity. Selecting a card populates the rail (no
@@ -155,6 +156,20 @@ The dashboard is an **app shell**, not a page:
 drawer on selection · 768–1024 left rail → icon/hamburger, right → drawer · <768 single
 column, card tap → bottom sheet, gallery 1–2 col. Reuse the existing mobile-menu +
 `Dialog` focus-trap patterns.
+
+### Narrow screens and focus
+
+- Keep the current canvas or admin page visible alongside **More**. On a
+  direct section link, wait for the data, open the target and focus it once.
+  A search or a manual collapse must keep the user's focus.
+- Admin directories reflow at the table container width. Keep one table,
+  its headings and the same controls. Repeat column names visually where
+  needed in the stacked row. Preserve optional columns and density.
+- Keep the link and its audience together in Share. Warnings can take extra
+  space. Preserve the full explanation before asking for a decision.
+- For reduced motion, show static progress text in place of animated
+  spinners and a stationary cue during a hold. Check computed styles in
+  the built app so utility classes cannot hide essential feedback.
 
 ## Components
 

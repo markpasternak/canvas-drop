@@ -1,7 +1,7 @@
 import { Link, useParams } from "@tanstack/react-router";
-import { Button } from "../components/Button.js";
+
 import { TabContentFrame } from "../components/CanvasDetail.js";
-import { EmptyState } from "../components/EmptyState.js";
+import { ReadError } from "../components/ReadError.js";
 import { Section } from "../components/SettingsSection.js";
 import { Skeleton } from "../components/Skeleton.js";
 import { Sparkline } from "../components/Sparkline.js";
@@ -13,7 +13,9 @@ import { useCanvas, useUsage } from "../lib/queries.js";
 function Metric({ value, sub }: { value: string; sub?: string }) {
   return (
     <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-      <span className="text-base font-semibold tracking-tight text-fg">{value}</span>
+      <span className="text-xl font-semibold tracking-tight text-fg tabular-nums [overflow-wrap:anywhere]">
+        {value}
+      </span>
       {sub && <span className="text-muted">{sub}</span>}
     </span>
   );
@@ -28,20 +30,23 @@ export default function Usage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const { data: canvas, isLoading: canvasLoading } = useCanvas(id);
   // Views apply to all canvases, so the usage query always runs (KTD-5).
-  const { data: usage, isLoading: usageLoading, isError, refetch, dataUpdatedAt } = useUsage(id);
+  const {
+    data: usage,
+    isLoading: usageLoading,
+    isError,
+    isFetching,
+    refetch,
+    dataUpdatedAt,
+  } = useUsage(id);
   const backendOn = canvas?.backendEnabled ?? false;
 
   if (isError) {
     return (
       <TabContentFrame>
-        <EmptyState
+        <ReadError
           title="Couldn't load usage"
-          description="We couldn't reach the usage stats just now. Try again."
-          action={
-            <Button variant="secondary" size="sm" onClick={() => refetch()}>
-              Try again
-            </Button>
-          }
+          onRetry={() => void refetch()}
+          retrying={isFetching}
         />
       </TabContentFrame>
     );
@@ -50,7 +55,7 @@ export default function Usage() {
   if (canvasLoading || !canvas || usageLoading || !usage) {
     return (
       <TabContentFrame>
-        <Skeleton className="h-40" />
+        <Skeleton className="h-40" label="Loading usage" />
       </TabContentFrame>
     );
   }
@@ -60,14 +65,13 @@ export default function Usage() {
       <Section
         id="views"
         title="Views"
-        description="This canvas only. Totals cover retained view events, normally up to 90 days after routine cleanup. Unique viewers counts signed-in accounts; anonymous visits have no unique identity. Repeated visits within the counting window are combined."
+        description="Totals cover up to 90 days after routine cleanup. Unique viewers count signed-in accounts."
       >
-        <p className="text-xs text-muted">Updated {new Date(dataUpdatedAt).toLocaleString()}</p>
-        <MetaGrid>
+        <MetaGrid className="grid-cols-2">
           <MetaItem label="Total views">
             <Metric
               value={usage.totalViews.toLocaleString()}
-              sub={`${usage.uniqueViewers.toLocaleString()} unique`}
+              sub={`${usage.uniqueViewers.toLocaleString()} unique viewer${usage.uniqueViewers === 1 ? "" : "s"}`}
             />
           </MetaItem>
           <MetaItem label="Last viewed">
@@ -79,12 +83,20 @@ export default function Usage() {
             Last {usage.viewsByDay.length} days, including today
           </p>
           {usage.totalViews === 0 ? (
-            <p className="text-xs text-muted">No views yet.</p>
+            <p className="text-sm text-muted">
+              No views yet. Daily counts appear here after the first visit.
+            </p>
           ) : (
             <Sparkline data={usage.viewsByDay} className="h-10 w-full text-accent" />
           )}
-          <details className="pt-3 text-sm">
-            <summary className="cursor-pointer font-medium text-fg">View daily values</summary>
+          <details className="text-sm">
+            <summary className="cd-touch-target cursor-pointer py-3 font-medium text-fg">
+              View daily values
+            </summary>
+            <p className="text-sm text-muted">
+              Anonymous visits have no unique identity. Repeat visits within the counting window
+              count once.
+            </p>
             <table className="mt-3 w-full text-left text-sm tabular-nums">
               <caption className="mb-2 text-left text-xs text-muted">
                 Views by UTC date over the last {usage.viewsByDay.length} days, including zero-view
@@ -119,16 +131,23 @@ export default function Usage() {
               </tbody>
             </table>
           </details>
+          <p className="text-xs tabular-nums text-muted">
+            Updated {new Date(dataUpdatedAt).toLocaleString()}
+          </p>
         </div>
       </Section>
 
       <Section
         id="backend-usage"
         title="Backend usage"
-        description="Operations, connections and AI usage cover retained events. File storage is the current amount stored, including uploads that predate the reporting window."
+        description={
+          backendOn
+            ? "Operations, connections and AI usage cover retained events. Storage includes all current files, even older uploads."
+            : undefined
+        }
       >
         {backendOn ? (
-          <MetaGrid>
+          <MetaGrid className="grid-cols-2">
             <MetaItem label="KV operations">
               <Metric value={usage.kvOps.toLocaleString()} />
             </MetaItem>
@@ -158,7 +177,7 @@ export default function Usage() {
             >
               Backend
             </Link>{" "}
-            to use KV, files, AI, and realtime. Those usage figures will appear here once it does.
+            to see KV, file, AI and realtime usage.
           </p>
         )}
       </Section>

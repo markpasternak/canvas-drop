@@ -24,7 +24,7 @@ export function AdminHeader({
   eyebrow?: ReactNode;
 }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <PageHeader
         title={title}
         description={description}

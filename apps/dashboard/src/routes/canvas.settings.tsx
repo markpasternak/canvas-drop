@@ -80,11 +80,12 @@ export default function Settings() {
   const { active: activeSection, select: selectSection } = useSectionNav(SECTION_IDS, !!canvas);
 
   if (isLoading || !canvas) {
-    return <Skeleton className="h-64" />;
+    return <Skeleton className="h-64" label="Loading canvas settings" />;
   }
 
   const save = (patch: Parameters<typeof update.mutate>[0]) =>
     update.mutate(patch, {
+      onSuccess: () => toast("Canvas settings saved"),
       onError: (err) => toast(err instanceof ApiError ? err.hint : "Couldn't save", "error"),
     });
 
@@ -108,7 +109,11 @@ export default function Settings() {
     }
   };
 
-  const previewBusy = uploadPreview.isPending || clearPreview.isPending || keepScreenshot.isPending;
+  const previewBusy =
+    update.isPending ||
+    uploadPreview.isPending ||
+    clearPreview.isPending ||
+    keepScreenshot.isPending;
   // Compute the deploy snippet once and reuse it for both the copy button and the
   // visible <pre> — building it twice risks the two surfaces drifting.
   const curlSnippet = deployCurl({
@@ -131,18 +136,19 @@ export default function Settings() {
           title="Publishing choices"
           description="Set the canvas's title, description, cover and audience before sharing it."
         >
-          <div className="flex flex-wrap gap-3 text-sm">
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
             <Link
               to="/canvases/$id"
+              hash="basics"
               params={{ id: canvas.id }}
-              className="text-accent hover:underline"
+              className="cd-touch-target inline-flex items-center font-medium text-accent hover:underline"
             >
               Edit title and description
             </Link>
             <Link
               to="/canvases/$id/share"
               params={{ id: canvas.id }}
-              className="text-accent hover:underline"
+              className="cd-touch-target inline-flex items-center font-medium text-accent hover:underline"
             >
               Review audience and discovery
             </Link>
@@ -216,6 +222,7 @@ export default function Settings() {
                     label="Generate a preview automatically"
                     description="Capture a screenshot of your canvas each time you publish, and use it as the cover. Turn off to show a generated placeholder instead."
                     checked={canvas.previewMode === "auto"}
+                    disabled={previewBusy}
                     onChange={(on) => save({ previewMode: on ? "auto" : "off" })}
                   />
                   <div className="flex flex-wrap gap-2">
@@ -279,6 +286,7 @@ export default function Settings() {
                         <button
                           type="button"
                           className="font-medium text-accent hover:underline"
+                          disabled={update.isPending}
                           onClick={() => save({ linkPreview: null })}
                         >
                           Use your organization's default
@@ -288,6 +296,7 @@ export default function Settings() {
                   </>
                 }
                 checked={linkPreviewOn}
+                disabled={update.isPending}
                 onChange={(linkPreview) => save({ linkPreview })}
               />
             </>
@@ -322,6 +331,7 @@ export default function Settings() {
             label="Single-page app mode"
             description="Serve the home page for unknown paths. Enable for apps with client-side routing; leave off for multi-page sites."
             checked={canvas.spaFallback}
+            disabled={update.isPending}
             onChange={(spaFallback) => save({ spaFallback })}
           />
         </Section>

@@ -5,7 +5,7 @@ import { cn } from "../lib/cn.js";
 export function Skeleton({ className, label }: { className?: string; label?: string }) {
   return (
     <div
-      className={cn("animate-pulse rounded-md bg-surface-sunken ring-1 ring-border", className)}
+      className={cn("max-w-full rounded-md bg-surface-sunken motion-safe:animate-pulse", className)}
       aria-hidden={label ? undefined : true}
       role={label ? "status" : undefined}
     >

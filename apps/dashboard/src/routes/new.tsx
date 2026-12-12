@@ -768,11 +768,8 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <PageHeader
-        title="Create a canvas"
-        description="Start with something you’ve made. Give it a home and a link."
-      />
+    <div className="mx-auto max-w-6xl space-y-4">
+      <PageHeader title="Create a canvas" className="border-b-0 pb-0" />
       {error && (
         <InlineNotice tone="danger" role="alert">
           {error}
@@ -870,7 +867,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
         aria-busy={busy || loadingExample}
       >
         <section aria-label="Creation method" className="space-y-5">
-          <div className="flex flex-wrap gap-1 border-b border-border pb-2">
+          <div className="grid grid-cols-3 gap-1 border-b border-border pb-2 sm:flex sm:flex-wrap">
             {METHODS.map((m) => {
               const MethodIcon = m.icon;
               return (
@@ -885,13 +882,13 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                     setError(null);
                   }}
                   className={cn(
-                    "inline-flex min-h-11 items-center gap-2 rounded-md px-4 py-2 text-sm",
+                    "inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-md px-1 py-2 text-sm transition-colors duration-100 sm:px-4",
                     method === m.id
                       ? "bg-accent-subtle text-accent font-medium"
                       : "text-muted hover:bg-surface-sunken hover:text-fg",
                   )}
                 >
-                  <MethodIcon size={18} aria-hidden />
+                  <MethodIcon size={18} className="hidden sm:block" aria-hidden />
                   {m.label}
                 </button>
               );
@@ -924,15 +921,15 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           {method === "upload" && (
             <div className="space-y-4">
               <p className="text-sm text-muted">
-                Review your files, then publish when you’re ready. Relative paths are preserved.
+                Review your files before saving a draft. Folder paths stay intact.
               </p>
               {search.method === "workshop" && !pendingRef.current && !upload && !html && (
                 <div className="space-y-2 border-l-2 border-accent pl-4">
-                  <h2 className="font-medium">Workshop planner</h2>
+                  <h2 className="text-card font-semibold">Workshop planner</h2>
                   <p className="text-sm text-muted">
                     {resume
                       ? "If you started with this example, load it again. The files must match the interrupted upload."
-                      : "Load three example files for a seat calculator. Review the files and choose Create draft to save a Restricted copy. Nothing is published."}
+                      : "Try a seat calculator with three files. Choose Create draft to save a Restricted copy. Nothing is published."}
                   </p>
                   <Button
                     type="button"
@@ -1059,7 +1056,15 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               )}
             </div>
           )}
-          {method === "api" && <ApiPathIntro apiBaseUrl={me?.apiBaseUrl} />}
+          {method === "api" && (
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-fg">Deploy from a script or agent</p>
+              <p className="text-sm leading-relaxed text-muted">
+                Create an empty canvas and save the key shown <strong>once</strong>. Running the
+                deploy command publishes a live version.
+              </p>
+            </div>
+          )}
         </section>
         {!resume && (
           <>
@@ -1094,12 +1099,13 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                     ))}
                   </NativeSelect>
                   <span className="block text-xs text-muted">
-                    Where this canvas lives. You can change sharing later; the workspace is fixed
-                    after creation.
+                    You can change sharing later. The workspace is fixed after creation.
                   </span>
                 </label>
               </div>
-              {method !== "api" && (
+              {method === "api" ? (
+                <ApiDeployPreview apiBaseUrl={me?.apiBaseUrl} />
+              ) : (
                 <CreateAudience
                   workspaceName={orgs.find((org) => org.id === homeOrgId)?.name}
                   canPublishPublic={me?.canPublishPublic ?? false}
@@ -1118,7 +1124,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               )}
             </div>
             <details className="space-y-5 border-t border-border pt-5">
-              <summary className="cursor-pointer text-sm font-medium text-fg">
+              <summary className="cd-touch-target cursor-pointer text-sm font-medium text-fg">
                 Optional settings
               </summary>
               <div className="grid gap-6 lg:grid-cols-2">
@@ -1372,31 +1378,18 @@ function CreateAudience({
 }
 
 /** A separate API host can serve deploys even in path mode. */
-function ApiPathIntro({ apiBaseUrl }: { apiBaseUrl?: string }) {
+function ApiDeployPreview({ apiBaseUrl }: { apiBaseUrl?: string }) {
   const preview = deployCurl({ apiBaseUrl, id: "$CANVAS_ID" });
   return (
-    <div className="space-y-4 rounded-xl border border-border bg-surface-sunken p-4">
-      <div className="space-y-1">
-        <p className="text-sm font-semibold text-fg">The agent &amp; script path</p>
-        <p className="text-sm leading-relaxed text-muted">
-          Creates an empty canvas and shows a secret key <strong>once</strong>. Deploy to it from
-          CI, a script, or an AI agent with{" "}
-          <code className="font-mono text-xs">PUT /v1/canvases/:id/deploy</code>.
-        </p>
+    <div className="min-w-0 space-y-2">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-medium text-muted">Deploy command</p>
+        <CopyButton value={preview} label="Copy" toastMessage="Snippet copied" />
       </div>
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-semibold uppercase tracking-wide text-subtle">
-            What you'll run
-          </p>
-          <CopyButton value={preview} label="Copy" toastMessage="Snippet copied" />
-        </div>
-        <CodeBox value={preview} variant="block" />
-        <p className="text-xs text-muted">
-          Creating the canvas fills in its ID. Save the one-time key separately as a CANVAS_KEY
-          secret.
-        </p>
-      </div>
+      <CodeBox value={preview} variant="block" />
+      <p className="text-xs text-muted">
+        Creating the canvas fills in its ID. Store the key separately as a CANVAS_KEY secret.
+      </p>
     </div>
   );
 }

@@ -14,7 +14,7 @@ import { ActionMenu, ActionMenuItem } from "./ActionMenu.js";
 import { Badge } from "./Badge.js";
 import { Button } from "./Button.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
-import { DataTable } from "./DataTable.js";
+import { DataTable, DirectoryCell } from "./DataTable.js";
 import { Dialog } from "./Dialog.js";
 import { useToast } from "./Toast.js";
 
@@ -290,7 +290,7 @@ export function AdminUserTable({
     >
       {people.map((u) => (
         <tr key={u.email} className="align-middle">
-          <td className="px-3 py-2">
+          <DirectoryCell field="name" className="px-3 py-2">
             <div className="font-medium text-fg">
               {u.name || u.email}
               {u.userId === meId && <span className="ml-2 text-xs text-subtle">(you)</span>}
@@ -307,30 +307,30 @@ export function AdminUserTable({
               {u.permitId && <Badge tone="accent">Sign-in permit</Badge>}
               {u.pendingCount > 0 && <Badge tone="warning">{u.pendingCount} pending access</Badge>}
             </div>
-          </td>
-          <td className="px-3 py-2 text-right text-muted">
-            <div className="flex items-center justify-end gap-2">
+          </DirectoryCell>
+          <DirectoryCell field="metric" label="Owned" className="px-3 py-2 text-right text-muted">
+            <div className="cd-directory-count flex items-center justify-end gap-2">
               {!u.userId && <span className="tabular-nums">0</span>}
               {u.userId && (
                 <button
                   type="button"
                   onClick={() => viewCanvases(u)}
-                  className="rounded-md px-2 py-1 text-sm font-medium text-accent transition-colors hover:bg-accent-subtle hover:underline"
+                  className="cd-touch-target rounded-md py-1 text-sm font-medium text-accent transition-colors hover:bg-accent-subtle hover:underline"
                   aria-label={`View ${u.canvasCount} canvases owned by ${u.email}`}
                 >
                   {u.canvasCount.toLocaleString()} · View
                 </button>
               )}
             </div>
-          </td>
-          <td className="px-3 py-2">
+          </DirectoryCell>
+          <DirectoryCell field="metric" label="Role" className="px-3 py-2">
             {u.isAdmin ? (
               <Badge tone="accent">Admin</Badge>
             ) : (
               <span className="text-subtle">—</span>
             )}
-          </td>
-          <td className="px-3 py-2">
+          </DirectoryCell>
+          <DirectoryCell field="metric" label="Status" className="px-3 py-2">
             {!u.userId ? (
               <Badge tone="warning">Pending</Badge>
             ) : u.isBlocked ? (
@@ -338,8 +338,8 @@ export function AdminUserTable({
             ) : (
               <Badge tone="success">Active</Badge>
             )}
-          </td>
-          <td className="px-3 py-2">
+          </DirectoryCell>
+          <DirectoryCell field="metric" label="Public" className="px-3 py-2">
             {u.canPublishPublic === null ? (
               <span className="text-subtle">—</span>
             ) : u.canPublishPublic ? (
@@ -347,13 +347,13 @@ export function AdminUserTable({
             ) : (
               <Badge tone="danger">Revoked</Badge>
             )}
-          </td>
-          <td className="px-3 py-2 text-muted">
+          </DirectoryCell>
+          <DirectoryCell field="metric" label="Last seen" className="px-3 py-2 text-muted">
             {u.lastSeenAt !== null ? relativeTime(u.lastSeenAt) : "never"}
-          </td>
-          <td className="px-3 py-2 text-right">
+          </DirectoryCell>
+          <DirectoryCell field="action" className="px-3 py-2 text-right">
             <RowActions person={u} meId={meId} onOffboard={onOffboard} />
-          </td>
+          </DirectoryCell>
         </tr>
       ))}
     </DataTable>

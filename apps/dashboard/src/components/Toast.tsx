@@ -58,9 +58,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       key={t.id}
       data-state={t.exiting ? "closed" : "open"}
       className={
-        "cd-anim-toast pointer-events-auto rounded-lg border px-3.5 py-2 text-sm shadow-[var(--shadow-popover)] " +
+        "cd-anim-toast max-w-full rounded-lg border px-3.5 py-2 text-sm [overflow-wrap:anywhere] shadow-[var(--shadow-popover)] " +
         (t.tone === "error"
-          ? "border-danger/30 bg-danger-subtle text-danger"
+          ? "pointer-events-auto border-danger/30 bg-danger-subtle text-danger"
           : "border-border bg-surface-raised text-fg")
       }
     >
@@ -85,11 +85,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           screen reader (role=alert / assertive); confirmations wait their turn
           (role=status / polite). Swapping a single region's role dynamically can
           make AT miss the new content, so we keep both mounted and stack them. */}
-      <div className="pointer-events-none fixed bottom-4 left-1/2 z-[60] flex max-h-[50dvh] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-2 overflow-y-auto">
-        <div role="status" aria-live="polite" className="flex flex-col items-center gap-2">
+      <div className="pointer-events-none fixed bottom-4 left-1/2 z-[60] flex max-h-[50dvh] w-max max-w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 flex-col items-center gap-2 overflow-y-auto">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex max-w-full flex-col items-center gap-2"
+        >
           {toasts.filter((t) => t.tone !== "error").map(toastItem)}
         </div>
-        <div role="alert" aria-live="assertive" className="flex flex-col items-center gap-2">
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="flex max-w-full flex-col items-center gap-2"
+        >
           {toasts.filter((t) => t.tone === "error").map(toastItem)}
         </div>
       </div>

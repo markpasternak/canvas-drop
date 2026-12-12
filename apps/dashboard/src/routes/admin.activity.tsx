@@ -53,7 +53,7 @@ export default function AdminActivity() {
     <div className="space-y-6">
       <AdminHeader
         title="Activity"
-        description="Search canvas and administrative changes, including who acted and the recorded reason."
+        description="Find who made a change and the reason they recorded."
       />
       <div className="flex flex-wrap items-end gap-3">
         <SearchInput

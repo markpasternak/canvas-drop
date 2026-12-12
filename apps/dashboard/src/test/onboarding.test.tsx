@@ -65,6 +65,20 @@ describe("onboarding — on-brand structure (U20)", () => {
     expect(paths.className).toMatch(/bg-surface/);
   });
 
+  it("lets a maker retry an unavailable instance configuration", async () => {
+    renderOnboarding();
+    const retry = await screen.findByRole("button", { name: "Retry setup" });
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(
+        JSON.stringify({ id: "account", mcpEndpoint: "https://tools.example.test/mcp" }),
+        { headers: { "content-type": "application/json" } },
+      ),
+    );
+    await userEvent.click(retry);
+    expect(await screen.findByText("https://tools.example.test/mcp")).toBeVisible();
+    expect(screen.queryByText("Retry setup")).toBeNull();
+  });
+
   it("reports a missing route even when metadata exists", async () => {
     const url = "https://tools.example.test/mcp";
     renderOnboarding(url, url, false);

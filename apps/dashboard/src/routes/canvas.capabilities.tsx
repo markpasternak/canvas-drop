@@ -70,11 +70,13 @@ function CanvasCapabilities({ id }: { id: string }) {
   const [policyDirty, setPolicyDirty] = useState(false);
 
   if (isLoading || !canvas) {
-    return <Skeleton className="h-64" />;
+    return <Skeleton className="h-64" label="Loading backend settings" />;
   }
 
-  const onSaveError = (err: unknown) =>
-    toast(err instanceof ApiError ? err.hint : "Couldn't save", "error");
+  const feedback = {
+    onError: (err: unknown) => toast(err instanceof ApiError ? err.hint : "Couldn't save", "error"),
+    onSuccess: () => toast("Backend settings saved"),
+  };
 
   const backendOn = canvas.backendEnabled;
   // A direct or team grant can still admit an interactive viewer.
@@ -92,13 +94,16 @@ function CanvasCapabilities({ id }: { id: string }) {
             label="Enable backend"
             checked={false}
             disabled={update.isPending || canvas.status === "disabled"}
-            onChange={(next) => update.mutate({ backendEnabled: next }, { onError: onSaveError })}
+            onChange={(next) => update.mutate({ backendEnabled: next }, feedback)}
           />
-          <a href="/docs" className="text-sm text-accent hover:underline">
+          <a
+            href="/docs"
+            className="cd-touch-target inline-flex items-center text-sm font-medium text-accent hover:underline"
+          >
             SDK docs
           </a>
           <details className="space-y-4">
-            <summary className="cursor-pointer text-sm text-accent">
+            <summary className="cd-touch-target cursor-pointer py-2 text-sm font-medium text-accent">
               Review saved configuration
             </summary>
             <p className="text-sm text-muted">
@@ -152,7 +157,7 @@ function CanvasCapabilities({ id }: { id: string }) {
           description="Off by default. A canvas is static until you turn this on."
           checked={backendOn}
           disabled={(policyDirty && backendOn) || update.isPending || canvas.status === "disabled"}
-          onChange={(next) => update.mutate({ backendEnabled: next }, { onError: onSaveError })}
+          onChange={(next) => update.mutate({ backendEnabled: next }, feedback)}
         />
         {policyDirty && (
           <p className="text-sm text-warning">
@@ -186,7 +191,7 @@ function CanvasCapabilities({ id }: { id: string }) {
                 }
                 checked={storedOn}
                 disabled={!backendOn || update.isPending || canvas.status === "disabled"}
-                onChange={(next) => update.mutate({ [f.key]: next }, { onError: onSaveError })}
+                onChange={(next) => update.mutate({ [f.key]: next }, feedback)}
               />
               {audience && (
                 <label
@@ -202,7 +207,7 @@ function CanvasCapabilities({ id }: { id: string }) {
                     onChange={(event) =>
                       update.mutate(
                         { [audience]: event.target.value as "editors" | "viewers" },
-                        { onError: onSaveError },
+                        feedback,
                       )
                     }
                   >
@@ -244,7 +249,7 @@ function CanvasCapabilities({ id }: { id: string }) {
             onChange={(event) =>
               update.mutate(
                 { connectionsAudience: event.target.value as "editors" | "viewers" },
-                { onError: onSaveError },
+                feedback,
               )
             }
           >
@@ -253,7 +258,11 @@ function CanvasCapabilities({ id }: { id: string }) {
           </NativeSelect>
           A resource policy may narrow this further. Administrator grants and methods always apply.
         </label>
-        {connections.isLoading ? <p className="text-sm text-muted">Loading connections…</p> : null}
+        {connections.isLoading ? (
+          <p role="status" className="text-sm text-muted">
+            Loading connections…
+          </p>
+        ) : null}
         {connections.isError ? (
           <ReadError
             title="Connection grants could not be loaded"

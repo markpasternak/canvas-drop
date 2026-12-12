@@ -89,7 +89,7 @@ export default function CanvasLayout() {
     // The id lookup 404'd because `id` is a slug; a redirect to the real id is in
     // flight (or the slug lookup is still settling). Hold a quiet skeleton rather
     // than flashing "not found" before the canonical route loads.
-    return <Skeleton className="h-40 w-full" />;
+    return <Skeleton className="h-40 w-full" label="Loading canvas" />;
   }
 
   if (

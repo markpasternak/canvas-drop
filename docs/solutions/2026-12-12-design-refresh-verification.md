@@ -97,3 +97,36 @@ The combined import and history stress run reached the management rate
 limit on the CSV lookup. File-only sharing runs in its own local instance.
 It checks the actual published CSV URL, then forces a 429, confirms the
 actions are unavailable and retries against the real server.
+
+## U4 · Daily workflows and release
+
+At 390 × 844 the three Create methods fit one row. The API form's Title
+starts at 407 px, down from 742 px, and the workspace selector ends at
+535 px. The command wraps visually. Copy still uses the original string.
+Settings opens the Edit details disclosure on Overview and focuses it.
+The two admin directories fit their 348 px container on that viewport.
+Before reflow the Canvases table measured 781 px and People measured
+490 px. Narrow rows reuse the actual table with the same controls.
+
+Independent review found that utility classes still hid reduced-motion
+progress text. Check the rendered cue during a keyboard hold, including
+the target width and cancellation. Test both row densities on phones
+and inspect an earlier version at 320 px with Compare available.
+Prevent overlapping settings switches so a later success cannot hide
+a failed privacy change. A late invitation response may clear only its
+submitted address. Tests exercise delayed responses and recovery.
+
+The 25-view desktop and phone sweep covered six widths and four skins,
+alternating light and dark with a larger text pass. No page overflow
+appeared. The built browser checks exercise the Create form, both
+directories, action menus, the details link and hold feedback. The
+handoff covers version comparison, editing and selective restore.
+These are browser checks, without a physical phone or usability study.
+
+Use fresh isolated instances for the screenshots. Capture the three guide
+views on a blank one. On another, run the three seeds in `scripts/screenshots.mjs`,
+let the worker capture all twelve covers and publish a synthetic public
+guide locally without a password. Without that guide the effective-public
+admin filter has no matches. Check all eleven frames, the animated tour
+and the separate `pnpm skins:shot` image. Keep the synthetic projects and
+any admin changes confined to these temporary instances.

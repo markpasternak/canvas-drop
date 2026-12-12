@@ -3,7 +3,11 @@
 The [design refresh](plans/2026-12-12-004-feat-design-refresh-plan.md)
 is tracked in [#173](https://github.com/markpasternak/canvas-drop/issues/173).
 The page title follows the selected skin. Working headings and canvas names
-use Geist. See the [rendered checks](solutions/2026-12-12-design-refresh-verification.md).
+use Geist. The phone library starts in List, unless a link or saved layout
+takes precedence. Share brings together the verified destination, audience
+and people controls. Narrow admin tables show labeled fields in each row.
+Setup, editor feedback, settings, versions, usage, teams and the guide and
+tour images follow the same hierarchy. See the [rendered checks](solutions/2026-12-12-design-refresh-verification.md).
 
 [From first draft to a team tool](plans/2026-12-12-002-feat-first-draft-to-team-tool-plan.md)
 is tracked in [#166](https://github.com/markpasternak/canvas-drop/issues/166).

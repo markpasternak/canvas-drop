@@ -250,7 +250,7 @@ export default function AdminCanvases() {
       <AdminHeader
         eyebrow="Admin · All owners"
         title="Canvases"
-        description="Every canvas on the platform, across all owners. Search, filter, and govern."
+        description="Review access, activity and ownership across the platform."
       />
 
       {/* Owner drill-down banner — set when arriving from the user table or owner links. */}
@@ -411,7 +411,11 @@ export default function AdminCanvases() {
         </section>
       )}
 
-      {isLoading && <p className="text-sm text-muted">Loading canvases…</p>}
+      {isLoading && (
+        <p role="status" className="text-sm text-muted">
+          Loading canvases…
+        </p>
+      )}
       {isError && (
         <EmptyState
           title="Couldn't load canvases"

@@ -609,7 +609,9 @@ function Configuration({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => v
   if (!config.data) {
     return (
       <Panel className="p-4">
-        <p className="text-sm text-muted">Loading…</p>
+        <p role="status" className="text-sm text-muted">
+          Loading…
+        </p>
       </Panel>
     );
   }
@@ -629,18 +631,12 @@ function Configuration({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => v
           </ReadError>
         )}
         <div className="space-y-3">
-          <div className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm text-muted">
-            <span className="font-medium text-fg">Database</span> overrides{" "}
-            <span className="font-medium text-fg">Environment</span>, which overrides the built-in
-            default. Editable rows can be changed here; read-only rows move through environment
-            config.
-          </div>
-
           <div className="flex flex-wrap items-center gap-3">
             <SearchInput
               value={query}
               onChange={setQuery}
-              placeholder="Search settings, env vars, values"
+              className="min-w-0"
+              placeholder="Search settings"
               aria-label="Search configuration settings"
             />
             {activeFiltering ? (
@@ -668,7 +664,7 @@ function Configuration({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => v
               search or change filters.
             </p>
           )}
-          <p className="text-xs text-subtle">
+          <p role="status" className="text-xs tabular-nums text-subtle">
             Showing {filteredFields.length} of {allFields.length} settings · {editableCount}{" "}
             editable · {overriddenCount} overridden
           </p>
@@ -703,7 +699,7 @@ function Configuration({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => v
                   <section key={group} id={groupAnchor(group)} className="scroll-mt-24">
                     <Panel className="p-4">
                       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                        <h2 className="text-sm font-semibold text-fg">{group}</h2>
+                        <h2 className="text-card font-semibold text-fg">{group}</h2>
                         <p className="text-xs text-subtle">
                           {fields.length} of {total} settings · {groupEditable} editable
                         </p>
@@ -995,7 +991,9 @@ function EmailTemplates({
   if (!templates.data) {
     return (
       <Panel className="p-4">
-        <p className="text-sm text-muted">Loading…</p>
+        <p role="status" className="text-sm text-muted">
+          Loading…
+        </p>
       </Panel>
     );
   }
@@ -1011,7 +1009,7 @@ function EmailTemplates({
         </ReadError>
       )}
       <div className="mb-2">
-        <h2 className="text-sm font-semibold text-fg">Email templates</h2>
+        <h2 className="text-card font-semibold text-fg">Email templates</h2>
         <p className="text-xs text-muted">
           Customize the sign-in and access emails. Variables:{" "}
           <span className="font-mono">{TEMPLATE_VARS}</span> (HTML-escaped in the HTML body).
@@ -1054,7 +1052,7 @@ export default function AdminSettings() {
     <div className="space-y-6">
       <AdminHeader
         title="Configuration"
-        description="Database overrides environment; editable AI and quota defaults can change without restart."
+        description="Database values override environment settings and built-in defaults. Change editable settings here without restarting. Use the environment for read-only settings."
       />
       <Configuration onDirtyChange={setConfigDirty} />
       <EmailTemplates onDirtyChange={markTemplate} />

@@ -34,7 +34,7 @@ export function Section({
       // top bar when section-nav jumps here.
       className={cn("scroll-mt-20", flatBandClass)}
     >
-      <div className="mb-5 space-y-1">
+      <div className="mb-4 space-y-1 sm:mb-5">
         <Heading
           className={cn(
             "font-semibold text-h2 leading-tight tracking-[-0.01em]",

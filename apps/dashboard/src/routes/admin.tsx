@@ -273,7 +273,7 @@ function AdminOverview() {
     <div className="space-y-6">
       <AdminHeader
         title="Administration"
-        description="Platform-wide visibility and governance health at a glance."
+        description="Review issues, usage and recent changes across the platform."
       />
 
       {ov && <NeedsAttention overview={ov} />}

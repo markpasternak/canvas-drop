@@ -162,7 +162,7 @@ export default function AdminUsers() {
     <div className="space-y-6">
       <AdminHeader
         title="People"
-        description="Signed-in members, external emails, sign-in permits, and canvas or team access waiting for first sign-in."
+        description="Review members, external access, sign-in permits and pending invites."
       />
 
       <AddUsersPanel />
@@ -226,7 +226,11 @@ export default function AdminUsers() {
         )}
       </FilterBar>
 
-      {isLoading && <p className="text-sm text-muted">Loading people…</p>}
+      {isLoading && (
+        <p role="status" className="text-sm text-muted">
+          Loading people…
+        </p>
+      )}
       {isError && (
         <EmptyState
           title="Couldn't load people"

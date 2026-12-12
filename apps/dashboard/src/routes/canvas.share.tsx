@@ -161,7 +161,7 @@ function ShareCanvas({ id }: { id: string }) {
   const { active: activeSection, select: selectSection } = useSectionNav(sectionIds, !!canvas);
 
   if (isLoading || !canvas) {
-    return <Skeleton className="h-64" />;
+    return <Skeleton className="h-64" label="Loading sharing settings" />;
   }
 
   const description = descriptionDraft ?? canvas.description ?? "";
