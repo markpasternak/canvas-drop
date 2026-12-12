@@ -34,7 +34,11 @@ export default function Versions() {
   const [restoreTarget, setRestoreTarget] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<number[] | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
-  const [inspecting, setInspecting] = useState<VersionInfo | null>(null);
+  const [inspectId, setInspecting] = useState<string | null>(null);
+  const inspecting = inspectId
+    ? versions?.find((v) => v.status === "ready" && v.versionId === inspectId)
+    : undefined;
+  const current = versions?.find((v) => v.current && v.status === "ready");
   // Deploy + make-live target the live canvas. Disabled while archived/disabled.
   const isActive = canvas?.status === "active";
   const isDisabled = canvas?.status === "disabled";
@@ -94,12 +98,21 @@ export default function Versions() {
 
   return (
     <TabContentFrame>
+      {inspectId && !inspecting && (
+        <div role="status" className="flex items-center justify-between gap-2 text-sm">
+          That version is no longer available.
+          <Button variant="ghost" size="sm" onClick={() => setInspecting(null)}>
+            Dismiss
+          </Button>
+        </div>
+      )}
       {inspecting && (
         <VersionInspection
-          key={inspecting.number}
+          key={`${inspecting.versionId}:${current?.versionId ?? "none"}`}
           canvasId={id}
           version={inspecting}
-          current={versions.find((version) => version.current)}
+          canRestore={isActive}
+          current={current}
           onClose={() => setInspecting(null)}
         />
       )}
@@ -108,7 +121,7 @@ export default function Versions() {
         title="Version history"
         description={`${versions.length} ${versions.length === 1 ? "version" : "versions"} kept for this canvas.${
           isActive
-            ? " Inspect and compare files before restoring. Restore replaces the working draft; Make current changes the live canvas immediately."
+            ? " Inspect a file to restore just that file. Restore to draft replaces the entire draft. Make current immediately changes the live canvas."
             : " Unarchive to publish or change the current version."
         }`}
       >
@@ -192,7 +205,12 @@ export default function Versions() {
               </div>
               {v.status === "ready" && (
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
-                  <Button variant="secondary" size="sm" onClick={() => setInspecting(v)}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setInspecting(v.versionId ?? null)}
+                    disabled={!v.versionId}
+                  >
                     Inspect
                   </Button>
                   <a

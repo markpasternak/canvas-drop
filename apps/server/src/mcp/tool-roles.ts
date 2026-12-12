@@ -42,6 +42,7 @@ export const TOOL_MIN_ROLE = {
   unarchive_canvas: "editor",
   unpublish_canvas: "editor",
   get_canvas_usage: "editor",
+  inspect_version: "editor",
   list_versions: "editor",
   delete_version: "editor",
   preview_version_prune: "editor",
@@ -66,6 +67,7 @@ export const TOOL_MIN_ROLE = {
   delete_draft_file: "editor",
   rename_draft_file: "editor",
   publish_draft: "editor",
+  restore_draft_file: "editor",
   restore_draft: "editor",
 
   delete_canvas: "owner",

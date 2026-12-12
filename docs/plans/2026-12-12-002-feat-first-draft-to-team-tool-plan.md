@@ -168,20 +168,20 @@ A gated automatic screenshot never appears on the signed-out card.
 
 ## PR 4 · Edit comfortably and recover one file
 
-- [ ] **U4a** Make the phone header compact, collapse repeated metadata and
+- [x] **U4a** Make the phone header compact, collapse repeated metadata and
   distinguish editing mode from the file, source and preview panes. Keep the
   selected path, save state, exit and review controls reachable with a keyboard.
   Preserve unsaved input, Page text recovery and conflict resolution when the
   layout changes or a background refresh fails.
-- [ ] **U4b** Show what the current preview can run. Check local references
+- [x] **U4b** Show what the current preview can run. Check local references
   without executing imported code. Support a phone and laptop review using the
   existing width controls. Preserve the inert paste preview, opt-in scripted
   draft preview and existing sandbox restrictions.
-- [ ] **U4c** Compare authorized version manifests first. Fetch bounded text
+- [x] **U4c** Compare authorized version manifests first. Fetch bounded text
   only for a file the reviewer selects. Highlight changed lines with an
   accessible plain-text fallback. Identify binaries and oversized files without
   fetching them. Keep the explicit version ZIP download.
-- [ ] **U4d** Offer **Restore this file to draft** with a preview of the pending
+- [x] **U4d** Offer **Restore this file to draft** with a preview of the pending
   replacement. Check the immutable source version ID and current destination
   hash, including expected absence. Recheck source eligibility and coordinate
   with pruning before attaching the blob. Preserve other draft edits. Explain

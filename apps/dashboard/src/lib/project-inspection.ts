@@ -66,6 +66,7 @@ export function checkLocalReferences(
   text: string,
   paths: Set<string>,
   pathMode: boolean,
+  servedPath = path,
 ) {
   const issues = new Set<string>();
   const byCase = new Map(Array.from(paths, (p) => [p.toLowerCase(), p]));
@@ -80,7 +81,7 @@ export function checkLocalReferences(
       try {
         const url = new URL(
           value,
-          `https://canvas.invalid/${path.split("/").map(encodeURIComponent).join("/")}`,
+          `https://canvas.invalid/${servedPath.split("/").map(encodeURIComponent).join("/")}`,
         );
         const target = decodeURIComponent(url.pathname.slice(1)).replace(/(^|\/)$/, "$1index.html");
         if (!paths.has(target)) {
@@ -144,10 +145,11 @@ export async function scanProject(files: ImportFile[], pathMode: boolean) {
     if (prefix.size < body.size) results.add(`Only the first part of ${path} was checked.`);
     remaining -= prefix.size;
     for (const issue of checkLocalReferences(
-      path === entry ? "index.html" : path,
+      path,
       await prefix.text(),
       paths,
       pathMode,
+      path === entry ? "index.html" : path,
     ))
       results.add(issue);
     if (results.size >= 6) break;

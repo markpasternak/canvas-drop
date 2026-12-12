@@ -71,3 +71,31 @@ Recheck visible roles before publishing, compare the verified protection
 settings before recommending a copy, and keep a failed publication-link
 lookup out of the invitation flow. A fresh preview checks both the URL and
 the protection snapshot. No real mail or provider calls are needed.
+
+## U4 · Editing and selective recovery
+
+At 390 × 844, the first editable line moved from about 560 px down to 367 px.
+The fifth line ended at 470 px. The selected path and save state remain in view.
+Chromium switched the preview between 390 and 1,280 CSS pixels, then entered
+full screen and stopped scripts. Keep the same iframe across a layout change.
+The earlier two-frame design could leave a script running behind the dialog.
+Run the saved entry's local-reference checks relative to the served root, even
+when the only HTML file is nested.
+
+With one changed line and a 1 MiB unrelated asset, comparison made four
+requests for history. Two read manifests and two read the selected text. No
+ZIP, unrelated file or automatic draft write was requested. The bounded line
+diff falls back to the two read-only sources. The browser restored 124 seats
+to a draft, reopened the dialog to check the destination, verified 140 was
+still served, checked a sibling draft note and published 124 at the same link.
+
+The immutable release ID protects against a reused version number. Closing a
+comparison on a current-version change and dropping a removed row also prevent
+stale previews. The draft write checks the source, actor, live membership,
+destination hash and draft revision, with a shared lock on the Postgres
+source. Tests cover truncation, pruning, lost grants, account blocking,
+removed memberships, absent files and stale writes. A conditional read lets
+the reviewer examine the right file. Evict cached draft contents on settlement
+even after a dropped response. The HTTP and MCP checks run the same journey
+with a viewer denial. The UI review and independent server review led to the
+single-frame, membership, truncation and stale-cache regression cases.

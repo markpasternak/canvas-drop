@@ -3515,6 +3515,7 @@ describe.each(DIALECTS)(
       preview_version_prune: ({ id }) => ({ id, versions: "previous" }),
       prune_versions: ({ id }) => ({ id, versions: [99], expectedVersionIds: {} }),
       rollback_canvas: ({ id }) => ({ id, version: 99 }),
+      inspect_version: ({ id }) => ({ id, version: 1, versionId: "test" }),
       get_canvas_file: ({ id }) => ({ id }),
       deploy_canvas: ({ id }) => ({ id, zipBase64: zip({ "index.html": "<h1>m</h1>" }) }),
       begin_deploy: ({ id }) => ({
@@ -3541,6 +3542,13 @@ describe.each(DIALECTS)(
       delete_draft_file: ({ id }) => ({ id, path: "zz.txt" }),
       rename_draft_file: ({ id }) => ({ id, from: "zz.txt", to: "yy.txt" }),
       publish_draft: ({ id }) => ({ id }),
+      restore_draft_file: ({ id }) => ({
+        id,
+        version: 1,
+        versionId: "v1",
+        path: "index.html",
+        expectedHash: "none",
+      }),
       restore_draft: ({ id }) => ({ id, version: 99 }),
       delete_canvas: ({ id }) => ({ id }),
       transfer_canvas: ({ id, viewerId }) => ({ id, toUserId: viewerId }),

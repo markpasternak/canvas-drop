@@ -72,6 +72,17 @@ export async function resolveVersionCreators(
   return new Map((await users.findByIds(ids)).map((u) => [u.id, { name: u.name, email: u.email }]));
 }
 
+/** Keep historical reads small enough for display and agent responses. */
+function previewKind(file: { size: number; mime: string }): "text" | "oversize" | "binary" {
+  const mime = file.mime.split(";")[0]?.toLowerCase().trim() ?? "";
+  if (
+    !/^(?:text\/[^/]+|application\/(?:json|javascript|ecmascript|xml|[\w.+-]+\+(?:json|xml))|image\/svg\+xml)$/.test(
+      mime,
+    )
+  )
+    return "binary";
+  return file.size > 128 * 1024 ? "oversize" : "text";
+}
 export function versionHistoryService(deps: VersionHistoryDeps) {
   return {
     async previewPrune(
@@ -167,6 +178,41 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
       return result;
     },
 
+    /** Read metadata before bytes. A reused display number never selects
+     * a different release. Never infer text eligibility from the request. */
+    async inspect(canvasId: string, number: number, versionId: string, path?: string) {
+      const version = await deps.versions.findReadyByNumber(canvasId, number);
+      if (!version?.manifest || version.id !== versionId)
+        throw new VersionHistoryError("VERSION_NOT_FOUND", "This version is no longer available.");
+      const manifest = version.manifest as Manifest;
+      if (path === undefined)
+        return {
+          versionId,
+          files: Object.entries(manifest)
+            .map(([path, file]) => ({
+              path,
+              hash: file.hash,
+              size: file.size,
+              mime: file.mime,
+              preview: previewKind(file),
+            }))
+            .sort((a, b) => a.path.localeCompare(b.path)),
+        };
+      const file = Object.hasOwn(manifest, path) ? manifest[path] : undefined;
+      if (!file) throw new VersionHistoryError("VERSION_NOT_FOUND", "This file is unavailable.");
+      const preview = previewKind(file);
+      if (preview !== "text") return { versionId, path, preview };
+      const bytes = await deps.storage.get(blobKey(canvasId, file.hash));
+      if (!bytes || bytes.length !== file.size)
+        throw new VersionHistoryError("BLOB_MISSING", "The selected file could not be read.");
+      try {
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        if (!text.includes("\0")) return { versionId, path, preview, text };
+      } catch {
+        /* Invalid UTF-8 is never rendered as source. */
+      }
+      return { versionId, path, preview: "binary" as const };
+    },
     /** Build an all-or-nothing ZIP for one ready version. */
     async archive(
       canvas: Pick<Canvas, "id" | "slug">,

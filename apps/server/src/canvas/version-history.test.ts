@@ -107,6 +107,34 @@ describe.each(DIALECTS)("versionHistoryService [%s]", (dialect) => {
     });
   }
 
+  it("reads only selected bounded text from an immutable ready version", async () => {
+    const { owner, canvas, versions, storage, service } = await setup();
+    const files: Manifest = {
+      ...manifest({ "index.html": "124" }),
+      "movie.mp4": { hash: "binary", size: 5000000, mime: "video/mp4" },
+      "large.txt": { hash: "large", size: 150000, mime: "text/plain" },
+    };
+    await ready(versions, canvas.id, owner.id, 1, files);
+    const v = await versions.findReadyByNumber(canvas.id, 1);
+    if (!v) throw new Error("Missing version");
+    await storage.put(blobKey(canvas.id, "124"), enc("124"));
+    const reads = vi.spyOn(storage, "get");
+    expect(await service.inspect(canvas.id, 1, v.id)).toMatchObject({
+      files: [{ path: "index.html" }, { preview: "oversize" }, { preview: "binary" }],
+    });
+    for (const path of ["movie.mp4", "large.txt"])
+      expect(await service.inspect(canvas.id, 1, v.id, path)).not.toHaveProperty("text");
+    await expect(service.inspect(canvas.id, 1, "other", "index.html")).rejects.toMatchObject({
+      code: "VERSION_NOT_FOUND",
+    });
+    await expect(service.inspect(canvas.id, 1, v.id, "__proto__")).rejects.toMatchObject({
+      code: "VERSION_NOT_FOUND",
+    });
+    expect(reads).not.toHaveBeenCalled();
+    expect(await service.inspect(canvas.id, 1, v.id, "index.html")).toMatchObject({ text: "124" });
+    expect(reads).toHaveBeenCalledTimes(1);
+  });
+
   it("builds a complete ZIP and fails rather than returning a partial archive", async () => {
     const { owner, canvas, versions, storage, service } = await setup();
     const files = manifest({ "index.html": "index-hash", "assets/app.js": "js-hash" });

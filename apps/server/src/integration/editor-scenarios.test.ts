@@ -528,6 +528,81 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
       await agent.close();
     }
   });
+  it("inspects and restores a single file through the same HTTP and MCP edit boundary", async () => {
+    client = await makeTestDb(dialect);
+    const org = await seedAcme(client);
+    const h = makeHarness(client, { config: editorConfig() });
+    const { canvasId: id, slug } = await setupCanvas(h, [OWNER, EDITOR, MATE]);
+    const base = `/api/canvases/${id}`,
+      live = `/c/${slug}/`;
+    await grant(h, id, { email: EDITOR, role: "editor" });
+    await grant(h, id, { email: MATE, role: "viewer" });
+    const readLive = async () => (await h.GET(MATE, live)).text();
+    const publish = async () =>
+      expect((await h.SEND(EDITOR, "POST", `${base}/publish`, {})).ok).toBe(true);
+    for (const capacity of [124, 140]) {
+      expect((await putDraft(h, EDITOR, id, `<h1>Capacity ${capacity}</h1>`)).ok).toBe(true);
+      await publish();
+      expect(await readLive()).toContain(`Capacity ${capacity}`);
+    }
+    const list = await jsonOf<{ versions: { versionId: string; number: number }[] }>(
+      await h.GET(EDITOR, `${base}/versions`),
+    );
+    const old = list.versions.find((v) => v.number === 2);
+    if (!old) throw new Error("Missing workshop version");
+    const path = "index.html";
+    const ref = { version: old.number, versionId: old.versionId, path };
+    const url = `${base}/versions/2/inspect?versionId=${encodeURIComponent(ref.versionId)}&path=index.html`;
+    const draft = async () =>
+      jsonOf<{ files: Array<{ hash: string; path: string }> }>(
+        await h.GET(EDITOR, `${base}/draft`),
+      );
+    const expectedHash = (await draft()).files.find((file) => file.path === path)?.hash;
+    const conditionalRead = await h.app.request(`${base}/draft/file?path=index.html`, {
+      headers: h.headers(EDITOR, { "If-Draft-File-Hash": "obsolete" }),
+    });
+    expect(conditionalRead.status).toBe(404);
+    expect(expectedHash).toBeTruthy();
+    const args = { ...ref, expectedHash };
+    const response = await h.GET(EDITOR, url);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const text = await response.json();
+    expect(text).toMatchObject({ text: "<h1>Capacity 124</h1>" });
+    expect((await h.GET(MATE, url)).status).toBe(404);
+    expect((await h.SEND(MATE, "POST", `${base}/restore-file`, args)).ok).toBe(false);
+    for (const email of [MATE, EDITOR]) {
+      const agent = await connectMcp(h, {
+        userId: await userId(client, email),
+        orgIds: new Set([org]),
+        tenancyActive: true,
+      });
+      try {
+        const read = await agent.callTool({ name: "inspect_version", arguments: { id, ...ref } });
+        const restore = await agent.callTool({
+          name: "restore_draft_file",
+          arguments: { id, ...args },
+        });
+        expect(mcpIsError(read)).toBe(email === MATE);
+        expect(mcpIsError(restore)).toBe(email === MATE);
+        if (email === EDITOR) expect(mcpPayload(read)).toEqual(text);
+      } finally {
+        await agent.close();
+      }
+    }
+    expect(await readLive()).toContain("Capacity 140");
+    expect(await (await h.GET(EDITOR, `${base}/draft/file?path=index.html`)).text()).toContain(
+      "Capacity 124",
+    );
+    expect((await h.SEND(EDITOR, "POST", `${base}/restore-file`, args)).status).toBe(409);
+    await publish();
+    expect(await readLive()).toContain("Capacity 124");
+    expect((await putDraft(h, EDITOR, id, "New note")).ok).toBe(true);
+    const hash = (await draft()).files.find((f) => f.path === path)?.hash;
+    expect(
+      (await h.SEND(EDITOR, "POST", `${base}/restore-file`, { ...args, expectedHash: hash })).ok,
+    ).toBe(true);
+    expect(await readLive()).toContain("Capacity 124");
+  });
   it("publishes a file-only canvas and serves the exact encoded path in the captured access email", async () => {
     client = await makeTestDb(dialect);
     await seedAcme(client);

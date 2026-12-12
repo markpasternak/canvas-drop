@@ -8,9 +8,12 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import { api, type DraftView } from "../lib/api.js";
 import { cn } from "../lib/cn.js";
+import { checkLocalReferences } from "../lib/project-inspection.js";
 import { useModalLayer } from "../lib/use-modal-layer.js";
 import { IconButton, IconLink } from "./IconButton.js";
+import { NativeSelect } from "./NativeSelect.js";
 import { PaneHeader, WorkspacePane } from "./Surface.js";
 
 export interface DraftPreviewProps {
@@ -33,6 +36,8 @@ export interface DraftPreviewProps {
    * CSP, so those features only run once the draft is published. See {@link onHide}.
    */
   usesScripts?: boolean;
+  draft?: DraftView;
+  pathMode?: boolean;
 }
 
 const iconBtn = "border-border bg-surface-raised text-muted hover:bg-surface-hover hover:text-fg";
@@ -55,6 +60,8 @@ export function DraftPreview({
   onToggleFullscreen,
   onHide,
   usesScripts = false,
+  draft,
+  pathMode = true,
 }: DraftPreviewProps) {
   const src = `/api/canvases/${canvasId}/preview/?r=${refreshKey}`;
   // The full-size preview in a new tab. The server sandboxes it (opaque origin), so
@@ -63,12 +70,48 @@ export function DraftPreview({
 
   // For a scripted draft we start on the notice and let the owner opt into running it
   // in the sandboxed frame ("Run preview"). Static drafts show the frame immediately.
-  // Reset the opt-in whenever the draft stops/starts using scripts so the notice
-  // re-appears for a newly-scripted draft.
-  const [ranScripted, setRanScripted] = useState(false);
+  // Reset permission on refresh or a change to any saved draft file.
+  const [permit, setPermit] = useState<string | null>(null);
+  const revision = JSON.stringify([
+    canvasId,
+    refreshKey,
+    usesScripts,
+    draft?.updatedAt,
+    draft?.files.map((f) => [f.path, f.hash]),
+  ]);
+  const ranScripted = permit === revision;
+  const [width, setWidth] = useState("fit");
+  const [checking, setChecking] = useState(false);
+  const [diagnosis, setDiagnosis] = useState<{ revision: string; issues: string[] } | null>(null);
   useEffect(() => {
-    if (!usesScripts) setRanScripted(false);
-  }, [usesScripts]);
+    if (!checking || !draft) return;
+    const path = draft.entry?.path;
+    const file = draft.files.find((f) => f.path === path);
+    let active = true;
+    const finish = (issues: string[]) => {
+      if (active) setDiagnosis({ revision, issues });
+    };
+    if (!path || !file) finish(["Add a home page before checking references."]);
+    else if (file.size > 262144)
+      finish(["The home page is larger than 256 KiB. Check the source manually."]);
+    else
+      void api.getDraftFile(canvasId, path).then(
+        (text) =>
+          finish(
+            checkLocalReferences(
+              path,
+              text,
+              new Set(draft.files.map((f) => f.path)),
+              pathMode,
+              "index.html",
+            ),
+          ),
+        () => finish(["Couldn’t load the saved home page. Close this check and try again."]),
+      );
+    return () => {
+      active = false;
+    };
+  }, [draft, canvasId, checking, pathMode, revision]);
 
   // Fullscreen participates in the same focus/Escape/scroll stack as dialogs.
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -100,11 +143,18 @@ export function DraftPreview({
   const controls = (
     <div className="flex shrink-0 items-center gap-1">
       {openInNewTab}
-      {showFrame && (
+      {(showFrame || fullscreen) && (
         <>
-          <IconButton type="button" className={iconBtn} onClick={onRefresh} label="Refresh preview">
-            <ArrowClockwise size={15} weight="bold" aria-hidden />
-          </IconButton>
+          {showFrame && (
+            <IconButton
+              type="button"
+              className={iconBtn}
+              onClick={onRefresh}
+              label="Refresh preview"
+            >
+              <ArrowClockwise size={15} weight="bold" aria-hidden />
+            </IconButton>
+          )}
           <IconButton
             type="button"
             className={iconBtn}
@@ -119,7 +169,7 @@ export function DraftPreview({
           </IconButton>
         </>
       )}
-      {hideButton}
+      {!fullscreen && hideButton}
     </div>
   );
 
@@ -146,28 +196,25 @@ export function DraftPreview({
           </span>
         </span>
       }
-      description={<span className="font-mono">/api/canvases/{canvasId}/preview/</span>}
       actions={controls}
     />
   );
 
   const frame = (
     <iframe
-      key={refreshKey}
+      key={JSON.stringify([refreshKey, ranScripted])}
       title="Draft preview"
       src={src}
       className="h-full w-full bg-surface"
-      sandbox="allow-scripts allow-forms"
+      sandbox={ranScripted ? "allow-scripts allow-forms" : ""}
     />
   );
 
-  // Notice shown instead of the frame when the draft runs JavaScript. The static look
-  // (HTML/CSS/images) is faithful in the sandbox, but scripts/signed-in calls aren't —
-  // so we send the user to the live top-level preview.
+  // Script-bearing projects require an explicit choice before mounting the frame.
   const scriptsNotice = (
     <div
       data-testid="preview-scripts-notice"
-      className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center"
+      className="flex min-h-full flex-col items-center justify-center gap-4 p-4 text-center"
     >
       <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-surface-sunken text-subtle">
         <Browser size={22} weight="duotone" aria-hidden />
@@ -182,7 +229,7 @@ export function DraftPreview({
       <div className="flex flex-wrap items-center justify-center gap-2">
         <button
           type="button"
-          onClick={() => setRanScripted(true)}
+          onClick={() => setPermit(revision)}
           className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-accent px-3.5 text-[0.8125rem] font-medium text-accent-fg shadow-[var(--shadow-xs)] transition-colors hover:bg-accent-hover"
         >
           <Play size={15} weight="bold" aria-hidden />
@@ -201,18 +248,15 @@ export function DraftPreview({
     </div>
   );
 
-  // Live-status ribbon (M5 polish): once the draft is actually rendering in the frame,
-  // a footer signals it's live and offers a one-click jump to the full-size preview in a
-  // new tab (sandboxed like the frame). The pulsing
-  // ring is decorative — the solid dot + "Live preview" label carry the state under reduced motion.
-  const liveRibbon = showFrame ? (
+  // Keep the draft distinct from a published link.
+  const draftRibbon = showFrame ? (
     <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-surface px-3 py-1.5">
       <span className="inline-flex items-center gap-1.5 text-[0.6875rem] font-medium text-success">
         <span className="relative grid size-2 place-items-center" aria-hidden>
-          <span className="absolute inline-flex size-2 animate-ping rounded-full bg-success" />
+          <span className="absolute inline-flex size-2 motion-safe:animate-ping rounded-full bg-success" />
           <span className="relative inline-flex size-1.5 rounded-full bg-success" />
         </span>
-        Live preview
+        Draft only
       </span>
       <span className="flex min-w-0 items-center gap-2">
         <span className="truncate font-mono text-[0.6875rem] text-subtle">
@@ -231,32 +275,112 @@ export function DraftPreview({
     </div>
   ) : null;
 
-  const body = showFrame ? frame : scriptsNotice;
-
-  if (fullscreen) {
-    return (
-      <div
-        ref={overlayRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Draft preview (full screen)"
-        tabIndex={-1}
-        className="fixed inset-0 z-50 flex flex-col bg-canvas/95 p-4 outline-none backdrop-blur-sm"
-      >
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-[var(--shadow-popover)]">
-          {header}
-          <div className="min-h-0 flex-1">{body}</div>
-          {liveRibbon}
-        </div>
+  const options = (
+    <div className="flex flex-wrap shrink-0 items-center gap-x-3 gap-y-1 px-3 py-1.5 border-b border-border text-xs text-muted">
+      <p className="w-full text-xs text-muted">
+        {ranScripted
+          ? "Scripts and forms on · No signed-in access"
+          : "Scripts and forms off · No signed-in access"}
+      </p>
+      {showFrame && (
+        <NativeSelect
+          aria-label="Preview width"
+          wrapperClassName="w-auto"
+          controlSize="sm"
+          value={width}
+          onChange={(event) => setWidth(event.target.value)}
+        >
+          <option value="fit">Fit pane</option>
+          <option value="390">Phone · 390 px</option>
+          <option value="1280">Laptop · 1280 px</option>
+        </NativeSelect>
+      )}
+      {showFrame && (
+        <button
+          type="button"
+          className="min-h-9 font-medium text-accent"
+          onClick={() => setPermit(ranScripted ? null : revision)}
+        >
+          {ranScripted ? "Stop scripts" : "Run scripts"}
+        </button>
+      )}
+      {draft && (
+        <button
+          type="button"
+          aria-expanded={checking}
+          className="min-h-9 font-medium text-accent"
+          onClick={() => {
+            setDiagnosis(null);
+            setChecking(!checking);
+          }}
+        >
+          {checking ? "Close checks" : "Check links"}
+        </button>
+      )}
+      {checking && (
+        <section
+          aria-label="Local link checks"
+          aria-live="polite"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling in the bounded results region
+          tabIndex={0}
+          className="max-h-28 w-full overflow-auto break-words py-1"
+        >
+          <p>Checks local references in the saved home page without running code.</p>
+          {diagnosis?.revision !== revision ? (
+            <p>Checking…</p>
+          ) : diagnosis.issues.length ? (
+            <ul className="space-y-1 text-warning">
+              {diagnosis.issues.map((issue) => (
+                <li key={issue}>{issue}</li>
+              ))}
+            </ul>
+          ) : (
+            <p>No missing local references found.</p>
+          )}
+        </section>
+      )}
+    </div>
+  );
+  const body = showFrame ? (
+    <div className="h-full overflow-auto bg-surface-sunken">
+      <div className="mx-auto h-full" style={{ width: width === "fit" ? "100%" : Number(width) }}>
+        {frame}
       </div>
-    );
-  }
+    </div>
+  ) : (
+    <div className="h-full overflow-auto">{scriptsNotice}</div>
+  );
 
+  // Keep the frame mounted during a layout change. A second frame would run
+  // a second copy, and remounting would lose the visitor's work in the preview.
   return (
-    <WorkspacePane className={cn("flex h-full min-w-0 flex-col")}>
-      {header}
-      <div className="min-h-0 flex-1">{body}</div>
-      {liveRibbon}
-    </WorkspacePane>
+    <div
+      ref={overlayRef}
+      {...(fullscreen
+        ? {
+            role: "dialog",
+            "aria-modal": true,
+            "aria-label": "Draft preview (full screen)",
+            tabIndex: -1,
+          }
+        : {})}
+      className={
+        fullscreen
+          ? "fixed inset-0 z-50 flex flex-col bg-canvas/95 p-4 outline-none backdrop-blur-sm"
+          : "h-full min-w-0"
+      }
+    >
+      <WorkspacePane
+        className={cn(
+          "flex h-full min-w-0 flex-col",
+          fullscreen && "rounded-xl shadow-[var(--shadow-popover)]",
+        )}
+      >
+        {header}
+        {options}
+        <div className="min-h-0 flex-1">{body}</div>
+        {draftRibbon}
+      </WorkspacePane>
+    </div>
   );
 }

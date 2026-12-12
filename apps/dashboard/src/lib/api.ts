@@ -261,7 +261,15 @@ export interface VersionPruneResult {
   skipped: Array<{ version: number; reason: string }>;
 }
 
+export interface HistoryFile {
+  path: string;
+  size: number;
+  hash: string;
+  mime: string;
+  preview: "text" | "oversize" | "binary";
+}
 export interface VersionInfo {
+  versionId?: string;
   number: number;
   source: string;
   status: string;
@@ -1700,6 +1708,16 @@ export const api = {
     request<{ versions: VersionInfo[] }>(`/api/canvases/${id}/versions`).then((r) => r.versions),
 
   /** Protected read-only export; shares the existing role-gated service with MCP. */
+  versionManifest: (id: string, v: VersionInfo, signal?: AbortSignal) =>
+    request<{ versionId: string; files: HistoryFile[] }>(
+      `/api/canvases/${id}/versions/${v.number}/inspect?versionId=${encodeURIComponent(v.versionId ?? "")}`,
+      { signal, cache: "no-store" },
+    ),
+  versionText: (id: string, v: VersionInfo, path: string, signal?: AbortSignal) =>
+    request<{ versionId: string; path: string; preview: HistoryFile["preview"]; text?: string }>(
+      `/api/canvases/${id}/versions/${v.number}/inspect?versionId=${encodeURIComponent(v.versionId ?? "")}&path=${encodeURIComponent(path)}`,
+      { signal, cache: "no-store" },
+    ),
   downloadVersion: async (id: string, version: number, signal?: AbortSignal) => {
     const res = await fetch(`/api/canvases/${id}/versions/${version}/download`, {
       credentials: "include",
@@ -1794,9 +1812,15 @@ export const api = {
    * narrowed to 401 / a redirect to login — NOT the generic "2xx non-JSON" rule,
    * which would misread every successful file load as a session expiry.
    */
-  getDraftFile: async (id: string, path: string, signal?: AbortSignal): Promise<string> => {
+  getDraftFile: async (
+    id: string,
+    path: string,
+    signal?: AbortSignal,
+    expectedHash?: string,
+  ): Promise<string> => {
     const res = await fetch(`/api/canvases/${id}/draft/file?path=${encodeURIComponent(path)}`, {
       credentials: "include",
+      headers: expectedHash ? { "If-Draft-File-Hash": expectedHash } : undefined,
       signal,
     });
     if (res.status === 401 || res.redirected) {
@@ -1870,6 +1894,17 @@ export const api = {
   publishDraft: (id: string) =>
     request<PublishResult>(`/api/canvases/${id}/publish`, { method: "POST" }),
 
+  restoreDraftFile: (
+    id: string,
+    version: number,
+    versionId: string,
+    path: string,
+    expectedHash: string,
+  ) =>
+    request<DraftView>(
+      `/api/canvases/${id}/restore-file`,
+      jsonBody({ version, versionId, path, expectedHash }),
+    ),
   restoreToDraft: (id: string, version: number) =>
     request<DraftView>(`/api/canvases/${id}/restore`, jsonBody({ version })),
 

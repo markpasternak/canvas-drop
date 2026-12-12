@@ -93,9 +93,9 @@ export function PublishBar({
   const StatusIcon = status.icon;
 
   return (
-    <div className="sticky top-18 z-20 -mx-2 rounded-xl border border-border bg-surface/95 px-3 py-2 shadow-[var(--shadow-panel)]  md:mx-0 lg:top-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
+    <div className="sticky top-18 z-20 -mx-2 rounded-xl border border-border bg-surface px-2 py-2 shadow-[var(--shadow-panel)] sm:px-3 md:mx-0 lg:top-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-x-2 gap-y-1">
           {stale && (
             <span
               className="inline-flex items-center gap-1.5 rounded-md border border-warning/25 bg-warning-subtle px-2 py-1 text-xs font-medium text-warning"
@@ -114,13 +114,16 @@ export function PublishBar({
             {status.label}
           </span>
           {selectedPath && (
-            <span className="hidden min-w-0 max-w-[24rem] truncate border-l border-border pl-3 font-mono text-xs text-subtle sm:block">
+            <span
+              title={selectedPath}
+              className="min-w-0 max-w-[24rem] flex-1 basis-20 truncate border-l border-border pl-2 font-mono text-xs text-subtle"
+            >
               {selectedPath}
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center justify-between gap-1 sm:w-auto sm:gap-2">
           <SegmentedControl
             aria-label="Editor mode"
             size="sm"
@@ -139,6 +142,8 @@ export function PublishBar({
           />
           <Button
             size="sm"
+            aria-label="Review and publish"
+            className="max-sm:min-h-10"
             onClick={onPublish}
             loading={publishing}
             disabled={!canPublish}
@@ -150,19 +155,26 @@ export function PublishBar({
                   : "Add a file to the draft before publishing"
             }
           >
-            Review and publish
+            Review<span className="hidden sm:inline"> and publish</span>
           </Button>
         </div>
       </div>
 
-      <div className="mt-2 grid grid-cols-3 gap-1 @[68rem]/editor:hidden">
+      <fieldset
+        aria-label="Editor panes"
+        className="mt-1 grid grid-cols-3 gap-1 sm:mt-2 @[68rem]/editor:hidden"
+      >
         <PaneButton active={pane === "files"} onClick={() => onPaneChange("files")}>
           <Files size={15} weight="bold" aria-hidden />
           Files
         </PaneButton>
-        <PaneButton active={pane === "code"} onClick={() => onPaneChange("code")}>
-          <Code size={15} weight="bold" aria-hidden />
-          Code
+        <PaneButton active={pane === surface} onClick={() => onPaneChange(surface)}>
+          {surface === "onpage" ? (
+            <TextAa size={15} weight="bold" aria-hidden />
+          ) : (
+            <Code size={15} weight="bold" aria-hidden />
+          )}
+          {surface === "onpage" ? "Page" : "Source"}
         </PaneButton>
         <PaneButton
           active={pane === "preview"}
@@ -172,7 +184,7 @@ export function PublishBar({
           <Browser size={15} weight="bold" aria-hidden />
           Preview
         </PaneButton>
-      </div>
+      </fieldset>
     </div>
   );
 }

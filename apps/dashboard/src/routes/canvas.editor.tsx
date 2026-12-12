@@ -47,7 +47,7 @@ import {
   useUploadDraftFiles,
 } from "../lib/mutations.js";
 import { confirmedHandoff, type LinkAction } from "../lib/publish-handoff.js";
-import { keys, useCanvas, useDraft, usePublishedFiles } from "../lib/queries.js";
+import { keys, useCanvas, useDraft, useMe, usePublishedFiles } from "../lib/queries.js";
 import { useUnsavedChanges } from "../lib/use-unsaved-changes.js";
 
 const AUTOSAVE_MS = 700;
@@ -194,9 +194,8 @@ function EditorWorkspace({ id }: { id: string }) {
   // On-page editing is only offered for a single static HTML page (see singleHtmlFile).
   const htmlFiles = draft ? draft.files.filter(isHtmlFile) : [];
   const htmlFile = draft ? singleHtmlFile(draft.files) : null;
-  // JS-driven drafts can't run in the sandboxed inline preview (opaque origin → ES
-  // modules CORS-blocked, SDK calls unauthenticated), so the preview pane swaps to a
-  // "Open full preview" notice; static canvases keep the live inline frame.
+  // Script files trigger an opt-in notice. All inline previews start with scripts off.
+  const pathMode = useMe().data?.urlMode !== "subdomain";
   const usesScripts = draft ? draftUsesScripts(draft.files) : false;
   const htmlCount = htmlFiles.length;
   const rootHtmlFile = htmlFiles.find((f) => f.path.toLowerCase() === ROOT_HTML) ?? null;
@@ -868,6 +867,10 @@ function EditorWorkspace({ id }: { id: string }) {
     ) : null;
 
   const changePane = async (next: EditorPane) => {
+    if (next === "onpage" && mode === "onpage") {
+      setPane("onpage");
+      return;
+    }
     if (mode === "onpage" && !(await flush())) return;
     if (next === "preview") setPreviewVisible(true);
     if (next === "code" || next === "preview") setMode("code");
@@ -1004,11 +1007,17 @@ function EditorWorkspace({ id }: { id: string }) {
       >
         <PaneHeader
           title={
-            <span className="block whitespace-normal break-all font-mono">
+            <span title={selected ?? undefined} className="block truncate font-mono">
               {selected ?? "No file selected"}
             </span>
           }
-          description={editable ? "Autosaves to draft" : "Asset preview"}
+          description={
+            editable ? (
+              <span className="hidden sm:inline">Autosaves to draft</span>
+            ) : (
+              "Asset preview"
+            )
+          }
           actions={
             <>
               {selectedActions}
@@ -1035,7 +1044,7 @@ function EditorWorkspace({ id }: { id: string }) {
       <section
         className={cn(
           "min-h-0 h-full min-w-0",
-          paneVisible("preview") ? "block" : "hidden",
+          previewFullscreen || paneVisible("preview") ? "block" : "hidden",
           paneVisible("preview") ? "@[44rem]/editor:block" : "@[68rem]/editor:block",
         )}
       >
@@ -1043,12 +1052,14 @@ function EditorWorkspace({ id }: { id: string }) {
           canvasId={id}
           refreshKey={refreshKey}
           onRefresh={() => setRefreshKey((k) => k + 1)}
-          fullscreen={false}
-          onToggleFullscreen={() => setPreviewFullscreen(true)}
+          fullscreen={previewFullscreen && blocker.status !== "blocked"}
+          onToggleFullscreen={() => setPreviewFullscreen((value) => !value)}
           onHide={() => {
             setPreviewVisible(false);
             setPane("code");
           }}
+          draft={draft}
+          pathMode={pathMode}
           usesScripts={usesScripts}
         />
       </section>
@@ -1343,17 +1354,6 @@ function EditorWorkspace({ id }: { id: string }) {
 
       {/* IDE-style status footer — revealed only by the workshop/canvas skins (CSS-gated). */}
       <EditorStatusBar path={selected} fileCount={draft.files.length} />
-
-      {/* Full-screen preview overlay */}
-      {previewFullscreen && blocker.status !== "blocked" && (
-        <DraftPreview
-          canvasId={id}
-          refreshKey={refreshKey}
-          onRefresh={() => setRefreshKey((k) => k + 1)}
-          fullscreen
-          onToggleFullscreen={() => setPreviewFullscreen(false)}
-        />
-      )}
 
       {/* Add file */}
       <Dialog open={addOpen} onClose={() => setAddOpen(false)} title="Add a file">
