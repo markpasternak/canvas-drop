@@ -36,7 +36,24 @@ export const stagedPublishRequest = z.discriminatedUnion("action", [
   assemble,
   z.object({ action: z.literal("finalize"), uploadId }),
 ]);
+const dimension = z.number().int().positive().max(8192);
+const coordinate = z.number().int().min(0).max(16_000_000);
 export const draftImportRequest = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("image"),
+    path: z.string().min(1).max(4096),
+    expectedHash: digest,
+    output: z
+      .string()
+      .max(4096)
+      .regex(/\.(png|jpe?g|webp|avif)$/i),
+    crop: z
+      .object({ left: coordinate, top: coordinate, width: dimension, height: dimension })
+      .optional(),
+    width: dimension.optional(),
+    rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional(),
+    quality: z.number().int().min(1).max(100).optional(),
+  }),
   begin,
   batch,
   checkParts,

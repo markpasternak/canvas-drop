@@ -312,9 +312,11 @@ export default function Overview() {
         <InlineNotice tone={rootWorks(current?.entry) ? "success" : "warning"}>
           Published.{" "}
           {rootWorks(current?.entry)
-            ? current?.entry.reason === "media"
-              ? "The canvas link opens the media file directly."
-              : "Review the link before sharing."
+            ? current?.entry.reason === "file"
+              ? "The canvas link opens the file directly."
+              : current?.entry.reason === "media"
+                ? "The canvas link opens the media file directly."
+                : "Review the link before sharing."
             : "Fix the root page before sharing."}
         </InlineNotice>
       )}
@@ -457,7 +459,15 @@ export default function Overview() {
             </span>
           </Fact>
           {current?.entry.path && (
-            <Fact label={current.entry.reason === "media" ? "Media file" : "Home page"}>
+            <Fact
+              label={
+                current.entry.reason === "file"
+                  ? "Published file"
+                  : current.entry.reason === "media"
+                    ? "Media file"
+                    : "Home page"
+              }
+            >
               <code className="[overflow-wrap:anywhere]">{current.entry.path}</code>
               {current.entry.reason === "single" && <span className="text-muted"> inferred</span>}
             </Fact>

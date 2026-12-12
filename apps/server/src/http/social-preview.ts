@@ -103,8 +103,11 @@ export async function signedOutCard(canvas: Canvas, deps: CardDeps) {
   const live = await liveManifest(deps.versions, canvas.currentVersionId);
   if (canvas.currentVersionId && !live) throw new Error("Published version unavailable");
   const url = canvasUrl(deps.config, canvas.slug);
+  // A standalone document opens at root but its exact path is stable even if
+  // a second file is added later. Keep it selectable in the Share dialog.
+  const entry = live && rootEntry(live.manifest);
   const files =
-    live && !rootEntry(live.manifest).path
+    live && entry && (!entry.path || entry.reason === "file")
       ? manifestFiles(live.manifest, url).map(({ path, url }) => ({ path, url }))
       : undefined;
   const publicLinkEnabled = await resolvePublicLinkEnabled(

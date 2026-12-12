@@ -159,7 +159,7 @@ describe("draft-first creation and recovery", () => {
     ]);
     expect(screen.getByText("Acme")).toBeVisible();
     expect(screen.getByText(/^1 file ·/)).toBeVisible();
-    expect(screen.getByText(/index.html/)).toBeVisible();
+    expect(screen.getByText(/^1 file ·/)).toHaveTextContent("index.html");
     await userEvent.click(screen.getByRole("button", { name: "Review and publish" }));
     const dialog = await screen.findByRole("dialog", { name: "Review before publishing" });
     expect(calls.some((c) => c.path.endsWith("/publish"))).toBe(false);
@@ -308,11 +308,21 @@ describe("draft-first creation and recovery", () => {
     expect(calls.every((c) => c.method === "GET")).toBe(true);
   });
 
+  it("previews a standalone CSV and selects it automatically", async () => {
+    const calls = mockFetch();
+    renderNew("/new?method=upload");
+    await screen.findByRole("button", { name: "Choose files" });
+    chooseFiles([new File(["Team,Seats\nStudio,20"], "seats.csv")]);
+    expect(await screen.findByText("Studio")).toBeVisible();
+    expect(screen.queryByLabelText(/Link directly/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Create draft" })).toBeEnabled();
+    expect(calls.filter((c) => c.method !== "GET")).toHaveLength(0);
+  });
   it("requires a real file for a project without a home page", async () => {
     const calls = mockFetch();
     renderNew("/new?method=upload");
     await screen.findByRole("button", { name: "Choose files" });
-    chooseFiles([new File(["abc"], "seats.csv")]);
+    chooseFiles([new File(["abc"], "seats.csv"), new File(["def"], "other.csv")]);
     const file = await screen.findByLabelText(/Link directly/);
     const submit = screen.getByRole("button", { name: "Create draft" });
     expect(submit).toBeDisabled();
@@ -390,6 +400,22 @@ describe("draft-first creation and recovery", () => {
     expect(upload.mock.calls.map((call) => call[1])).toEqual(["index.html", "assets/app.css"]);
     expect(calls.some((c) => /deploy|paste|publish/.test(c.path))).toBe(false);
   });
+  it("can keep a ZIP intact even when project inspection fails", async () => {
+    mockFetch();
+    const upload = vi
+      .spyOn(api, "uploadDraftFile")
+      .mockResolvedValue(DRAFT as Awaited<ReturnType<typeof api.uploadDraftFile>>);
+    renderNew("/new?method=upload");
+    await screen.findByRole("button", { name: "Choose files" });
+    const zip = new File(["archive"], "download.zip");
+    chooseFiles([zip]);
+    await userEvent.click(await screen.findByRole("button", { name: "Host ZIP as a file" }));
+    await screen.findByText("Keep the ZIP intact for download");
+    await userEvent.click(screen.getByRole("button", { name: "Create draft" }));
+    await screen.findByRole("heading", { name: "Your draft is ready" });
+    expect(upload.mock.calls.map((call) => call[1])).toEqual(["download.zip"]);
+  });
+
   it("unpacks a standalone ZIP before drafting and preserves ZIP assets inside folders", async () => {
     mockFetch();
     const upload = vi

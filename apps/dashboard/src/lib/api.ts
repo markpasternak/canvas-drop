@@ -267,7 +267,7 @@ export interface CanvasOwnerSummary {
  *  no path and 404 at the root. The union makes the path/reason pairing unrepresentable
  *  in an invalid combination (e.g. a non-null path with reason "none"). */
 export type RootEntry =
-  | { path: string; reason: "index" | "single" | "media" }
+  | { path: string; reason: "index" | "single" | "media" | "file" }
   | { path: null; reason: "ambiguous" | "none" };
 
 export interface VersionPrunePreview {
@@ -1916,6 +1916,23 @@ export const api = {
   rollback: (id: string, version: number) =>
     request<Canvas & { version: number }>(`/api/canvases/${id}/rollback`, jsonBody({ version })),
 
+  createImageCopy: (
+    id: string,
+    operation: {
+      action: "image";
+      path: string;
+      expectedHash: string;
+      output: string;
+      rotate: number;
+      width: number;
+      quality: number;
+      crop: { left: number; top: number; width: number; height: number };
+    },
+  ) =>
+    request<{ path: string; hash: string; size: number; width: number; height: number }>(
+      `/api/canvases/${id}/draft/import`,
+      jsonBody(operation),
+    ),
   importDraft: (
     id: string,
     operation:

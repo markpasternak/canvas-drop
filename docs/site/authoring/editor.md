@@ -1,16 +1,15 @@
 # The editor
 
 Change a canvas's files in the browser, check the result, and publish when you are
-ready. Nothing viewers see changes until you publish. The editor is the **Editor**
-tab of any canvas you own or edit; there is no local setup and no build step.
-
-The loop:
+ready. Choose **Editor** on any canvas you own or edit. It opens a full-screen
+workspace. **Exit editor** takes you back to the canvas.
 
 1. Open the canvas and pick **Editor**. On first open the draft is seeded from the
    current published version, or starts empty for a canvas that has never published.
-2. Edit files in the tree. Changes autosave to the draft 700 ms after you stop
-   typing; `⌘S` / `Ctrl+S` saves at once.
-3. Check the **Preview** pane, or **Open full preview** in a new tab.
+2. Open **Files** and select a file. Changes autosave to the draft 700 ms after
+   you stop typing. `⌘S` / `Ctrl+S` saves at once.
+3. Inspect the selected file. For a website, use **Site** to check the page
+   or **Split** on a wider screen to keep the page beside the file.
 4. Choose **Review and publish** (or `⌘↵` / `Ctrl+Enter`). Any unsaved edit is saved
    first. Review added, changed and removed files, the home page and who can open it.
 5. Choose **Publish canvas** or **Publish update** in the review. The draft becomes
@@ -21,6 +20,15 @@ Editors get the same tab and the same controls as the owner (see
 Agents run the same loop over MCP with `get_draft`, `read_draft_file`,
 `write_draft_file`, `rename_draft_file`, `delete_draft_file`, `publish_draft`, and
 `restore_draft` (see [MCP server](/docs/agents/mcp)).
+
+## Find a file or a line
+
+Use **Find** or `⌘P` / `Ctrl+P` to jump to a file. With `⌘⇧F` / `Ctrl+Shift+F`
+you can search the text of editable files, including your unsaved changes in
+the current file. Select a match to jump to that line. Use **Search next files**
+for a larger project. Returning to a file restores your position in the workspace.
+
+![A file open beside the site in the full-screen editor](/docs/assets/tour-editor.webp)
 
 ## Draft and published version
 
@@ -157,12 +165,44 @@ immediately after the transfer. Reopen the same action and select the entire
 file set again to continue. Confirmed parts are retained for 15 minutes after
 the last part arrived. ZIPs keep the ordinary per-file limit.
 
+### Documents and data
+
+- Step through PDF pages or change the zoom. Browse or filter a ZIP directory without extracting its files.
+- Read Markdown without running embedded HTML or fetching remote images. Expand JSON branches and sort CSV or TSV columns. **Edit source** switches back to the original text.
+- Try a font with your own sample text. The editor loads preview tools only when needed.
+
+Previews limit the data they read. If you see a size warning, partial results
+or an unsupported format, download the file to check it in full.
+
+### Images
+
+Use the gallery to move between images. Zoom in to check detail, or switch
+between the checkerboard, light and dark backgrounds to check transparency.
+**Compare live** reveals the published version behind a changed draft with a
+slider. **Find references** locates static uses of the file. Links built by a
+script can be missed. For SVG, switch between the isolated image and its source.
+GIF frame controls depend on browser support.
+
+![Image inspector with zoom, backgrounds and file dimensions](/docs/assets/tour-images.webp)
+
+Choose **Edit image** for a still JPEG, PNG, WebP or AVIF up to 24 MiB and
+16 megapixels. Choose a crop preset or enter pixel coordinates, set the width
+before rotation, then choose a format and quality. JPEG fills transparent areas
+with white. PNG uses lossless compression. **Save copy to draft** creates a new
+file without metadata. The server checks the original hash and rejects a name
+already in use. The original and any references to it stay unchanged.
+
+After saving, check the new file and update the page to use it. If you publish
+two images without a home page, share the [exact file link](/docs/authoring/create-and-publish#host-a-single-file).
+
 ### Video and audio
 
 Select a recording in **Files**. The player has native playback, volume and
 seeking controls. On a phone, **Preview** returns from the file list to the
 standalone player. In a website, select the recording to check it on its own
-and use the site preview to see how it fits on the page.
+and use the site preview to see how it fits on the page. When available, use
+the waveform to navigate audio. An owner can choose a video frame as a custom
+cover. Check who can see that image before confirming.
 
 The player supports MP4, M4V, MOV, WebM and OGV video, and MP3, M4A, AAC,
 WAV, FLAC, OGG, OGA, Opus and WebA audio when the browser can decode the file.
@@ -183,12 +223,12 @@ Name your home page `index.html` at the canvas root. Resolution at the canvas UR
   `docs/index.html`.
 - No `index.html` but exactly one HTML file: that file is served at the root,
   whatever its name.
-- A single audio or video file opens directly, even without HTML. Extra files require a home page or an exact file URL.
+- One [supported standalone file](/docs/authoring/create-and-publish#host-a-single-file) opens at the root. When you add other files, use a home page or an exact file URL.
 - Several HTML files and no `index.html`: the root returns 404, because there is no
   way to pick the home page.
 
 With **Single-page app mode** on (Settings, URL & routing), any unmatched path serves
-the same HTML page, so client-side routes survive a reload. A recording only answers at its exact file URL and, when alone, the canvas root.
+the same HTML page, so client-side routes survive a reload. Standalone files never act as a fallback for other paths.
 
 The editor flags each state above the tree: **No HTML page in this draft** (with
 **Add index.html**), **Home page is inferred** (with **Rename to index.html**), and
@@ -197,9 +237,8 @@ is not blocked by these, but a canvas with no root page returns 404 at its URL.
 
 ## Preview
 
-On phones, use **Details** for canvas settings and navigation. Choose **Code** or
-**Page text** as the editing mode. The buttons below it switch between files,
-your editing surface and **Preview**. The preview starts at the saved home page.
+On phones, use **Details** for canvas settings and navigation. Switch between
+**Files**, the selected file and **Site**. The site preview starts at the saved home page.
 Choose **Fit pane**, **Phone** (390 px) or **Laptop** (1,280 px) to check the layout.
 Scroll within the pane if the selected width is larger than your screen.
 
@@ -209,6 +248,9 @@ by scripts and does not check remote services.
 
 The inline pane starts with scripts and forms off. Select **Run scripts** or **Run preview** to enable them
 for this draft revision in an isolated frame. Run only code you trust.
+While scripts run, autosave keeps the last test in view. **Run latest** starts
+a fresh test with the saved files and resets form fields. If a running test
+requests an older asset after an edit, run the latest version to reload the set.
 The frame never has `allow-same-origin`. ES modules, signed-in SDK calls
 (`canvasdrop.me()`, `kv`, `files`, `ai`, `realtime`), and self-hosted fonts do not work
 inside the sandbox, so a draft that contains JavaScript files starts on the notice
@@ -223,8 +265,9 @@ ES modules and signed-in SDK calls do not. To check those, publish and open the 
 URL; a version you are unsure of can be rolled back from **Versions** with **Make
 current**. Raw draft files opened on their own are sandboxed the same way.
 
-The preview is served from the dashboard origin at `/api/canvases/{id}/preview/` and
-only to the owner and editors; anyone else, admins included, gets 404. The public
+The dashboard serves previews at `/api/canvases/{id}/preview/` and pinned
+runs at `/api/canvases/{id}/preview-run/{revision}/`. Only the owner and editors
+can open these. Anyone else, admins included, gets 404. The public
 canvas URL never serves draft content.
 
 ## Page text mode

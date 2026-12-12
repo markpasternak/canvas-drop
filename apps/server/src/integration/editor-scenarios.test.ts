@@ -777,6 +777,7 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     expect((await h.SEND(OWNER, "POST", `${base}/publish`, {})).ok).toBe(true);
     await h.GET(MATE, "/api/me");
     const link = `/c/${slug}/${encoded}`;
+    expect((await h.GET(MATE, `/c/${slug}/`)).status).toBe(404);
     expect((await h.GET(MATE, link)).status).toBe(404);
     expect(
       (await h.SEND(OWNER, "POST", `${base}/allowlist`, { email: MATE, file: "gone.csv" })).status,
@@ -793,12 +794,26 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
         await h.GET(MATE, "/api/canvases/search?q=Files"),
       );
     expect((await search()).canvases[0]?.url).toBe(h.config.baseUrl + link);
+    expect(await (await h.GET(MATE, `/c/${slug}/`)).text()).toBe(content);
     expect(await (await h.GET(MATE, link)).text()).toBe(content);
     expect((await h.GET(MATE, link.replace("reports/", "reports%2F"))).status).toBe(404);
     expect(await (await h.GET(OWNER, `${base}/link-card`)).json()).toMatchObject({
       files: [{ path: file }],
     });
     await h.repos.canvases.setPassword(id, "protected");
+    const gated = await search();
+    expect(gated.canvases[0]?.url).toBe(`${h.config.baseUrl}/c/${slug}/`);
+    expect(JSON.stringify(gated)).not.toContain("estimate");
+    const second = await h.app.request(`${base}/draft/file?path=another.csv`, {
+      method: "PUT",
+      headers: h.headers(OWNER, {
+        "Sec-Fetch-Site": "same-origin",
+        "content-type": "application/octet-stream",
+      }),
+      body: "capacity,130",
+    });
+    expect(second.status).toBe(200);
+    expect((await h.SEND(OWNER, "POST", `${base}/publish`, {})).ok).toBe(true);
     expect((await search()).canvases[0]?.url).toBeNull();
   });
   it("explains only visible password, expiry, guest, public and direct paths with the actual grant rules", async () => {

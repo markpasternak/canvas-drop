@@ -10,6 +10,7 @@ import { buildApp } from "../app.js";
 import { createAuditLog } from "../audit/audit-log.js";
 import { devStrategy } from "../auth/dev.js";
 import { sessionService } from "../auth/session.js";
+import { collectGarbage } from "../canvas/blob-gc.js";
 import { cloneService } from "../canvas/clone-service.js";
 import { versionHistoryService } from "../canvas/version-history.js";
 import { createSecretCipher } from "../connections/secret-cipher.js";
@@ -4338,6 +4339,88 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
     expect(spy).not.toHaveBeenCalled();
     expect(isError(await run("get_canvas_file", { path, limit: 2 }))).toBe(true);
     expect(payload(await run("get_canvas_file", { path })).content).toBe("AAEC");
+  });
+  it("edits a saved draft image with a source hash and creates a separate copy", async () => {
+    const { run, repo, id, storage } = await setup();
+    const bytes = await sharp({
+      create: {
+        width: 80,
+        height: 40,
+        channels: 4,
+        background: { r: 64, g: 160, b: 220, alpha: 0.4 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const path = "art/original.png";
+    const source = payload(
+      await run("import_draft", {
+        operation: {
+          action: "inline",
+          files: [{ path, content: bytes.toString("base64"), encoding: "base64" }],
+        },
+      }),
+    );
+    const edit = {
+      action: "image",
+      path,
+      expectedHash: source.files[0].hash,
+      crop: { left: 4, top: 2, width: 60, height: 30 },
+      rotate: 90,
+      width: 40,
+      quality: 78,
+      output: "art/thumb.webp",
+    };
+    const invoke = (override: object = {}) =>
+      run("import_draft", { operation: { ...edit, ...override } });
+    for (const override of [
+      { output: path },
+      { output: "art/invalid.svg" },
+      { output: "../escape.jpg" },
+      { output: "art//hidden.jpg" },
+      { output: "art/name\0.jpg" },
+      { output: "art/\ud800.jpg" },
+      { crop: { ...edit.crop, left: 100 } },
+      { expectedHash: "0".repeat(64) },
+    ]) {
+      expect(isError(await invoke(override))).toBe(true);
+    }
+    const unchanged = payload(await run("get_draft"));
+    expect(unchanged.updatedAt).toBe(source.revision);
+    const put = storage.put.bind(storage);
+    let sweeps = 0;
+    storage.put = async (key, data) => {
+      await put(key, data);
+      await collectGarbage(
+        {
+          storage,
+          drafts: draftsRepository(client),
+          versions: versionsRepository(client),
+          uploadSessions: uploadSessionsRepository(client),
+          log: silent,
+        },
+        id,
+      );
+      sweeps++;
+    };
+    for (const ext of ["webp", "avif", "jpg", "png"]) {
+      const output = `art/thumb.${ext}`;
+      const result = payload(await invoke({ output }));
+      expect(result).toMatchObject({ path: output, added: 1, width: 20, height: 40 });
+      const saved = payload(await run("read_draft_file", { path: output }));
+      expect(saved.hash).toBe(result.hash);
+      const meta = await sharp(Buffer.from(saved.content, "base64")).metadata();
+      expect(meta).toMatchObject({
+        width: 20,
+        height: 40,
+        format: ext === "jpg" ? "jpeg" : ext === "avif" ? "heif" : ext,
+      });
+    }
+    expect(sweeps).toBe(4);
+    expect(isError(await invoke())).toBe(true);
+    expect(payload(await run("read_draft_file", { path })).content).toBe(bytes.toString("base64"));
+    expect(payload(await run("get_draft")).files).toHaveLength(5);
+    expect((await repo.findById(id))?.currentVersionId).toBeNull();
   });
   it("imports a small batch once without publishing, checks replacements and leaves no partial writes on conflict", async () => {
     const { run, id, repo } = await setup();

@@ -95,6 +95,7 @@ describe("serveCanvas (integration)", () => {
   async function setup(
     opts: {
       spaFallback?: boolean;
+      onlyFile?: string;
       access?: "private" | "specific_people" | "whole_org" | "public_link";
       passwordHash?: string;
       sharedExpiresAt?: number;
@@ -121,15 +122,17 @@ describe("serveCanvas (integration)", () => {
     if (opts.passwordHash) await canvases.setPassword(cv.id, opts.passwordHash);
 
     // deploy a version: index.html + app.js + a hashed asset
-    const files: Record<string, string> = {
-      "index.html": "<h1>home</h1>",
-      "app.js": "console.log(1)",
-      "film.abcdef12.mp4": "0123456789",
-      "assets/app.abcdef12.js": "hashed",
-      "_astro/sections.B3rvd3pb.js": "astro hashed",
-      "danger.php": "<?php echo 1; ?>",
-      "logo.svg": '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
-    };
+    const files: Record<string, string> = opts.onlyFile
+      ? { [opts.onlyFile]: "abcdefghij" }
+      : {
+          "index.html": "<h1>home</h1>",
+          "app.js": "console.log(1)",
+          "film.abcdef12.mp4": "0123456789",
+          "assets/app.abcdef12.js": "hashed",
+          "_astro/sections.B3rvd3pb.js": "astro hashed",
+          "danger.php": "<?php echo 1; ?>",
+          "logo.svg": '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+        };
     const enc = new TextEncoder();
     const manifest: Manifest = {};
     const v = await versions.createPending({
@@ -356,6 +359,32 @@ describe("serveCanvas (integration)", () => {
     expect(res.status).toBe(304);
   });
 
+  it.each([
+    ["a.abcdef12.png", "image/png"],
+    ["a.pdf", "application/pdf"],
+    ["report #1.zip", "application/zip"],
+    ["a.svg", "image/svg+xml"],
+    ["a.csv", "text/csv"],
+  ])("serves standalone %s and exact path without SPA fallback", async (path, mime) => {
+    const { app } = await setup({ onlyFile: path, spaFallback: true, access: "public_link" });
+    const root = await app.request("/c/s/"),
+      exact = await app.request(`/c/s/${encodeURIComponent(path)}`);
+    expect(root.status).toBe(200);
+    expect(root.headers.get("content-type")).toContain(mime);
+    expect(root.headers.get("etag")).toBe(exact.headers.get("etag"));
+    expect(root.headers.get("cache-control")).not.toContain("immutable");
+    expect(exact.headers.get("cache-control")).not.toContain("immutable");
+    expect(root.headers.get("x-content-type-options")).toBe("nosniff");
+    if (path.endsWith(".zip") || path.endsWith(".csv") || path.endsWith(".svg"))
+      expect(root.headers.get("content-disposition")).toContain("attachment");
+    if (path.endsWith(".zip"))
+      expect(root.headers.get("content-disposition")).toContain("report%20%231.zip");
+    expect(await root.text()).toBe(await exact.text());
+    const range = await app.request("/c/s/", { headers: { Range: "bytes=1-3" } });
+    expect(range.status).toBe(206);
+    expect(await range.text()).toBe("bcd");
+    expect((await app.request("/c/s/no-such-file")).status).toBe(404);
+  });
   describe("byte ranges (Safari and iOS media playback)", () => {
     // index.html is "<h1>home</h1>", 13 bytes.
     it("opens only the requested media bytes and uses metadata alone for HEAD", async () => {

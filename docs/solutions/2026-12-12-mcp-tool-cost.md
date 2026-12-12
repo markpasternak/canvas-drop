@@ -36,7 +36,7 @@ For a separate search starting with only the project ID, find all occurrences
 of one declaration across those 51 draft files. The older server needed a
 manifest and a read per file. [Draft search in #193](https://github.com/markpasternak/canvas-drop/pull/193)
 does this in a single bounded page for this fixture. Large drafts can need
-several pages. The new discovery cost includes that search schema.
+several pages. The final discovery cost includes draft search, reviewed publication and the image copy schema.
 For the historical run, creation returned the one-time key, listing projected
 full settings, metadata used the manifest and a separate canvas lookup, the
 publish sent a staged manifest and the draft used three conditional creates.
@@ -46,7 +46,7 @@ deployment are excluded.
 
 | Task | Calls before → after | Request bytes before → after | Response bytes before → after |
 |---|---:|---:|---:|
-| Discover tools | 1 → 1 | 58 → 58 | 56,082 → 50,985 |
+| Discover tools | 1 → 1 | 58 → 58 | 56,082 → 52,557 |
 | Create a Restricted canvas | 1 → 1 | 129 → 154 | 2,797 → 482 |
 | List 24 managed canvases | 1 → 1 | 105 → 120 | 37,955 → 9,689 |
 | Check a file and publication token | 2 → 1 | 275 → 188 | 17,323 → 399 |

@@ -1,3 +1,4 @@
+import { isStandaloneAsset } from "@canvas-drop/shared";
 import type { Manifest } from "@canvas-drop/shared/db";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { mimeFor } from "./mime.js";
@@ -59,11 +60,12 @@ function htmlEntries(paths: string[]) {
  *   - `single`    → no index.html, but one HTML file, which is served at the root
  *   - `ambiguous` → no index.html and several HTML files → root 404s (can't pick)
  *   - `media`     → one audio or video file, with no other files
+ *   - `file`      → a standalone image, document, font, ZIP or data file
  *   - `none`      → other projects without HTML → root 404s
  * The same result drives deploy warnings and the serve resolver.
  */
 export type RootEntry =
-  | { path: string; reason: "index" | "single" | "media" }
+  | { path: string; reason: "index" | "single" | "media" | "file" }
   | { path: null; reason: "ambiguous" | "none" };
 
 export function rootEntry(manifest: Manifest): RootEntry {
@@ -76,6 +78,7 @@ export function rootEntry(manifest: Manifest): RootEntry {
   if (only && /^(?:audio|video)\//.test(mimeFor(only).contentType)) {
     return { path: only, reason: "media" };
   }
+  if (only && isStandaloneAsset(only)) return { path: only, reason: "file" };
   return { path: null, reason: html.length > 1 ? "ambiguous" : "none" };
 }
 

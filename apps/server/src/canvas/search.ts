@@ -32,13 +32,13 @@ export async function searchCanvases(
     canvases: items.map(({ canvas: c, relationship, template, fallback }) => {
       const manage = relationship === "owner" || relationship === "editor";
       let url: string | null = canvasUrl(deps.config, c.slug);
-      if (!manage && fallback && !rootEntry(fallback).path) {
-        // An exact link for the only file is safe for an authorized viewer.
-        // Never disclose a filename before password entry or choose among many.
-        url =
-          !c.passwordHash && Object.keys(fallback).length === 1
-            ? (manifestFiles(fallback, url)[0]?.url ?? null)
-            : null;
+      const entry = !manage && fallback && rootEntry(fallback);
+      if (fallback && entry && (!entry.path || entry.reason === "file")) {
+        // Prefer stable file links, but never disclose a filename before password
+        // entry. The root still opens the prompt for a standalone document.
+        if (!c.passwordHash && Object.keys(fallback).length === 1)
+          url = manifestFiles(fallback, url)[0]?.url ?? null;
+        else if (!entry.path) url = null;
       }
       const canClone = manage
         ? c.status === "active"

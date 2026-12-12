@@ -4,6 +4,7 @@ import { draftAssetUrl, fileLabel } from "../lib/file-kind.js";
 import { formatBytes } from "../lib/format.js";
 import { Button } from "./Button.js";
 import { GifFrames } from "./GifFrames.js";
+import { ImageCopy } from "./ImageCopy.js";
 
 const backgrounds = {
   Grid: {
@@ -46,7 +47,7 @@ export function ImageInspector({
   openFile,
   replace,
   canReplace,
-  edit,
+  standalone = false,
 }: {
   id: string;
   file: DraftFile;
@@ -56,15 +57,16 @@ export function ImageInspector({
   openFile: (path: string, line?: number) => void;
   replace: (file: File) => void;
   canReplace: boolean;
-  edit?: React.ReactNode;
+  standalone?: boolean;
 }) {
   const ref = useRef<HTMLImageElement>(null),
     frozen = useRef<HTMLCanvasElement>(null);
 
+  const [editing, setEditing] = useState(false);
   const [dimensions, setDimensions] = useState<{ width: number; height: number }>();
   const [background, setBackground] = useState<keyof typeof backgrounds>("Grid");
   const [zoom, setZoom] = useState(0);
-  const [compare, setCompare] = useState(false);
+  const [comparedHash, setComparedHash] = useState<string>();
   const [wipe, setWipe] = useState(50);
   const [canvasVisible, setCanvasVisible] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -77,7 +79,7 @@ export function ImageInspector({
     kind = fileLabel(file);
   const changed = !!live?.hash && live.hash !== file.hash;
   const budget = (kind === "SVG" ? 2 : kind === "GIF" ? 12 : 24) * 1024 * 1024;
-  const show = compare && changed && live.size <= budget;
+  const show = changed && comparedHash === live.hash && live.size <= budget;
   if (file.size > budget)
     return (
       <div className="p-4 text-sm">
@@ -145,7 +147,7 @@ export function ImageInspector({
               variant="secondary"
               aria-pressed={show}
               onClick={() => {
-                setCompare(!show);
+                setComparedHash(show ? undefined : live.hash);
                 setLiveError(false);
               }}
             >
@@ -163,7 +165,25 @@ export function ImageInspector({
             setCanvasVisible={setCanvasVisible}
           />
         )}
-        {edit}
+        {canReplace &&
+          file.hash &&
+          dimensions &&
+          /\.(?:jpe?g|webp|png|avif)$/i.test(file.path) &&
+          dimensions.width * dimensions.height <= 16_000_000 && (
+            <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+              Edit image
+            </Button>
+          )}
+        {editing && ref.current && (
+          <ImageCopy
+            id={id}
+            file={file}
+            image={ref.current}
+            close={() => setEditing(false)}
+            saved={openFile}
+            standalone={standalone}
+          />
+        )}
         <span className="ml-auto pr-2 text-xs tabular-nums text-muted">
           {dimensions && `${dimensions.width} × ${dimensions.height} · `}
           {kind} · {formatBytes(file.size)}

@@ -1,6 +1,6 @@
 # Project status
 
-[Editor, assets and administration](plans/2026-12-12-011-feat-editor-and-assets-plan.md) tracks [#189](https://github.com/markpasternak/canvas-drop/issues/189). [Verification and implementation notes](solutions/2026-12-12-editor-and-assets.md) follow each unit.
+[Editor, assets and administration](plans/2026-12-12-011-feat-editor-and-assets-plan.md) shipped in six changes under [#189](https://github.com/markpasternak/canvas-drop/issues/189). See the [editor guide](site/authoring/editor.md), [file hosting](site/authoring/create-and-publish.md#host-a-single-file) and [implementation notes](solutions/2026-12-12-editor-and-assets.md). The [MCP measurements](solutions/2026-12-12-mcp-tool-cost.md) cover discovery, uploads and live updates.
 
 The [team tools homepage](plans/2026-12-12-010-feat-team-tools-homepage-plan.md)
 leads with a sample roadmap, the people who can see it and a stable link.

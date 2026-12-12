@@ -97,6 +97,29 @@ The published result leads with your canvas link and audience. Open the canvas o
 
 Pasted HTML gets a layout-only document preview, with scripts, navigation, and external assets disabled. Its document title is suggested until you edit the title yourself. Files and ZIPs show a summary; use the editor’s full preview after creation to check the layout. The preview is sandboxed, so modules and signed-in features (`me()`, KV, files, AI, realtime) only run at the published canvas URL.
 
+## Host a single file
+
+Choose **Create** → **Upload files** and select one file. Check the local
+preview, choose **Create draft**, then check the saved file and the intended
+audience before publishing. To keep a ZIP intact, choose **Host ZIP as a file**.
+The default extracts it as a website.
+
+The canvas address works for a single recording, image (PNG, JPG, JPEG, GIF,
+WebP, AVIF, BMP, ICO or SVG), PDF, ZIP, font (WOFF, WOFF2, OTF or TTF), CSV,
+TSV, Markdown (`.md`), text (`.txt`) or JSON file. ZIP, CSV, TSV and fonts at
+the root download. In path mode SVG downloads too. The viewer's browser decides
+whether to display a PDF or save it.
+
+For a lasting address, choose **File link** → **Copy URL** in the editor.
+This exact path keeps working when you add a second file or a home page.
+**Replace file** at the same path and publish to update it. An exact link
+always uses the canvas access settings.
+
+For a public image, audio track or video without a password, **Copy embed HTML**
+gives you markup for another site. Add useful alt text for an image. Other
+files and protected canvases offer **Copy link HTML**. Changing the audience
+can stop an existing embed from loading.
+
 ## Upload a recording
 
 1. Choose **Create** → **Upload files** and select an MP4 or audio file. Play it locally and check the title suggested from the filename. The file stays in this tab until you choose **Create draft**.
@@ -117,7 +140,7 @@ Drop individual files or a whole folder, or use the file and folder pickers. Rel
 
 ## Upload a ZIP
 
-Upload a `.zip` (not a tar). New-canvas creation prepares its files in a draft; **Upload new version** and the Deploy API extract it server-side and publish directly. Extraction is path-safe: entries that escape the canvas root are rejected (`ZIP_SLIP_REJECTED`, `INVALID_PATH`), an entry that declares more than 25 MB, or inflates past it, is rejected before it can fill memory (`ZIP_BOMB_REJECTED`), and an unreadable archive is `INVALID_ZIP`. As with a folder, an `index.html` at the archive root is the home page.
+Upload a `.zip` to extract a site into a new draft, or choose **Host ZIP as a file** to keep it intact. **Upload new version** and the ZIP Deploy API extract the site on the server and publish directly. Extraction is path-safe: entries that escape the canvas root are rejected (`ZIP_SLIP_REJECTED`, `INVALID_PATH`), an entry that declares more than 25 MB, or inflates past it, is rejected before it can fill memory (`ZIP_BOMB_REJECTED`), and an unreadable archive is `INVALID_ZIP`. As with a folder, an `index.html` at the archive root is the home page.
 
 ## Paste HTML
 
@@ -139,7 +162,7 @@ If a direct publish (folder, ZIP, paste, or API) lands while the draft has unpub
 |---|---|
 | Size | 100 MB per canvas, 25 MB per file, 2000 files by default (your instance may set other limits). Over the cap fails with `CANVAS_TOO_LARGE`, `FILE_TOO_LARGE`, or `TOO_MANY_FILES`. |
 | Dotfiles | Files and directories whose name starts with `.` (`.git`, `.env`, `.DS_Store`) are dropped from every publish. |
-| Home page | `index.html` at the root is the home page. If there is no `index.html` but exactly one HTML file, that file is served at the root and the Overview tab reports an inferred home page. A standalone audio or video file also opens at the root. Other projects without a unique home page return 404 there. Their exact file URLs still work. |
+| Home page | `index.html` at the root is the home page. If there is no `index.html` but exactly one HTML file, that file is served at the root and the Overview tab reports an inferred home page. A [supported standalone file](#host-a-single-file) also opens at the root. Other projects without a unique home page return 404 there. Their exact file URLs still work. |
 | Single-page app mode | Off by default. Turn it on under **Settings** → URL & routing to serve the home page for any path that does not match a file (or a directory's own `index.html`), for client-side routing. |
 | Key lint | A text file that contains something shaped like a canvas key (`cd_...`) produces a warning. Remove the key and publish again. |
 

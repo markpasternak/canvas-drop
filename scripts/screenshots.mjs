@@ -152,6 +152,23 @@ async function resolveShots(page) {
     },
   ];
   // Showcase the code-rich Pricing Calculator on the canvas-scoped tour slides.
+  // Optionally capture an isolated demo project containing coast.jpg plus
+  // other stills from the same licensed Sundown fixture. Never seed a remote app.
+  const art = process.env.CANVAS_DROP_TOUR_IMAGE_ID;
+  if (art && /^[a-zA-Z0-9_-]+$/.test(art)) {
+    shots.push({
+      path: `/canvases/${art}/editor`,
+      name: "tour-images.webp",
+      async prepare(page) {
+        await page.getByRole("button", { name: /^Images \(/ }).click();
+        await page.getByRole("button", { name: "coast.jpg", exact: true }).click();
+        await page.getByRole("button", { name: "Dark background" }).click();
+        await page.getByRole("img", { name: "coast.jpg" }).evaluate((el) => el.decode());
+        await page.getByRole("button", { name: "Edit image", exact: true }).waitFor();
+        await page.mouse.click(815, 361);
+      },
+    });
+  }
   const id = await discoverCanvasId(page, "Pricing Calculator");
   if (id) {
     shots.push(
@@ -162,9 +179,7 @@ async function resolveShots(page) {
           await page
             .getByRole("textbox", { name: "Source code for index.html", exact: true })
             .waitFor();
-          await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-          const preview = page.getByRole("button", { name: "Show preview", exact: true });
-          if (await preview.isVisible()) await preview.click();
+          await page.getByRole("button", { name: "Split", exact: true }).click();
           // Opt in only on the synthetic seeded instance. A single HTML file
           // with inline JavaScript starts in the static, sandboxed preview.
           if (process.argv.includes("--run-demo")) {
@@ -265,7 +280,9 @@ async function main() {
       try {
         await page.goto(url, { waitUntil: "networkidle", timeout: 20000 });
         if (SETTLE_MS) await page.waitForTimeout(SETTLE_MS);
-        await page.locator("main h1").first().waitFor({ state: "visible" });
+        if (shot.path.endsWith("/editor"))
+          await page.getByRole("link", { name: "Exit editor", exact: true }).waitFor();
+        else await page.locator("main h1").first().waitFor({ state: "visible" });
         await page.evaluate(() => document.fonts.ready);
         const expandSidebar = page.getByRole("button", { name: "Expand sidebar", exact: true });
         if (await expandSidebar.count()) await expandSidebar.click();

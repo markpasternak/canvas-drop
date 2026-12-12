@@ -741,6 +741,7 @@ const descriptors = {
   import_draft: {
     annotations: change,
     description:
+      "Use action=image to save an edited copy from a draft path and expectedHash to a new .png, .jpg, .webp or .avif output path. Optional pixel crop, width before clockwise rotate, quality 1–100. " +
       "Add draft files atomically without publishing. For up to 128 files and 2 MiB total use action=inline with files. Replacements require expectedHash per file. For larger sets use begin, batch or parts/part/assemble, inspect then commit. Cancel unfinished imports.",
     inputSchema: z.object({
       id: z.string(),

@@ -1,6 +1,7 @@
 import { ArrowRight, Code, FileHtml, FolderOpen, type Icon, Key } from "@phosphor-icons/react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
+import { isStandaloneAsset } from "../../../../packages/shared/src/canvas/draft-text.js";
 import { Button } from "../components/Button.js";
 import { CodeBox } from "../components/CodeBox.js";
 import { CopyButton } from "../components/CopyButton.js";
@@ -186,10 +187,17 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     () => (allFiles ? inspectProject(allFiles, folder) : null),
     [allFiles, folder],
   );
-  const standalone = method === "upload" ? project?.media : undefined;
+  const direct =
+    method === "upload" &&
+    project?.files.length === 1 &&
+    project.files[0] &&
+    isStandaloneAsset(project.files[0].path)
+      ? project.files[0]
+      : undefined;
+  const standalone = method === "upload" ? (project?.media ?? direct) : undefined;
   const target = method === "upload" ? (standalone?.path ?? pickedFile) : "";
   const media =
-    standalone ??
+    (method === "upload" ? project?.media : undefined) ??
     (mediaKind(target) ? project?.files.find((file) => file.path === target) : undefined);
   const pathMode = me?.urlMode === "path";
   useEffect(() => {
@@ -674,7 +682,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     );
 
   async function refreshPreview() {
-    if (media && prepared) {
+    if ((media || direct) && prepared) {
       const request = ++refreshRequest.current;
       try {
         const draft = await api.getDraft(prepared.canvas.id);
@@ -754,7 +762,18 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
             autoComplete="new-password"
           />
         )}
-        {target && !prepared.draft.entry?.path && !media ? (
+        {prepared.draft.entry?.reason === "file" && prepared.draft.files[0] ? (
+          <Suspense fallback={<p>Loading file…</p>}>
+            <StandaloneAsset
+              key={previewKey}
+              retry={previewKey}
+              source={{ id: prepared.canvas.id, file: prepared.draft.files[0] }}
+            />
+            <Button variant="ghost" size="sm" onClick={() => void refreshPreview()}>
+              Refresh file
+            </Button>
+          </Suspense>
+        ) : target && !prepared.draft.entry?.path && !media ? (
           <p className="text-sm break-all">
             The file link will open <code>{target}</code>. This project has no home page.
           </p>
@@ -781,7 +800,9 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           <PublishReviewDialog
             canvasId={prepared.canvas.id}
             plannedAudience={audienceLabel}
-            previewedMedia={media ? prepared.draft.files.find((f) => f.path === target) : undefined}
+            previewedMedia={
+              media || direct ? prepared.draft.files.find((f) => f.path === target) : undefined
+            }
             onClose={() => setReviewOpen(false)}
             selectedFile={target || undefined}
             onPublished={async (published) => {
@@ -980,9 +1001,11 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           {method === "upload" && (
             <div className="space-y-4">
               <p className="text-sm text-muted">
-                {standalone
-                  ? "Check playback before saving this file to your draft."
-                  : "Upload a site or a single file. You can play audio and video before saving a draft."}
+                {direct
+                  ? "Preview the file locally before saving your draft."
+                  : standalone
+                    ? "Check playback before saving this file to your draft."
+                    : "Upload a site or a single file. You can play audio and video before saving a draft."}
               </p>
               {resumable && !upload && (
                 <p className="text-xs text-muted">
@@ -1043,6 +1066,36 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                       Clear selection
                     </Button>
                   </div>
+                  {upload.files.length === 1 &&
+                    upload.files[0] &&
+                    /\.zip$/i.test(upload.files[0].name) &&
+                    !rawUploadPath(upload.files[0]).includes("/") && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <span>
+                          {upload.kind === "zip"
+                            ? "Extract the site from this ZIP"
+                            : "Keep the ZIP intact for download"}
+                        </span>
+                        <Button
+                          disabled={busy}
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setFolder("");
+                            setTarget("");
+                            setAllFiles(null);
+                            setTransfer(null);
+                            setError(null);
+                            setUpload({
+                              ...upload,
+                              kind: upload.kind === "zip" ? "folder" : "zip",
+                            });
+                          }}
+                        >
+                          {upload.kind === "zip" ? "Host ZIP as a file" : "Extract ZIP as a site"}
+                        </Button>
+                      </div>
+                    )}
                   {project && (
                     <div className="space-y-2 text-sm" aria-live="polite">
                       {project.choices.length > 0 && (
@@ -1077,6 +1130,11 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                           a build. Select your built folder, such as dist or build, to leave out the
                           source.
                         </p>
+                      )}
+                      {direct && (
+                        <Suspense fallback={<p>Loading file…</p>}>
+                          <StandaloneAsset key={direct.path} source={direct} />
+                        </Suspense>
                       )}
                       {media && <UploadMediaPreview file={media} />}
                       {standalone ? (
@@ -1507,3 +1565,7 @@ function ApiSnippet({
     </div>
   );
 }
+
+const StandaloneAsset = lazy(() =>
+  import("../components/StandaloneAsset.js").then((m) => ({ default: m.StandaloneAsset })),
+);

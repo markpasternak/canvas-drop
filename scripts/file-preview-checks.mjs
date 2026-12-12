@@ -214,4 +214,67 @@ export async function filePreviewChecks(page, { server, dashboard: site }) {
   await review.waitFor({ state: "detached" });
   await page.locator(".cm-focused").waitFor();
   console.log("Sandbox state across autosave, explicit rerun and reviewed line navigation passed");
+  // Transform a raster in a fresh draft. An edited copy never replaces the source.
+  const art = await sharp({
+    create: {
+      width: 540,
+      height: 360,
+      channels: 4,
+      background: { r: 85, g: 40, b: 205, alpha: 0.6 },
+    },
+  })
+    .png()
+    .toBuffer();
+  await put("tile.png", art);
+  await page.reload();
+  await tree.waitFor();
+  await select("tile.png");
+  await button("Edit image").click();
+  await button("1:1").click();
+  await page.getByLabel("Resize width before rotation").fill("128");
+  await page.getByRole("button", { name: /^Rotate/ }).click();
+  await button("Save copy to draft").click();
+  await page.getByText(/128 × 128 · WEBP/).waitFor();
+  const original = await page.request.get(`${base}/draft/file?path=tile.png`);
+  assert.deepEqual(await original.body(), art);
+  const bytes = await page.request.get(`${base}/draft/file?path=tile-edited.webp`);
+  assert.equal(bytes.status(), 200);
+  assert.equal((await sharp(await bytes.body()).metadata()).width, 128);
+  assert.equal(
+    (await page.request.get(`${base}/published-files`).then((r) => r.json())).files.some(
+      (f) => f.path === "tile-edited.webp",
+    ),
+    false,
+  );
+  console.log("Image editing, protected original and draft-only output verified");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${site}/new?method=upload`);
+  await button("Choose files").waitFor();
+  const archive = Buffer.from(zipSync({ "index.html": Buffer.from("keep inside") }));
+  await page.locator("input[type=file]").first().setInputFiles({
+    name: "Kit #1.zip",
+    mimeType: "application/zip",
+    buffer: archive,
+  });
+  await button("Host ZIP as a file").click();
+  await page.getByText("directly.", { exact: false }).first().waitFor();
+  await button("Create draft").click();
+  await page.getByRole("heading", { name: "Your draft is ready" }).waitFor();
+  await button("Refresh file").click();
+  await button("Review and publish").click();
+  await button("Publish canvas").click();
+  await page.getByText("Your canvas is published", { exact: true }).waitFor();
+  const link = page.getByText(/\/Kit%20%231\.zip$/).first();
+  const address = new URL((await link.textContent()).trim());
+  assert.equal(address.origin, server);
+  const exact = await page.request.get(address.href);
+  const root = await page.request.get(new URL(".", address).href);
+  for (const response of [root, exact]) {
+    assert.equal(response.status(), 200);
+    assert.equal(response.headers()["content-type"], "application/zip");
+    assert.match(response.headers()["content-disposition"], /attachment/);
+    assert.deepEqual(await response.body(), archive);
+  }
+  console.log("Mobile ZIP hosting, review, root and exact download passed");
 }
