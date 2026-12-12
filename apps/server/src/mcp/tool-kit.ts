@@ -1,9 +1,11 @@
 import type { Config } from "@canvas-drop/shared";
 import { accessModeOf, parseRuntimePolicy } from "@canvas-drop/shared";
-import { type CanvasStatus, publicationState } from "@canvas-drop/shared/db";
+import { type Canvas, type CanvasStatus, publicationState } from "@canvas-drop/shared/db";
 import { linkPreviewChoice } from "../canvas/link-preview.js";
 import { canvasUrl } from "../canvas/url.js";
+import type { CanvasesRepository } from "../db/repositories/canvases.js";
 import { conflictDetail, DeployError, PublicationConflictError } from "../deploy/errors.js";
+import { resolveRequest } from "../routing/resolve-request.js";
 import { PREVIEW_ASSET_PATH } from "../screenshots/serve.js";
 
 /** The MCP tool return envelope. `isError` marks a tool-level failure. */
@@ -12,9 +14,9 @@ export type ToolResult = {
   isError?: boolean;
 };
 
-/** Success: a pretty-printed JSON payload. */
+/** Success: compact JSON text for clients that consume only content. */
 export function ok(data: unknown): ToolResult {
-  return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+  return { content: [{ type: "text", text: JSON.stringify(data) }] };
 }
 
 /** Failure: a plain `message` (often `CODE: detail`) with `isError`. */
@@ -46,6 +48,50 @@ export function failDeploy(e: unknown): ToolResult {
   }
   if (e instanceof DeployError) return fail(`${e.code}: ${e.message}`);
   throw e;
+}
+
+/** Read-only navigation. Resolve local links as data, never fetch a supplied
+ * URL or trust it for access. The caller must pass the id through requireRole. */
+export async function resolveReference(
+  config: Config,
+  canvases: Pick<CanvasesRepository, "findBySlug" | "findByAlias">,
+  ref: string,
+) {
+  let slug = ref;
+  if (!/^[a-z0-9-]{1,63}$/.test(slug)) {
+    const link = URL.parse(ref);
+    if (!link || link.username || link.password) return undefined;
+    const base = new URL(config.baseUrl);
+    const dashboard = /^\/canvases\/([^/]+)(?:\/|$)/.exec(link.pathname);
+    if (link.origin === base.origin && dashboard) return dashboard[1];
+    const resolved = resolveRequest(link, config);
+    if (
+      resolved.role !== "canvas" ||
+      !resolved.canvasSlug ||
+      !/^[a-z0-9-]{1,63}$/.test(resolved.canvasSlug)
+    )
+      return undefined;
+    slug = resolved.canvasSlug;
+    if (link.origin !== new URL(canvasUrl(config, slug)).origin) return undefined;
+  }
+  return ((await canvases.findBySlug(slug)) ?? (await canvases.findByAlias(slug)))?.id;
+}
+
+/** Compact management navigation skips preview, owner, usage and team lookups.
+ * Only return this projection after the same ownership/editor checks as full. */
+export function briefCanvas(config: Config, cv: Canvas, role: "owner" | "editor") {
+  return {
+    id: cv.id,
+    title: cv.title,
+    slug: cv.slug,
+    role,
+    status: cv.status,
+    publicationState: publicationState(cv.status as CanvasStatus, cv.currentVersionId !== null),
+    accessMode: accessModeOf(cv.access),
+    publicationToken: cv.publicationToken,
+    url: canvasUrl({ ...config, baseUrl: new URL(config.baseUrl).origin }, cv.slug),
+    dashboardUrl: `${new URL(config.baseUrl).origin}/canvases/${encodeURIComponent(cv.id)}`,
+  };
 }
 
 /** The owner-facing canvas projection returned by most tools (never a secret). It

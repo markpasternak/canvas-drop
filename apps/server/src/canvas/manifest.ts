@@ -6,12 +6,17 @@ import { mimeFor } from "./mime.js";
 export function manifestFiles(manifest: Manifest, baseUrl: string) {
   return Object.keys(manifest)
     .sort()
-    .map((path) => ({
-      path,
-      url: `${baseUrl.replace(/\/$/, "")}/${path.split("/").map(encodeURIComponent).join("/")}`,
-      ...manifest[path],
-      mime: mimeFor(path).contentType,
-    }));
+    .map((path) => manifestFile(manifest, baseUrl, path));
+}
+
+/** Project only a selected manifest path, without sorting or mapping the rest. */
+export function manifestFile(manifest: Manifest, baseUrl: string, path: string) {
+  return {
+    path,
+    url: `${baseUrl.replace(/\/$/, "")}/${path.split("/").map(encodeURIComponent).join("/")}`,
+    ...manifest[path],
+    mime: mimeFor(path).contentType,
+  };
 }
 
 /**

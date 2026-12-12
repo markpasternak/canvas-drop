@@ -114,14 +114,40 @@ canvas-drop itself (RFC 8414/9728 discovery, Dynamic Client Registration, PKCE
 `S256`), sends you through the instance's normal org sign-in, and returns a 1 h
 access token plus a rotating refresh token. Every call re-checks that the account
 is still active. Transport is Streamable HTTP, stateless; calls are limited to 120
-per minute per account and request bodies to 110 MiB. An instance with
+per minute per account and request bodies to 110 MiB by default. An instance with
 `CANVAS_DROP_MCP=off` has no `/mcp` endpoint at all.
 
-A first session, as tool calls:
+Start with `whoami` and check the account and endpoint. `uploadLimits` gives
+the instance limits. For a known slug, alias or instance URL, use `get_canvas`
+with `ref` and `view: "brief"`. For managed projects, `list_canvases` with
+`view: "brief"` returns IDs, roles, publication state, publication tokens and
+links. Use `search_canvases` across managed projects, Shared and Gallery.
+
+Find text in editable draft files with `get_draft` and
+`search: {query}`. Continue using `search.offset` from `nextOffset` and the
+same `search.revision`. Restart if `changed`. A nonzero `failed` or a true
+`limited` means partial results. Read the file and its hash before editing.
+
+For a new project, use `create_canvas` with `includeDeployKey: false` to keep
+credentials out of the conversation. The default still returns the key once.
+For a draft, send `import_draft` with `id` and
+`operation: {action:"inline",files:[{path,content,encoding?,expectedHash?}]}`.
+Use a reviewed draft hash for each replacement. Omit the hash for new files.
+The entire batch attaches atomically without publishing.
+
+For a requested live change, use `get_canvas_file` with `id` and `path`.
+`metadataOnly: true` skips bytes. Without `path`, use `prefix` and `limit`
+to browse a folder. Pass the observed `publicationToken` as
+`expectedPublicationToken` to `publish_changes` along with `id` and `files`.
+This publishes to the current audience immediately and keeps every other live
+file. `releaseId` is optional. On conflict, review before retrying. Both
+inline batches take up to 128 files and 2 MiB total, subject to server limits.
+
+A first session with an explicitly requested full publish follows.
 
 ```
 whoami           {}                             -> { id, email, name, mcpEndpoint, orgs, teams, isGuest }
-create_canvas    { "title": "Retro board" }     -> { id, slug, url, apiKey, deploy, ... }   apiKey is returned once
+create_canvas    { "title": "Retro board", "includeDeployKey": false }  -> { id, slug, url, publicationToken, ... }
 deploy_canvas    { "id": "<id>", "files": [{ "path": "index.html", "content": "<h1>Hi</h1>" }] }
                                                 -> { outcome: "published", url, version: 1, versionId, releaseId: null, publicationToken, fileCount: 1, totalBytes, warnings: [] }
 get_canvas_file  { "id": "<id>", "path": "index.html" }
@@ -144,7 +170,7 @@ deploy and publish with `NOT_ACTIVE`.
 |---|---|
 | Identity, lists, create (`any`) | `whoami`, `list_canvases`, `list_shared_canvases`, `search_canvases`, `list_pins`, `update_pin`, `create_canvas`, `clone_canvas` |
 | Read (`editor`) | `get_canvas`, `list_versions`, `inspect_version`, `get_canvas_file`, `get_canvas_usage`, `list_access`, `explain_access`, `get_link_card`, `search_people` |
-| Deploy (`editor`; publishes live immediately) | `deploy_canvas`, `begin_deploy`, `add_files`, `finalize_deploy` — optional `releaseId` / `expectedPublicationToken` on `deploy_canvas`, `begin_deploy`, `finalize_deploy` coordinate two publishers (see Deploy with a key) |
+| Deploy (`editor`; publishes live immediately) | `deploy_canvas`, `publish_changes`, `begin_deploy`, `add_files`, `finalize_deploy` — optional `releaseId` / `expectedPublicationToken` on `deploy_canvas`, `begin_deploy`, `finalize_deploy` coordinate two publishers (see Deploy with a key) |
 | Lifecycle (`editor` unless marked) | `rollback_canvas`, `unpublish_canvas`, `delete_version`, `preview_version_prune`, `prune_versions`, `archive_canvas`, `unarchive_canvas`, `delete_canvas` (owner), `transfer_canvas` (owner) |
 | Settings (`editor`) | `update_canvas`, `set_capabilities`, `set_canvas_slug`, `add_canvas_alias`, `remove_canvas_alias`, `set_canvas_preview`, `regenerate_deploy_key`; `list_canvas_connections` reads the admin-granted profiles |
 | Sharing (`editor`) | `grant_access`, `invite_to_canvas`, `revoke_access`, `set_access_role` |
@@ -153,7 +179,7 @@ deploy and publish with `NOT_ACTIVE`.
 
 Working notes:
 
-- Typical flow: `create_canvas`, deploy, verify. `create_canvas` returns the canvas
+- Typical flow: `create_canvas`, deploy, verify. By default `create_canvas` returns the canvas
   view, the one-time `apiKey`, and a `deploy` block (`apiBase`, `zipUpload`,
   `staged.begin` / `stageBlob` / `finalize`, `readback`, and a ready-to-run `curl`
   with the key filled in). A new canvas is empty and Restricted (`private` in the API); its URL serves
@@ -208,14 +234,13 @@ Working notes:
   `kv`, `files`, `ai`, `realtime`, `authoring`.
 - People: `list_access` entries are `viewer` or `editor`; the owner also gets
   `transferCandidates`. `grant_access` takes exactly one of `email` or `teamId` plus
-  `role`; a new email is `pending` until its first verified sign-in through the
+  `role`. Both grant and invite can send mail. Check `emailDelivery`. A new email is `pending` until its first verified sign-in through the
   instance's identity provider; legacy guests are viewers only
   (`GUEST_VIEWER_ONLY`). `set_access_role` changes an entry's role.
   `transfer_canvas` takes a user id (never an email) of an existing editor
   (`NOT_ELIGIBLE` otherwise) and returns `{ok, canvas, previousOwnerEditor,
-  publicLinkReverted}`: the previous owner keeps editor access while their account
-  is active, and a `public_link` rung reverts when the new owner lacks the
-  entitlement.
+  publicLinkReverted}`. Editor access depends on eligibility. A public link
+  reverts when the new owner lacks the entitlement. The deployment key stays valid.
 - Tenancy: `whoami` returns `orgs`, `teams`, and `isGuest` (true only when an org
   boundary is configured and you belong to none). `create_canvas.orgId`: omit to
   default to your only org, pass `null` for a personal canvas; an org you do not

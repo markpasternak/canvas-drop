@@ -38,6 +38,9 @@ import { type PartOperation, transferPart } from "./parts.js";
 export const UPLOAD_TTL_MS = 15 * 60 * 1000;
 /** Stale-finalize lease: a crashed/transient finalize older than this can be re-claimed. */
 export const FINALIZE_LEASE_MS = 60 * 1000;
+// Match the deploy engine's bounded PUT fanout. Each size check is a remote
+// HEAD on S3, including unchanged files in an incremental publication.
+const SIZE_CONCURRENCY = 8;
 
 /** One declared file in a begin manifest: server computes mime; client gives path+hash+size. */
 export interface ManifestInput {
@@ -502,8 +505,9 @@ export function uploadService(deps: UploadServiceDeps) {
       actorId: string,
       input: ManifestInput[],
       coordination?: CoordinationInput,
+      options?: { strictPaths?: boolean },
     ): Promise<BeginResult> {
-      const manifest = canonicalManifest(input);
+      const manifest = canonicalManifest(input, options?.strictPaths);
       // Content-addressed diff: only request hashes not already in this canvas's
       // blob store (one list + set-diff, cheaper than N× exists).
       const present = new Set(
@@ -675,16 +679,26 @@ export function uploadService(deps: UploadServiceDeps) {
         // that sizes from it). Content re-verification stays out of scope (plan 003
         // KTD4/A4); the stored bytes are content-addressed, so size is the check.
         const sizeByHash = new Map(Object.values(manifest).map((m) => [m.hash, m.size]));
-        for (const [hash, declared] of sizeByHash) {
-          const stored = await deps.storage.size(blobKey(canvasId, hash));
-          if (stored === null) {
-            throw new DeployError("UPLOAD_MISSING_BLOB", `blob ${hash} was not staged`);
-          }
-          if (stored !== declared) {
-            throw new DeployError(
-              "BLOB_HASH_MISMATCH",
-              `declared size ${declared} != stored ${stored} for ${hash}`,
-            );
+        const entries = [...sizeByHash];
+        for (let i = 0; i < entries.length; i += SIZE_CONCURRENCY) {
+          const batch = entries.slice(i, i + SIZE_CONCURRENCY);
+          // Drain the group before releasing a lease on failure. Process errors
+          // in manifest order so retries see the same missing/malformed blob.
+          const sizes = await Promise.allSettled(
+            batch.map(([hash]) => deps.storage.size(blobKey(canvasId, hash))),
+          );
+          for (const [index, [hash, declared]] of batch.entries()) {
+            const result = sizes[index];
+            if (!result || result.status === "rejected")
+              throw result?.reason ?? new Error("Missing storage result");
+            const stored = result.value;
+            if (stored === null)
+              throw new DeployError("UPLOAD_MISSING_BLOB", `blob ${hash} was not staged`);
+            if (stored !== declared)
+              throw new DeployError(
+                "BLOB_HASH_MISMATCH",
+                `declared size ${declared} != stored ${stored} for ${hash}`,
+              );
           }
         }
 

@@ -56,11 +56,16 @@ async function references({ page, agent: client }, viewer, base) {
       [...(row.split("|")[2] ?? "").matchAll(/\x60([a-z_]+)\x60/g)].map(([, tool]) => tool),
     );
   assert.deepEqual(documented.sort(), [...names].sort());
-  assert.ok(skill.includes(`exposes ${names.size} tools`));
+  assert.ok(
+    skill.includes(`exposes ${names.size} tools`),
+    "Packaged skill tool count must match tools/list",
+  );
   for (const name of [
     "whoami",
     "search_canvases",
     "import_draft",
+    "get_draft",
+    "publish_changes",
     "inspect_version",
     "restore_draft_file",
     "list_pins",
@@ -95,7 +100,9 @@ async function references({ page, agent: client }, viewer, base) {
     return match[1];
   };
   const publish = async (title, source) => {
-    const { id, url } = await call(client, "create_canvas", { title });
+    const canvas = await call(client, "create_canvas", { title, includeDeployKey: false });
+    assert.equal("apiKey" in canvas || "deploy" in canvas, false);
+    const { id, url } = canvas;
     assert.equal(new URL(url).origin, base);
     await call(client, "set_capabilities", { id, backendEnabled: true, kv: true });
     await call(client, "deploy_canvas", {

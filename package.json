@@ -24,6 +24,7 @@
     "dev:stop": "node scripts/dev-stop.mjs",
     "dev:restart": "node scripts/dev-stop.mjs && node --env-file-if-exists=.env scripts/dev.mjs",
     "build": "pnpm -r build",
+    "benchmark:mcp": "pnpm --filter @canvas-drop/server exec tsx scripts/benchmark-mcp.ts",
     "test": "node scripts/test-runner.mjs full",
     "test:handoff": "node scripts/test-handoff.mjs && pnpm test:journey",
     "test:journey": "pnpm --filter @canvas-drop/server exec tsx scripts/test-journey.mjs",
