@@ -648,6 +648,17 @@ describe("decideCanvasAccess — internal capture principal", () => {
     versionId: "v1",
   });
 
+  it.each(["v2", null])(
+    "rejects a stale capture after the live version changes to %s",
+    (currentVersionId) => {
+      expect(
+        decideCanvasAccess(canvas({ currentVersionId, access: "public_link" }), capture(), NOW, {
+          publicEnabled: true,
+        }),
+      ).toMatchObject({ action: "deny", status: 404 });
+    },
+  );
+
   it("allows capture of its OWN canvas at every access rung (private/gated included)", () => {
     for (const access of ["private", "specific_people", "whole_org", "public_link"] as const) {
       expect(decideCanvasAccess(canvas({ access }), capture("cv1"), NOW)).toEqual({

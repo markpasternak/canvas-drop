@@ -193,6 +193,26 @@ describe.each(DIALECTS)("screenshotsRepository (%s)", (dialect) => {
 
   // Review #2 regression: a completion for a row that was coalesced (republished) since
   // it was claimed must be a no-op, so the superseding version stays pending + captured.
+  it("retargets only the active lease, without exposing a missing cover", async () => {
+    await jobs.enqueue(canvasId, V1);
+    const claimed = await jobs.claimNext(Date.now(), 0);
+    if (!claimed) throw new Error("expected a lease");
+    await jobs.retarget(claimed, V2);
+    expect(await jobs.findByCanvas(canvasId)).toMatchObject({
+      status: "pending",
+      versionId: V2,
+      attempts: 0,
+      leasedAt: null,
+    });
+    expect(await jobs.doneCanvasIds([canvasId])).toEqual([]);
+    const newer = await jobs.claimNext(Date.now() + 1, 0);
+    if (!newer) throw new Error("expected the new lease");
+    await jobs.retarget(claimed, null);
+    expect((await jobs.findByCanvas(canvasId))?.status).toBe("running");
+    await jobs.retarget(newer, null);
+    expect(await jobs.findByCanvas(canvasId)).toBeNull();
+  });
+
   it("markDone is a lease-guarded no-op when the row was re-enqueued since claim", async () => {
     await jobs.enqueue(canvasId, V1);
     const claimed = await jobs.claimNext(Date.now(), Date.now() - 30_000); // running @ V1

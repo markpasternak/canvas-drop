@@ -6,8 +6,10 @@ import { canvasesRepository } from "../db/repositories/canvases.js";
 import { screenshotsRepository } from "../db/repositories/screenshots.js";
 import { usersRepository } from "../db/repositories/users.js";
 import { makeTestDb } from "../db/testing.js";
+import { memStorage } from "../storage/mem.js";
 import type { CaptureResult } from "./capture.js";
-import { type CaptureBrowser, screenshotWorker } from "./worker.js";
+import { clearCustomCover, readGatedCover, uploadCover } from "./custom-preview.js";
+import { type CaptureBrowser, type ScreenshotWorkerDeps, screenshotWorker } from "./worker.js";
 
 const silent = pino({ level: "silent" });
 const VERSION = "0190b000-0000-7000-8000-0000000000a1";
@@ -52,7 +54,10 @@ describe("screenshotWorker (plan 004 / U5)", () => {
     await client?.close();
   });
 
-  async function setup(config: Config) {
+  async function setup(
+    config: Config,
+    overrides: Partial<Pick<ScreenshotWorkerDeps, "capture" | "storage" | "launchBrowser">> = {},
+  ) {
     client = await makeTestDb("sqlite");
     const users = usersRepository(client);
     const canvases = canvasesRepository(client);
@@ -64,6 +69,7 @@ describe("screenshotWorker (plan 004 / U5)", () => {
       isAdmin: false,
     });
     const canvas = await canvases.create({ ownerId: user.id, slug: "s", apiKeyHash: "k" });
+    await canvases.setCurrentVersion(canvas.id, VERSION);
     const puts: string[] = [];
     const browser = fakeBrowser();
     let enabled = true;
@@ -77,6 +83,7 @@ describe("screenshotWorker (plan 004 / U5)", () => {
       launchBrowser: browser.launch,
       capture: async () => fakeRenditions(),
       log: silent,
+      ...overrides,
     });
     return {
       jobs,
@@ -90,6 +97,102 @@ describe("screenshotWorker (plan 004 / U5)", () => {
       },
     };
   }
+
+  it.each(["launch", "open", "close"])(
+    "recovers from a stalled browser %s and processes the next job",
+    async (stage) => {
+      const fake = fakeBrowser();
+      let attempts = 0;
+      const stalled = new Promise<never>(() => {});
+      const { jobs, canvasId, worker } = await setup(
+        cfg({ CANVAS_DROP_SCREENSHOTS_TIMEOUT_MS: "200" }),
+        {
+          launchBrowser: async () => {
+            attempts++;
+            const instance = await fake.launch();
+            if (attempts !== 1) return instance;
+            if (stage === "launch") return stalled;
+            const open = instance.newContext.bind(instance);
+            instance.newContext = async () => {
+              if (stage === "open") return stalled;
+              return { ...(await open()), close: async () => stalled };
+            };
+            return instance;
+          },
+        },
+      );
+      await jobs.enqueue(canvasId, VERSION);
+      await worker.tick();
+      expect((await jobs.findByCanvas(canvasId))?.status).toBe(
+        stage === "close" ? "done" : "pending",
+      );
+      await jobs.enqueue(canvasId, VERSION);
+      await worker.tick();
+      expect(attempts).toBe(2);
+      expect((await jobs.findByCanvas(canvasId))?.status).toBe("done");
+    },
+  );
+
+  it("drops a frame if the canvas is republished during capture", async () => {
+    const { jobs, canvases, canvasId, worker, puts } = await setup(cfg(), {
+      capture: async () => {
+        await canvases.setCurrentVersion(canvasId, "0190b000-0000-7000-8000-0000000000a2");
+        return fakeRenditions();
+      },
+    });
+    await jobs.enqueue(canvasId, VERSION);
+    await worker.tick();
+    expect(puts).toEqual([]);
+    expect(await jobs.doneCanvasIds([canvasId])).toEqual([]);
+    expect(await jobs.findByCanvas(canvasId)).toMatchObject({
+      status: "pending",
+      versionId: "0190b000-0000-7000-8000-0000000000a2",
+    });
+    await worker.tick();
+    expect(await jobs.doneCanvasIds([canvasId])).toEqual([canvasId]);
+  });
+
+  it("keeps all custom renditions when an upload races a slow automatic write", async () => {
+    const storage = memStorage();
+    let notify!: () => void;
+    let resume!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      notify = resolve;
+    });
+    const paused = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const { jobs, canvases, canvasId, worker } = await setup(cfg(), {
+      storage: {
+        put: async (key, data, options) => {
+          notify();
+          await paused;
+          return storage.put(key, data, options);
+        },
+      },
+    });
+    await jobs.enqueue(canvasId, VERSION);
+    const tick = worker.tick();
+    await entered;
+    const chosen = new Uint8Array([9]);
+    const upload = uploadCover({ storage, canvases }, canvasId, {
+      og: chosen,
+      card: chosen,
+      thumb: chosen,
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    resume();
+    const [, custom] = await Promise.all([tick, upload]);
+    expect(custom.previewMode).toBe("custom");
+    expect(await readGatedCover({ storage, canvases }, custom)).toEqual(chosen);
+    for (const key of await storage.list("screenshots/"))
+      expect(await storage.get(key)).toEqual(chosen);
+    await clearCustomCover({ storage, canvases }, custom);
+    await jobs.enqueue(canvasId, VERSION);
+    await worker.tick();
+    expect(await storage.get(`screenshots/${canvasId}/og.webp`)).toEqual(fakeRenditions().og);
+    expect(await readGatedCover({ storage, canvases }, custom)).toBeNull();
+  });
 
   it("captures a pending job: stores all renditions, marks done, opens+closes a context", async () => {
     const { jobs, canvasId, puts, browser, worker } = await setup(cfg());
@@ -133,6 +236,7 @@ describe("screenshotWorker (plan 004 / U5)", () => {
       isAdmin: false,
     });
     const canvas = await canvases.create({ ownerId: user.id, slug: "s", apiKeyHash: "k" });
+    await canvases.setCurrentVersion(canvas.id, VERSION);
     const puts: string[] = [];
     const worker = screenshotWorker({
       config: cfg(),
@@ -176,13 +280,15 @@ describe("screenshotWorker (plan 004 / U5)", () => {
       isAdmin: false,
     });
     const canvas = await canvases.create({ ownerId: user.id, slug: "s", apiKeyHash: "k" });
+    await canvases.setCurrentVersion(canvas.id, VERSION);
     const browser = fakeBrowser();
+    const writes: string[] = [];
     const worker = screenshotWorker({
       config: cfg({ CANVAS_DROP_SCREENSHOTS_MAX_ATTEMPTS: "1" }),
       enabled: async () => true,
       jobs,
       canvases,
-      storage: { put: async () => {} },
+      storage: { put: async (key) => void writes.push(key) },
       captureUrlFor: () => "http://127.0.0.1:9999/c/s/",
       launchBrowser: browser.launch,
       capture: async () => {
@@ -193,6 +299,7 @@ describe("screenshotWorker (plan 004 / U5)", () => {
     await jobs.enqueue(canvas.id, VERSION);
     await worker.tick();
     expect((await jobs.findByCanvas(canvas.id))?.status).toBe("failed");
+    expect(writes).toEqual([]); // All three previous renditions survive a failed render.
     expect(browser.state.closed).toBe(1); // recycled after the failure
   });
 
@@ -206,7 +313,7 @@ describe("screenshotWorker (plan 004 / U5)", () => {
     expect(browser.state.closed).toBe(1);
 
     // A second job relaunches a fresh browser.
-    await jobs.enqueue(canvasId, "0190b000-0000-7000-8000-0000000000a2");
+    await jobs.enqueue(canvasId, VERSION);
     await worker.tick();
     expect(browser.state.launches).toBe(2);
   });
@@ -223,6 +330,7 @@ describe("screenshotWorker (plan 004 / U5)", () => {
       isAdmin: false,
     });
     const canvas = await canvases.create({ ownerId: user.id, slug: "s", apiKeyHash: "k" });
+    await canvases.setCurrentVersion(canvas.id, VERSION);
     let launchAttempts = 0;
     const worker = screenshotWorker({
       config: cfg(),

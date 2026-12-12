@@ -185,7 +185,7 @@ export function decideCanvasAccess(
   // canvas can be captured for its authenticated dashboard cover. No primitive
   // elevation: neutering happens in the capture engine (U4), not here.
   if (principal.kind === "capture") {
-    return principal.canvasId === canvas.id
+    return principal.canvasId === canvas.id && principal.versionId === canvas.currentVersionId
       ? { action: "allow", needsPasswordGate: false, staticOnly: false }
       : { action: "deny", status: 404, reason: "not_found" };
   }

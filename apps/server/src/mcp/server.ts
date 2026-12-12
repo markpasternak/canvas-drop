@@ -53,7 +53,7 @@ import {
   removeCanvasAlias,
   renameCanvasSlug,
 } from "../canvas/slug-aliases.js";
-import { blobKey, SCREENSHOT_RENDITIONS, screenshotKey } from "../canvas/storage-keys.js";
+import { blobKey } from "../canvas/storage-keys.js";
 import { canvasUrl, deployEndpoints } from "../canvas/url.js";
 import { fetchCanvasUsage } from "../canvas/usage-stats.js";
 import {
@@ -87,7 +87,12 @@ import type { Logger } from "../log/logger.js";
 import { searchPersonSuggestions } from "../people/search.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import { encodeRenditions, PREVIEW_UPLOAD_MAX_BYTES } from "../screenshots/capture.js";
-import { deletePreviewRenditions, keepScreenshotAsCover } from "../screenshots/custom-preview.js";
+import {
+  applyPreviewSettings,
+  clearCustomCover,
+  keepScreenshotAsCover,
+  uploadCover,
+} from "../screenshots/custom-preview.js";
 import {
   type PreviewHintDeps,
   previewVisible,
@@ -1623,14 +1628,24 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
         }
       }
 
-      let updated = cv;
       const passwordHash = await hashPasswordMutation(password);
-      if (password !== undefined || Object.keys(patch).length > 0 || viewerTeamIds !== undefined) {
-        updated = (await deps.canvases.updateSettingsAtomic(cv.id, patch, {
-          passwordHash,
-          viewerTeamIds,
-        })) as Canvas;
-      }
+      const { canvas: updated, recapture } = await applyPreviewSettings(
+        deps,
+        cv.id,
+        patch.previewMode,
+        async () => {
+          if (
+            password === undefined &&
+            Object.keys(patch).length === 0 &&
+            viewerTeamIds === undefined
+          )
+            return cv;
+          return (await deps.canvases.updateSettingsAtomic(cv.id, patch, {
+            passwordHash,
+            viewerTeamIds,
+          })) as Canvas;
+        },
+      );
       if (password !== undefined) {
         deps.audit.recordAudit({
           action: "password_change",
@@ -1639,19 +1654,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
           meta: { cleared: password === null },
         });
       }
-      // Leaving `custom` for auto/off drops the owner-uploaded renditions (mirrors the
-      // dashboard's DELETE /:id/preview), else they orphan and serve.ts would hand the
-      // stale custom image back under `auto`. Agent-native parity with the HTTP path.
-      if (
-        cv.previewMode === "custom" &&
-        (patch.previewMode === "auto" || patch.previewMode === "off")
-      ) {
-        await deletePreviewRenditions(deps.storage, cv.id);
-      }
-      // Back to `auto`: capture the live version now (parity with the HTTP path).
-      if (cv.previewMode !== "auto" && updated.previewMode === "auto") {
-        await deps.engine.recapture(updated);
-      }
+      if (recapture) await deps.engine.recapture(updated);
       const discoverabilityChanged =
         patch.discoverability !== undefined && patch.discoverability !== cv.discoverability;
       // The link-preview opt-in decides what a gated canvas reveals to link unfurlers.
@@ -1745,10 +1748,8 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
       }
       if (image === undefined) {
         // Clear is custom-only — never delete a legitimately auto-captured screenshot.
-        if (cv.previewMode !== "custom") return ok(await viewWithIdentity(cv, gate.role));
-        await deletePreviewRenditions(deps.storage, cv.id);
-        const updated = await deps.canvases.updateSettings(cv.id, { previewMode: "auto" });
-        // Capture a fresh screenshot now instead of at the next publish.
+        const { canvas: updated, changed } = await clearCustomCover(deps, cv);
+        if (!changed) return ok(await viewWithIdentity(updated, gate.role));
         await deps.engine.recapture(updated);
         deps.audit.recordAudit({
           action: "settings_update",
@@ -1775,12 +1776,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
         deps.log.warn({ err, canvasId: cv.id }, "set_canvas_preview encodeRenditions failed");
         return fail("INVALID_IMAGE: could not read that image");
       }
-      for (const r of SCREENSHOT_RENDITIONS) {
-        await deps.storage.put(screenshotKey(cv.id, r), renditions[r], {
-          contentType: "image/webp",
-        });
-      }
-      const updated = await deps.canvases.updateSettings(cv.id, { previewMode: "custom" });
+      const updated = await uploadCover(deps, cv.id, renditions);
       deps.audit.recordAudit({
         action: "settings_update",
         actorId: caller.userId,

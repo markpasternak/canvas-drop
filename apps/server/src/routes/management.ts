@@ -56,7 +56,6 @@ import {
   renameCanvasSlug,
   type SlugChangeError,
 } from "../canvas/slug-aliases.js";
-import { SCREENSHOT_RENDITIONS, screenshotKey } from "../canvas/storage-keys.js";
 import { canvasUrl } from "../canvas/url.js";
 import { fetchCanvasUsage } from "../canvas/usage-stats.js";
 import {
@@ -88,7 +87,12 @@ import type { AppEnv } from "../http/types.js";
 import type { InviteService } from "../invites/service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import { encodeRenditions, PREVIEW_UPLOAD_MAX_BYTES } from "../screenshots/capture.js";
-import { deletePreviewRenditions, keepScreenshotAsCover } from "../screenshots/custom-preview.js";
+import {
+  applyPreviewSettings,
+  clearCustomCover,
+  keepScreenshotAsCover,
+  uploadCover,
+} from "../screenshots/custom-preview.js";
 import {
   type PreviewHintDeps,
   previewVisible,
@@ -969,14 +973,24 @@ export function managementRoutes(deps: ManagementDeps) {
       }
     }
 
-    let updated = cv;
     const passwordHash = await hashPasswordMutation(password);
-    if (password !== undefined || Object.keys(patch).length > 0 || viewerTeamIds !== undefined) {
-      updated = (await deps.canvases.updateSettingsAtomic(cv.id, patch, {
-        passwordHash,
-        viewerTeamIds,
-      })) as Canvas;
-    }
+    const { canvas: updated, recapture } = await applyPreviewSettings(
+      deps,
+      cv.id,
+      patch.previewMode,
+      async () => {
+        if (
+          password === undefined &&
+          Object.keys(patch).length === 0 &&
+          viewerTeamIds === undefined
+        )
+          return cv;
+        return (await deps.canvases.updateSettingsAtomic(cv.id, patch, {
+          passwordHash,
+          viewerTeamIds,
+        })) as Canvas;
+      },
+    );
     if (password !== undefined) {
       deps.audit.recordAudit({
         action: "password_change",
@@ -985,22 +999,7 @@ export function managementRoutes(deps: ManagementDeps) {
         meta: { cleared: password === null },
       });
     }
-    // Leaving `custom` for auto/off through the settings API (or MCP update_canvas) must
-    // drop the owner-uploaded renditions, exactly as DELETE /:id/preview does — otherwise
-    // they orphan in storage and serve.ts would hand the stale custom image back under
-    // `auto`. The dedicated DELETE endpoint owns the custom→auto UI path; this covers the
-    // API/agent path that sets previewMode directly.
-    if (
-      cv.previewMode === "custom" &&
-      (patch.previewMode === "auto" || patch.previewMode === "off")
-    ) {
-      await deletePreviewRenditions(deps.storage, cv.id);
-    }
-    // Back to `auto` (from custom or off): capture the live version now rather than
-    // waiting for the next publish, so the cover isn't left empty or stale.
-    if (cv.previewMode !== "auto" && updated.previewMode === "auto") {
-      await deps.engine.recapture(updated);
-    }
+    if (recapture) await deps.engine.recapture(updated);
     const discoverabilityChanged =
       patch.discoverability !== undefined && patch.discoverability !== cv.discoverability;
     // The link-preview opt-in decides what a gated canvas reveals to link unfurlers.
@@ -1378,12 +1377,7 @@ export function managementRoutes(deps: ManagementDeps) {
     } catch {
       return c.json({ code: "INVALID_IMAGE", message: "could not read that image" }, 400);
     }
-    for (const rendition of SCREENSHOT_RENDITIONS) {
-      await deps.storage.put(screenshotKey(cv.id, rendition), renditions[rendition], {
-        contentType: "image/webp",
-      });
-    }
-    const updated = await deps.canvases.updateSettings(cv.id, { previewMode: "custom" });
+    const updated = await uploadCover(deps, cv.id, renditions);
     deps.audit.recordAudit({
       action: "settings_update",
       actorId: c.get("user").id,
@@ -1421,11 +1415,8 @@ export function managementRoutes(deps: ManagementDeps) {
   app.delete("/:id/preview", sameOrigin, async (c) => {
     const cv = await mutableCanvas(c);
     if (cv instanceof Response) return cv;
-    if (cv.previewMode !== "custom") return c.json(await canvasView(cv, roleOf(c)));
-    await deletePreviewRenditions(deps.storage, cv.id);
-    const updated = await deps.canvases.updateSettings(cv.id, { previewMode: "auto" });
-    // Capture a fresh screenshot of the live version now; otherwise the canvas has no
-    // cover at all until its next publish.
+    const { canvas: updated, changed } = await clearCustomCover(deps, cv);
+    if (!changed) return c.json(await canvasView(updated, roleOf(c)));
     await deps.engine.recapture(updated);
     deps.audit.recordAudit({
       action: "settings_update",

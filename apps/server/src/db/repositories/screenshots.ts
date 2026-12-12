@@ -101,6 +101,33 @@ export function screenshotsRepository(client: DbClient) {
         .where(and(eq(t.id, id), eq(t.status, "running"), eq(t.leasedAt, leasedAt)));
     },
 
+    /** Discard an obsolete capture lease, or aim it at a different live version.
+     *  Never overwrite a newer publish or claim. No screenshot was written. */
+    async retarget(job: ScreenshotJob, versionId: string | null): Promise<void> {
+      if (job.leasedAt === null) return;
+      const owned = and(
+        eq(t.id, job.id),
+        eq(t.versionId, job.versionId),
+        eq(t.status, "running"),
+        eq(t.leasedAt, job.leasedAt),
+      );
+      if (!versionId) {
+        await db.delete(t).where(owned);
+        return;
+      }
+      await db
+        .update(t)
+        .set({
+          status: "pending",
+          versionId,
+          attempts: 0,
+          leasedAt: null,
+          lastError: null,
+          updatedAt: Date.now(),
+        })
+        .where(owned);
+    },
+
     /**
      * Record a failed attempt: back to `pending` (cleared lease) while
      * `attempts < maxAttempts`, else terminal `failed` with the error recorded.
