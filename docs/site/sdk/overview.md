@@ -83,12 +83,11 @@ and three of them also depend on an operator setting for the instance:
 A call to anything that is off throws `CapabilityDisabledError` (code
 `CAPABILITY_DISABLED`, status 403). Its `.hint` (also its `.message`) names the
 gate that failed, the master switch, the feature toggle, or the operator
-setting, and how to open it. Two share states close the whole API no matter how
-the switches are set; both skip the owner and editors:
+setting, and how to open it. Check how the viewer opened the canvas too.
 
-- **Public link**: every viewer who is not the owner or an editor, signed in or
-  not, gets `STATIC_ONLY` (403) from every primitive; the owner and editors keep
-  the full API.
+- **Public link** restricts visitors relying on the link alone to static files and
+  explicitly approved [public Connections](/docs/sdk/connections#public-connections-opt-in). Other primitives return `STATIC_ONLY` (403).
+  Direct and team access still apply.
 - **Password**: on a password-protected canvas the API answers
   `PASSWORD_REQUIRED` (403) until the viewer has passed the password gate on the
   canvas page itself; the owner and editors are never prompted.

@@ -32,6 +32,8 @@ export default defineConfig({
       "/api": { target: API_TARGET, changeOrigin: false },
       "/auth": { target: API_TARGET, changeOrigin: false },
       "/v1": { target: API_TARGET, changeOrigin: false },
+      // The script used in the docs examples lives on the canvas server.
+      "/sdk/": { target: API_TARGET, changeOrigin: false },
       // The public docs surface is server-rendered by Hono (`/docs/*`, `/llms.txt`,
       // `/skill.zip`), NOT a SPA route. Without these, the dashboard's "Docs" link
       // falls through to the SPA's catch-all 404 in dev. (Prod is fine — there the
@@ -43,6 +45,8 @@ export default defineConfig({
       // Hono too (not SPA routes), so the sign-out redirect and the "view landing"
       // link resolve in dev instead of hitting the SPA's catch-all 404.
       "/welcome": { target: API_TARGET, changeOrigin: false },
+      "/fonts/": { target: API_TARGET, changeOrigin: false },
+      "^/(privacy|terms)(?:[/?]|$)": { target: API_TARGET, changeOrigin: false },
       "/og.png": { target: API_TARGET, changeOrigin: false },
     },
   },

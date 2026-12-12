@@ -668,6 +668,8 @@ const HINTS: Record<string, string> = {
 };
 
 export class ApiError extends Error {
+  /** Server delay for management requests, in seconds. Absent for untrusted or invalid hints. */
+  retryAfterSeconds?: number;
   constructor(
     public readonly code: string,
     message: string,
@@ -740,7 +742,13 @@ function errorFromBody(status: number, statusText: string, text: string): ApiErr
 }
 
 async function parseError(res: Response): Promise<ApiError> {
-  return errorFromBody(res.status, res.statusText, await res.text().catch(() => ""));
+  const error = errorFromBody(res.status, res.statusText, await res.text().catch(() => ""));
+  const delay = res.headers.get("Retry-After");
+  if (res.status === 429 && error.code === "rate_limited" && delay && /^\d+$/.test(delay)) {
+    const seconds = Number(delay);
+    if (seconds >= 1 && seconds <= 60) error.retryAfterSeconds = seconds;
+  }
+  return error;
 }
 
 /**

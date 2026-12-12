@@ -83,10 +83,12 @@ flowchart TD
     Member --> Access{Canvas access decision, per request}
     Anon --> Access
     Access -->|owner or editor| Full[Canvas + primitives]
-    Access -->|rung admits| PwGate{Password set?}
+    Access -->|listed person or team, or eligible org member| PwGate{Password set?}
     PwGate -->|no| Full
     PwGate -->|yes| Gate2[Password gate] --> Full
-    Access -->|public_link, not owner or editor| Static[Static files only]
+    Access -->|public link alone| Locks{Password and expiry checks pass?}
+    Locks -->|yes| Static[Static files and approved public Connections]
+    Locks -->|no| Closed[Password prompt or expired link]
     Access -->|no route in| NotFound[404]
 ```
 

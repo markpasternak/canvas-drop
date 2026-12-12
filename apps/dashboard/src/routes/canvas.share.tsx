@@ -872,7 +872,7 @@ const RUNGS: {
   {
     value: "public_link",
     label: "Public link",
-    hint: "Anyone with the link can view it (static only, no backend). People and teams above keep their full access. Admins can turn this off.",
+    hint: "Anyone with the link can view the files. Public visitors can use only the Connections an admin explicitly makes public. People and teams above keep their access.",
     adminGated: true,
   },
 ];

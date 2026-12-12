@@ -2,7 +2,7 @@
 
 Enable Backend and Key-value storage (`set_capabilities` with `backendEnabled`
 and `kv` true), then deploy this static file as `index.html`. Share with named
-signed-in people/teams or Whole org. Public-link viewers are static-only.
+signed-in people/teams or Whole org. Public link access alone cannot save a response.
 
 Each viewer owns one current response and can update or withdraw it. Owners and
 editors can review responses and explicitly publish validated totals. Other

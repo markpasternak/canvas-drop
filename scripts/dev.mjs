@@ -22,15 +22,12 @@
 import { spawn, spawnSync } from "node:child_process";
 import { unlinkSync, writeFileSync } from "node:fs";
 
-// Populate a FRESH dev build with realistic sample canvases so the dashboard +
-// gallery look like the real thing on first boot (the data behind the marketing
-// screenshots). `--if-empty` makes this a no-op once data exists, so repeated
-// `pnpm dev` runs never reseed or duplicate. Opt out with CANVAS_DROP_DEV_SEED=0;
-// it only runs against the SQLite dev DB (the seed guards other drivers itself).
+// Use working examples on first boot. Keep empty volume fixtures opt-in via
+// pnpm seed:canvases. The seed checks the dev profile and skips populated DBs.
 if (process.env.CANVAS_DROP_DEV_SEED !== "0") {
   const seed = spawnSync(
     "pnpm",
-    ["--filter", "@canvas-drop/server", "exec", "tsx", "scripts/seed-canvases.ts", "--if-empty"],
+    ["--filter", "@canvas-drop/server", "exec", "tsx", "scripts/seed-demo-apps.ts", "--first-run"],
     { stdio: "inherit" },
   );
   if (seed.status !== 0) {

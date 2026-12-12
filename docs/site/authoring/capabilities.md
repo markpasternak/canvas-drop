@@ -165,14 +165,13 @@ realtime is turned off is closed with `4403` too. The SDK turns both into the
 same `CapabilityDisabledError` and does not reconnect. See
 [error codes](/docs/api/errors) for the full list.
 
-## Public links are static-only
+## Backend access through a public link
 
-On the **Public link** rung (`public_link`) the server serves the canvas's files
-to anyone with the URL and refuses every primitive with `403 STATIC_ONLY` for
-everyone except the canvas's owner and editors. Signed-in org members are
-refused too. The Backend tab shows a warning when a public-link canvas has its
-backend on. If the canvas needs a backend for its audience, share it on a more
-restricted rung; see [Sharing & access](/docs/authoring/sharing).
+Visitors relying on **Public link** can view the page and its assets. Signing in alone gives them the same access. An administrator can explicitly approve [public Connections](/docs/sdk/connections#public-connections-opt-in) for this canvas. Other backend features, including identity, stay closed to public visitors.
+
+Owners, editors and people with direct or team access keep their own permissions. The canvas’s enabled features and resource policies still apply.
+
+See [Sharing & access](/docs/authoring/sharing#public-links).
 
 ## Authoring
 
@@ -240,7 +239,7 @@ an interactive audience to use that backend. **Authoring access** works the same
 way for page-driven authoring, but defaults to **All signed-in viewers** so
 existing canvases keep working; choose **Owners and editors** to limit creating,
 updating, listing and unpublishing shares from this page to the canvas's
-managers. Public links remain static-only for viewers. An audience choice cannot
+managers. Public visitors need a separate admin grant for each public Connection. An audience choice cannot
 enable a disabled feature, supply an AI key, grant a Connection profile, or
 bypass quotas and legacy guest restrictions.
 

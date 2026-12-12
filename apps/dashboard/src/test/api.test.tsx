@@ -46,6 +46,21 @@ afterEach(() => {
 });
 
 describe("api error handling", () => {
+  it.each([
+    ["rate_limited", "60", 60],
+    ["rate_limited", "0", undefined],
+    ["rate_limited", "300", undefined],
+    ["rate_limited", "oops", undefined],
+    ["other", "30", undefined],
+  ] as const)("reads a bounded management delay for %s / %s", async (code, delay, seconds) => {
+    const response = jsonResponse({ error: code }, 429);
+    response.headers.set("Retry-After", delay);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    await expect(api.getDraft("c1")).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: seconds,
+    });
+  });
   it("maps the custom-slug error codes to actionable hints (not raw statusText)", () => {
     // Server returns { error: "slug_taken" } / { error: "invalid_slug" } with no message,
     // so without a HINTS entry the race-loser would see "Conflict"/"Bad Request" (plan 004).

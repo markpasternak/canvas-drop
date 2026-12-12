@@ -77,7 +77,7 @@ bypass here: they face the rung and the gate like any other member.
 | `OWNER_ONLY` | 404 | The viewer has no route in: not on the people-and-teams list (directly or through a team) and not admitted by General access — Restricted, Whole org as a non-member (or, under tenancy, a member of another org), or Public link while public links are off for the instance or for the owner. |
 | `SHARE_EXPIRED` | 404 | The share's expiry has passed (for anyone but the owner and editors). |
 | `PASSWORD_REQUIRED` | 403 | A shared canvas with a password set and no valid `__canvasdrop_gate` cookie. The gate that sets the cookie lives on the canvas page, not under `/v1/c/`; this API only checks it. Guests skip the gate. |
-| `STATIC_ONLY` | 403 | Public link canvas and the viewer is not the owner or an editor. Applies to signed-in members as well as anonymous visitors: the whole runtime API is closed. Body: `{"code":"STATIC_ONLY","message":"This canvas is public and static-only."}`. |
+| `STATIC_ONLY` | 403 | The caller relies on Public link access alone. Direct and team grants still apply. Explicitly approved [public Connections](/docs/sdk/connections#public-connections-opt-in) are the sole runtime exception. Body: `{"code":"STATIC_ONLY","message":"This canvas is public and static-only."}`. |
 
 A guest principal reaches the handlers as a synthetic user whose `id` is
 `guest:<inviteId>`, never as an admin and never able to publish public links.

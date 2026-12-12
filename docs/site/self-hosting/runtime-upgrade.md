@@ -75,8 +75,7 @@ code until reload; changing server permissions takes effect immediately.
 Before deployment, inventory enabled-backend canvases and inspect their authored
 code for the patterns above. Include team/direct viewers, whole-org viewers and
 retained guest sessions. A canvas author chooses which audience policies to opt
-in; a capability switch alone does not do it. Public-link viewers remain
-static-only. Verify a viewer and editor account against each affected app before
+in; a capability switch alone does not do it. Public visitors get static files and explicitly approved [public Connections](/docs/sdk/connections#public-connections-opt-in). Verify a viewer and editor account against each affected app before
 publishing its updated version.
 
 After an approved deployment, check the access and application error signals for

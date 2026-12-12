@@ -161,7 +161,7 @@ export default function AdminActivity() {
           />
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
             <p className="text-muted">
-              {activity.data.total} changes · Page {page}
+              {activity.data.total} {activity.data.total === 1 ? "change" : "changes"} · Page {page}
             </p>
             <div className="flex gap-2">
               <Button

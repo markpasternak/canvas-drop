@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { strToU8, zipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/Toast.js";
-import { api } from "../lib/api.js";
+import { ApiError, api } from "../lib/api.js";
 import { clearCreateRecovery } from "../lib/create-recovery.js";
 import { ThemeProvider } from "../lib/theme.js";
 import { routeTree } from "../router.js";
@@ -145,6 +145,7 @@ describe("draft-first creation and recovery", () => {
       "PUT /api/canvases/c1/draft/file",
     ]);
     expect(screen.getByText("Acme")).toBeVisible();
+    expect(screen.getByText(/^1 file ·/)).toBeVisible();
     expect(screen.getByText(/index.html/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Review and publish" }));
     const dialog = await screen.findByRole("dialog", { name: "Review before publishing" });
@@ -154,7 +155,11 @@ describe("draft-first creation and recovery", () => {
     expect(within(dialog).getByText(/Publication happens first/)).toBeVisible();
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish canvas" }));
     expect(await screen.findByRole("heading", { name: "Your canvas is published" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Go to canvas" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Manage canvas" })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Open live canvas/ })).toHaveAttribute(
+      "href",
+      CANVAS.url,
+    );
     expect(
       calls.filter((c) => c.path.endsWith("/publish") || c.method === "PATCH").map((c) => c.path),
     ).toEqual(["/api/canvases/c1/publish", "/api/canvases/c1/settings"]);
@@ -276,6 +281,46 @@ describe("draft-first creation and recovery", () => {
     expect(upload.mock.calls.find((call) => call[1] === "assets/photo.bin")?.[2].size).toBe(
       21 * 1024 * 1024,
     );
+  });
+  it("resumes only the throttled write, keeping the draft unpublished", async () => {
+    const calls = mockFetch();
+    const throttle = new ApiError("rate_limited", "Too Many Requests", undefined, 429);
+    throttle.retryAfterSeconds = 1;
+    const upload = vi
+      .spyOn(api, "uploadDraftFile")
+      .mockResolvedValueOnce(DRAFT)
+      .mockRejectedValueOnce(throttle)
+      .mockResolvedValue(DRAFT);
+    renderNew("/new?method=upload");
+    await screen.findByRole("button", { name: "Choose files" });
+    chooseFiles([new File(["html"], "index.html"), new File(["css"], "styles.css")]);
+    await userEvent.click(screen.getByRole("button", { name: "Create draft" }));
+    expect(await screen.findByText(/Saved 1 of 2 files/)).toBeVisible();
+    expect(screen.queryByText(/Nothing has been uploaded/)).toBeNull();
+    expect(upload).toHaveBeenCalledTimes(2);
+    await screen.findByRole("heading", { name: "Your draft is ready" });
+    expect(upload.mock.calls.map(([id, path, , hash]) => [id, path, hash])).toEqual([
+      ["c1", "index.html", "none"],
+      ["c1", "styles.css", "none"],
+      ["c1", "styles.css", "none"],
+    ]);
+    expect(calls.filter((c) => c.method !== "GET").map((c) => c.path)).toEqual(["/api/canvases"]);
+  });
+  it("allows pausing a rate-limited upload and keeps the saved count", async () => {
+    mockFetch();
+    const throttle = new ApiError("rate_limited", "Too Many Requests", undefined, 429);
+    throttle.retryAfterSeconds = 60;
+    const upload = vi.spyOn(api, "uploadDraftFile").mockRejectedValueOnce(throttle);
+    renderNew("/new?method=upload");
+    await screen.findByRole("button", { name: "Choose files" });
+    chooseFiles([new File(["html"], "index.html")]);
+    expect(screen.getByText(/^1 file ready/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Create draft" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Pause upload" }));
+    expect(await screen.findByText(/Confirmed 0 of 1/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retry draft upload" })).toBeEnabled();
+    expect(screen.queryByText(/Nothing has been uploaded/)).toBeNull();
+    expect(upload).toHaveBeenCalledTimes(1);
   });
   it("retains selected files and reuses the partial draft after an upload failure", async () => {
     const calls = mockFetch();

@@ -2,7 +2,7 @@
 
 A **team** is a named group you share canvases with — the slice between "just me"
 and "everyone." Share a canvas with a team from its **Share** tab, and every member
-can open and use it (full backend, like a member). Manage teams on the **Teams**
+can use it within their role and the canvas’s resource policies. Manage teams on the **Teams**
 page in the dashboard, or over [MCP](/docs/agents/mcp).
 
 A team is one kind of entry under **People and teams with direct access**, next to
@@ -13,7 +13,7 @@ choice:
 | --- | --- |
 | **Restricted** | Nobody beyond the owner, the editors, and the people and teams on the list. |
 | **Whole org** | Anyone signed in to your organization. |
-| **Public link** | Anyone with the URL — static files only while the instance switch is on and the owner account has not been revoked. |
+| **Public link** | Anyone with the URL while public sharing is allowed. Public visitors get files and explicitly approved [public Connections](/docs/sdk/connections#public-connections-opt-in). |
 
 See [Sharing & access](/docs/authoring/sharing) for the full model and the
 password / expiry modifiers.

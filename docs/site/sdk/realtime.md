@@ -136,8 +136,8 @@ type RealtimeMessage = { event: string; data: unknown; from: RealtimeUser & { ca
   the moment of the drop rejects with a `CanvasdropError` (`code:
   "DISCONNECTED"`, `status: 0`) rather than hanging; call it again.
 - A refused upgrade never becomes a socket: the viewer is signed out, has not
-  passed the password gate, cannot see the canvas at its current rung, or is on
-  a Public link canvas (static-only, every primitive refused). The browser
+  passed the password gate, cannot see the canvas at its current rung, or relies on
+  Public link access alone. The browser
   reports each attempt as an ordinary close, so the SDK keeps retrying, backing
   off to the 10 s cap, and no typed error reaches your code.
 - `close()` on the last open channel tears the socket down with a normal close.

@@ -533,6 +533,7 @@ describe("dashboard app", () => {
     renderApp("/missing-dashboard-route");
 
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(document.title).toBe("Page not found — canvas-drop");
     expect(screen.getByText("not_found")).toBeInTheDocument();
     expect(screen.getByText("/missing-dashboard-route")).toBeInTheDocument();
   });

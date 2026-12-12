@@ -151,8 +151,8 @@ Deploy API is unreachable in the demo.
 Two related facts about anonymous traffic. `GET /healthz` is unauthenticated at the app;
 the container health check calls it from inside, so expose it externally only if a
 monitor needs it. And a Public link canvas is only public if the IAP lets anonymous
-requests reach the app: the app serves that rung (static files only) to a request with
-no identity, and nothing else. Behind an IAP that demands sign-in on every host, public
+requests reach the app. Public visitors get static files and explicitly approved
+[public Connections](/docs/sdk/connections#public-connections-opt-in). Behind an IAP that demands sign-in on every host, public
 links land on the IAP's login page.
 
 ## Without an identity-aware proxy: `oidc`

@@ -46,7 +46,7 @@ same order (each entry is `{ status, summary }`; `ErrorCode` is its key type).
 | `CROSS_CANVAS_FORBIDDEN` | 403 | A request targeted another canvas's resources. |
 | `MODEL_NOT_ALLOWED` | 403 | The requested AI model is not in the allow-list. |
 | `DISABLED` | 403 | The canvas has been disabled by an administrator. |
-| `STATIC_ONLY` | 403 | The canvas is a public link (`public_link`): every backend primitive is refused for non-owners. |
+| `STATIC_ONLY` | 403 | The viewer relies on Public link access alone and this operation is unavailable to public visitors. |
 | `GUEST_AI_DISABLED` | 403 | AI is not enabled for a retained legacy guest-session viewer. |
 | `GUEST_AI_CAP` | 429 | The canvas reached its retained legacy guest-session AI spend cap. |
 | `NOT_FOUND` | 404 | The key, file, or canvas does not exist. |
@@ -85,9 +85,8 @@ Five rows need a note:
   return 401 at all: a signed-out request is redirected (302) to the login page.
   The authoring routes return `401 { "code": "NOT_AUTHENTICATED" }` to a retained
   legacy guest session, since only org members can author.
-- `STATIC_ONLY` applies to every caller except the canvas's owner and its
-  editors. A signed-in member gets it on a Public link canvas too, not only an
-  anonymous visitor.
+- Signing in alone does not lift `STATIC_ONLY`. Direct and team access still apply.
+  The only runtime exception for public visitors is explicitly approved [public Connections](/docs/sdk/connections#public-connections-opt-in).
 - `QUOTA_EXCEEDED` is 429 from AI (the body adds `scope`: `user_daily` or
   `canvas_monthly`) and from authoring (`scope`: `user_daily` or `user_total`),
   but **409** when a file upload would exceed the per-canvas byte quota.
