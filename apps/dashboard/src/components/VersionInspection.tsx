@@ -102,7 +102,7 @@ export function VersionInspection({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-h2 text-fg">Inspect v{version.number}</h2>
+          <h2 className="font-semibold text-h2 text-fg">Inspect v{version.number}</h2>
           <p className="mt-1 text-sm text-muted">
             While you inspect, your working draft and current version stay unchanged.
           </p>

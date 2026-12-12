@@ -1,11 +1,18 @@
 import { LOGO_PATHS, SKIN_NAMES } from "@canvas-drop/shared";
 import { describe, expect, it } from "vitest";
 import { renderDocPage } from "../docs/render.js";
+import { BRAND_FONTS } from "./brand.js";
+import { SYSTEM_PAGE_STYLES } from "./error-pages.js";
 import { renderLandingPage } from "./landing-page.js";
 import { renderPrivacyPage, renderTermsPage } from "./legal-pages.js";
 import { siteBrand } from "./site-chrome.js";
 
 describe("public page chrome", () => {
+  it("uses the same self-hosted faces on system screens and the public site", () => {
+    expect(SYSTEM_PAGE_STYLES).toContain(BRAND_FONTS);
+    expect(BRAND_FONTS).toContain("/fonts/geist-latin-wght-normal.woff2");
+    expect(BRAND_FONTS).toContain("/fonts/newsreader-latin-wght-normal.woff2");
+  });
   it.each(SKIN_NAMES)("keeps the logo, navigation and theme controls consistent in %s", (skin) => {
     for (const html of [
       renderLandingPage("https://x", "oidc", false, skin),
@@ -14,6 +21,7 @@ describe("public page chrome", () => {
       renderTermsPage("https://x", skin),
     ]) {
       expect(html).toContain(siteBrand());
+      expect(html).toContain(BRAND_FONTS);
       expect(html).toContain(LOGO_PATHS.frame.d);
       expect(html).toContain('aria-label="Primary"');
       expect(html).toContain('aria-label="Footer"');

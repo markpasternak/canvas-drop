@@ -5,14 +5,12 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
-/* Display-type utility — the active skin's display face (family + weight) for app-chrome
-   titles (page / card / section headings). Tracking stays per-surface (each title keeps
-   its own letter-spacing; page titles opt into the skin's --display-tracking explicitly)
-   so the editorial default is unchanged. Bare prose headings keep the serif content voice
-   (the h1–h4 base rule below). A [data-skin] re-voices every display title at once. */
+/* Only the main page or project title opts into the active skin's display face.
+   The heading level describes the document outline, independent of the font. */
 @utility font-display {
   font-family: var(--font-display);
   font-weight: var(--display-weight);
+  font-optical-sizing: auto;
 }
 
 @layer base {
@@ -41,18 +39,18 @@
     text-rendering: optimizeLegibility;
   }
 
-  /* Editorial serif (Newsreader) carries all headings — the content voice.
-     Controls, labels, meta, and dense data stay sans (set per-component). */
   h1,
   h2,
   h3,
-  h4 {
-    font-family: var(--font-serif);
-    font-optical-sizing: auto;
-    font-weight: 500;
-    letter-spacing: -0.018em;
-    line-height: 1.15;
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    line-height: 1.3;
     margin: 0;
+    overflow-wrap: anywhere;
     text-wrap: balance;
   }
 

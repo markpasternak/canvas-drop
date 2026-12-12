@@ -103,11 +103,12 @@ describe("docs render — design skin", () => {
     expect(html).toContain(':root[data-skin="studio"][data-theme="dark"]');
   });
 
-  it("re-voices headings through --font-display so a skin's display font applies", () => {
+  it("applies the skin display face only to the guide title", () => {
     const html = renderDocPage("", "", "editorial") ?? "";
     // Headings read the skinnable display face (not the hard-coded serif), and the
     // editorial default + the self-hosted display faces are present.
-    expect(html).toContain("font-family: var(--font-display)");
+    expect(html).toContain(".doc h1 { font-family: var(--font-display)");
+    expect(html).toContain("h2, h3, h4 { font-family: var(--font-sans)");
     expect(html).toContain("--font-display: var(--font-serif)");
     expect(html).toContain("/fonts/geist-mono-latin-wght-normal.woff2");
   });

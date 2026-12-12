@@ -62,8 +62,8 @@ identical card grids, modal-as-first-thought.
 3. **Token-first, re-skinnable.** Every color/space/type/radius is a semantic CSS
    variable; any deployment re-skins via tokens, never a redesign. Components
    never hard-code a hex, font, or radius.
-4. **Typography carries the brand.** One excellent open typeface family (Geist +
-   Geist Mono), tight fixed rem scale, generous whitespace. Machine text (slugs,
+4. **Typography carries the brand.** The skin sets the main title. Use
+   Geist for working text, a tight rem scale and generous whitespace. Machine text (slugs,
    URLs, keys, versions) reads as mono identifiers.
 5. **Refined by default, state-complete.** Deliberate empty states that teach,
    skeleton loading not mid-content spinners, motion ≤150ms that conveys state,

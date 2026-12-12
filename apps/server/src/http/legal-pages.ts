@@ -93,9 +93,9 @@ ${SITE_STYLES}
 .legal-nav { display: flex; gap: 1.5rem; border-bottom: 1px solid var(--border); margin-bottom: 2.5rem; }
 .legal-nav a { display: inline-flex; align-items: center; min-height: 44px; padding-block: .5rem; color: var(--muted); text-decoration: none; font-size: .875rem; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .legal-nav a[aria-current="page"] { border-color: var(--accent); color: var(--fg); font-weight: 600; }
-.legal-content h1, .legal-content h2 { font-family: var(--font-display); font-optical-sizing: auto; font-weight: var(--display-weight); letter-spacing: var(--display-tracking); text-wrap: balance; }
+.legal-content h1 { font-family: var(--font-display); font-optical-sizing: auto; font-weight: var(--display-weight); letter-spacing: var(--display-tracking); text-wrap: balance; }
 .legal-content h1 { font-size: clamp(2.5rem, 6vw, 3.5rem); line-height: 1.08; margin: 0 0 .75rem; }
-.legal-content h2 { font-size: 1.5rem; line-height: 1.25; margin: 2.5rem 0 .7rem; }
+.legal-content h2 { font-size: 1.25rem; line-height: 1.25; margin: 2.5rem 0 .7rem; }
 .legal-content .updated { color: var(--muted); font-size: .8125rem; margin: 0 0 1.75rem; }
 .legal-content .intro { font-size: 1.125rem; color: var(--muted); margin: 0 0 2.5rem; padding-bottom: 2rem; border-bottom: 1px solid var(--border); }
 .legal-content p, .legal-content li { color: var(--muted); overflow-wrap: anywhere; }

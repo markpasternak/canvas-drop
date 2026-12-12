@@ -104,7 +104,7 @@ function ThemePane({ theme }: { theme: "light" | "dark" }) {
       data-theme={theme}
       className="flex-1 rounded-xl border border-border bg-canvas p-5 text-fg"
     >
-      <h2 className="mb-4 font-display text-lg capitalize">{theme} mode</h2>
+      <h2 className="mb-4 font-semibold text-lg capitalize">{theme} mode</h2>
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {CASES.map((c) => (
           <li key={c.key} className="space-y-2">

@@ -103,7 +103,7 @@ export function AccountGuard({ children }: { children: ReactNode }) {
   }
   return (
     <main className="mx-auto max-w-lg space-y-4 p-6">
-      <h1 className="text-xl">Your session changed</h1>
+      <h1 className="font-display text-h1">Your session changed</h1>
       <p>This workspace is paused. Reload to continue with the current account.</p>
       {buffer && (
         <>
