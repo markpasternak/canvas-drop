@@ -1497,6 +1497,7 @@ export function managementRoutes(deps: ManagementDeps) {
     const creators = await resolveVersionCreators(deps.users, versions);
     return c.json({
       versions: versions.map((v) => ({
+        versionId: v.id,
         number: v.number,
         source: v.source,
         status: v.status,
@@ -1515,6 +1516,22 @@ export function managementRoutes(deps: ManagementDeps) {
 
   // Download all files in a specific version as a ZIP archive. GET, owner-only,
   // no same-origin guard (browser navigation with cookies triggers the download).
+  app.get("/:id/versions/:number/inspect", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const cv = await managedCanvas(c);
+    if (!cv) return c.json({ error: "not_found" }, 404);
+    const number = Number(c.req.param("number")),
+      id = c.req.query("versionId");
+    if (!id || !Number.isSafeInteger(number) || number < 1)
+      return c.json({ error: "invalid_version" }, 400);
+    try {
+      return c.json(await deps.versionHistory.inspect(cv.id, number, id, c.req.query("path")));
+    } catch (error) {
+      if (error instanceof VersionHistoryError)
+        return c.json({ error: error.code, message: error.message }, 404);
+      throw error;
+    }
+  });
   app.get("/:id/versions/:number/download", async (c) => {
     const cv = await managedCanvas(c);
     if (!cv) return c.json({ error: "not_found" }, 404);

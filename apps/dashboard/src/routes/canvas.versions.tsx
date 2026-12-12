@@ -96,7 +96,7 @@ export default function Versions() {
     <TabContentFrame>
       {inspecting && (
         <VersionInspection
-          key={inspecting.number}
+          key={inspecting.versionId ?? inspecting.number}
           canvasId={id}
           version={inspecting}
           current={versions.find((version) => version.current)}

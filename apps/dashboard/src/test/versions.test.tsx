@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/Toast.js";
+import { changedLines } from "../lib/history-diff.js";
 import { ThemeProvider } from "../lib/theme.js";
 import { routeTree } from "../router.js";
 
@@ -44,6 +45,7 @@ const CANVAS = {
 };
 
 const VERSION = {
+  versionId: "v1",
   number: 1,
   source: "deploy",
   status: "ready",
@@ -357,19 +359,38 @@ describe("Version cleanup selection", () => {
   });
 });
 
+it("bounds work on large changes and keeps exact line numbers for a small edit in a large file", () => {
+  const prefix = "Same\n".repeat(8000);
+  expect(changedLines(prefix + "Capacity 124\nNext", prefix + "Capacity 140\nNext")).toEqual([
+    { number: 8001, symbol: "-", value: "Capacity 124" },
+    { number: 8001, symbol: "+", value: "Capacity 140" },
+  ]);
+  expect(changedLines("one\n".repeat(600), "two\n".repeat(600))).toBeNull();
+  expect(changedLines("unchanged", "unchanged")).toEqual([]);
+  expect(changedLines("a\nb", "a\nnew\nb")).toEqual([{ number: 2, symbol: "+", value: "new" }]);
+});
+
 describe("read-only historical inspection", () => {
   it("compares protected version files without restoring or changing either pointer", async () => {
-    const { zipSync, strToU8 } = await import("fflate");
-    const archive = (html: string) =>
-      new Response(zipSync({ "index.html": strToU8(html) }), {
-        headers: { "content-type": "application/zip" },
-      });
+    const read = (id: string, text: string) => {
+      let inspectCount = 0;
+      return () =>
+        inspectCount++ === 0
+          ? json({
+              versionId: id,
+              files: [
+                { path: "index.html", preview: "text", hash: id, size: 12 },
+                { path: "media.bin", preview: "binary", hash: "large", size: 5000000 },
+              ],
+            })
+          : json({ versionId: id, text, path: "index.html", preview: "text" });
+    };
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
       "GET /api/canvases/c1/versions": () =>
-        json({ versions: [{ ...VERSION, number: 2, current: false }, VERSION] }),
-      "GET /api/canvases/c1/versions/2/download": () => archive("<h1>Previous</h1>"),
-      "GET /api/canvases/c1/versions/1/download": () => archive("<h1>Current</h1>"),
+        json({ versions: [{ ...VERSION, versionId: "v2", number: 2, current: false }, VERSION] }),
+      "GET /api/canvases/c1/versions/2/inspect": read("v2", "<h1>Previous</h1>"),
+      "GET /api/canvases/c1/versions/1/inspect": read("v1", "<h1>Current</h1>"),
     });
     renderVersions();
     const row = (await screen.findByText("v2")).closest("li") as HTMLElement;
@@ -377,10 +398,20 @@ describe("read-only historical inspection", () => {
     expect(
       await screen.findByText(/working draft and current version stay unchanged/),
     ).toBeVisible();
+    const select = await screen.findByRole("combobox", { name: "Version file" });
+    expect(screen.queryByTestId("code-editor")).toBeNull();
+    await userEvent.selectOptions(select, "media.bin");
+    expect(calls.some((c) => c.url.includes("&path="))).toBe(false);
+    await userEvent.selectOptions(select, "index.html");
     await waitFor(() => expect(screen.getByTestId("code-editor")).toHaveValue("<h1>Previous</h1>"));
     await userEvent.click(screen.getByRole("button", { name: "Compare with current v1" }));
     expect(await screen.findByText(/1 changed/)).toBeVisible();
+    expect(await screen.findByText("Changed lines")).toBeVisible();
     expect(screen.getAllByTestId("code-editor")).toHaveLength(2);
+    expect(calls.some((c) => c.url.includes("/download") || c.url.includes("media.bin"))).toBe(
+      false,
+    );
+    expect(calls.filter((c) => c.url.includes("&path=index.html"))).toHaveLength(2);
     expect(calls.every((call) => call.method === "GET")).toBe(true);
     expect(calls.some((call) => /\/draft|\/restore|\/rollback/.test(call.url))).toBe(false);
   });
@@ -389,7 +420,7 @@ describe("read-only historical inspection", () => {
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
       "GET /api/canvases/c1/versions": () => json({ versions: [VERSION] }),
-      "GET /api/canvases/c1/versions/1/download": () => json({ error: "NOT_FOUND" }, 404),
+      "GET /api/canvases/c1/versions/1/inspect": () => json({ error: "NOT_FOUND" }, 404),
     });
     renderVersions();
     await userEvent.click(await screen.findByRole("button", { name: "Inspect" }));
@@ -397,7 +428,7 @@ describe("read-only historical inspection", () => {
     expect(screen.queryByTestId("code-editor")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() =>
-      expect(calls.filter((call) => call.url.endsWith("/download"))).toHaveLength(2),
+      expect(calls.filter((call) => call.url.includes("/inspect?"))).toHaveLength(2),
     );
     expect(calls.every((call) => call.method === "GET")).toBe(true);
   });
