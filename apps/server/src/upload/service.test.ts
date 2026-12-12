@@ -22,6 +22,7 @@ import type { StorageDriver } from "../storage/driver.js";
 import { memStorage } from "../storage/mem.js";
 import { collectImports, type DraftImportRequest, importPrefix } from "./draft-import.js";
 import { hashUploadId } from "./handle.js";
+import { PART_BYTES } from "./parts.js";
 import { FINALIZE_LEASE_MS, type ManifestInput, UPLOAD_TTL_MS, uploadService } from "./service.js";
 
 const config: Config = loadConfig({ CANVAS_DROP_AUTH_MODE: "dev" });
@@ -121,6 +122,116 @@ describe.each(DIALECTS)("uploadService (%s)", (dialect) => {
       });
     return { ...ctx, send, start, batch, sessions, drafts, repo, audit };
   }
+
+  it("resumes only the bound actor's parts and attaches a verified file atomically", async () => {
+    const t = await importFixture();
+    const first = Buffer.alloc(PART_BYTES, 2);
+    const tail = Buffer.from("tail");
+    const hash = createHash("sha256").update(first).update(tail).digest("hex");
+    const files = [{ path: "film.mp4", size: first.length + tail.length, hash }];
+    const begin = async () => {
+      const session = await t.send({ action: "begin", files });
+      if (!("uploadId" in session) || !session.uploadId) throw new Error("Missing session");
+      return session.uploadId;
+    };
+    const uploadId = await begin();
+    const part = (handle: string, index: number, bytes: Uint8Array) =>
+      t.svc.stagePart("draft", handle, t.ownerId, t.canvas.id, {
+        action: "part",
+        index,
+        bytes,
+        hash,
+      });
+    const assemble = (handle: string) => t.send({ action: "assemble", hash, uploadId: handle });
+    await expect(part(uploadId, 2, tail)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    await expect(part(uploadId, 0, tail)).rejects.toMatchObject({ code: "BLOB_HASH_MISMATCH" });
+    await expect(t.send({ action: "parts", uploadId, hash: sha("other") })).rejects.toMatchObject({
+      code: "UPLOAD_UNEXPECTED_BLOB",
+    });
+    await expect(t.send({ action: "parts", uploadId, hash }, t.otherId)).rejects.toMatchObject({
+      code: "UPLOAD_HANDLE_INVALID",
+    });
+    clock += UPLOAD_TTL_MS - 1;
+    await part(uploadId, 0, first);
+    clock += 100;
+    await expect(assemble(uploadId)).rejects.toMatchObject({ code: "UPLOAD_MISSING_BLOB" });
+    const live = await t.svc.begin(t.canvas, t.ownerId, files);
+    expect(
+      await t.svc.stagePart("deploy", live.uploadId, t.ownerId, t.canvas.id, {
+        action: "parts",
+        hash,
+      }),
+    ).toMatchObject({ received: [] });
+    await collectImports(t.storage, t.sessions, clock);
+    const next = await begin();
+    expect(await t.send({ action: "parts", hash, uploadId: next })).toMatchObject({
+      received: [0],
+      partBytes: PART_BYTES,
+    });
+    await part(next, 1, tail);
+    await part(next, 1, tail);
+    await assemble(next);
+    await assemble(next);
+    expect(await t.storage.exists(blobKey(t.canvas.id, hash))).toBe(false);
+    expect((await t.drafts.getOrCreate(t.canvas)).manifest).toEqual({});
+    await t.send({ action: "commit", uploadId: next });
+    expect(await t.storage.size(blobKey(t.canvas.id, hash))).toBe(first.length + 4);
+    expect((await t.canvases.findById(t.canvas.id))?.currentVersionId).toBeNull();
+  });
+
+  it("drops corrupt bytes before promotion and collects abandoned parts on expiry", async () => {
+    const t = await importFixture();
+    const uploadId = await t.start("ok");
+    const hash = sha("ok");
+    const send = (base64: string) => t.send({ action: "part", hash, base64, uploadId, index: 0 });
+    await send("bm8=");
+    await expect(t.send({ action: "assemble", hash, uploadId })).rejects.toMatchObject({
+      code: "BLOB_HASH_MISMATCH",
+    });
+    expect(await t.storage.list("")).toEqual([]);
+    await send("b2s=");
+    expect(await t.storage.list("")).toHaveLength(1);
+    clock += UPLOAD_TTL_MS + 1;
+    await expect(t.send({ action: "assemble", hash, uploadId })).rejects.toMatchObject({
+      code: "UPLOAD_EXPIRED",
+    });
+    await collectImports(t.storage, t.sessions, clock);
+    expect(await t.storage.list("")).toEqual([]);
+  });
+
+  it("replaces exactly one draft file with a matching precondition", async () => {
+    const t = await importFixture();
+    await t.drafts.writeFile(t.canvas, "a.txt", enc("old"), { actor: t.ownerId });
+    const begun = await t.send({ action: "begin", files: manifestFor({ "a.txt": "new" }) });
+    if (!("uploadId" in begun) || !begun.uploadId) throw new Error("Missing session");
+    const { uploadId } = begun;
+    await t.batch(uploadId, "new");
+    await expect(
+      t.send({ action: "commit", uploadId, expectedHash: sha("stale") }),
+    ).rejects.toMatchObject({ code: "DRAFT_CONFLICT" });
+    await expect(t.send({ action: "commit", uploadId })).rejects.toMatchObject({
+      code: "DRAFT_CONFLICT",
+    });
+    await expect(
+      t.send({ action: "commit", uploadId, expectedHash: sha("old") }),
+    ).resolves.toMatchObject({ added: 1 });
+    const many = await t.start("three");
+    await expect(
+      t.send({ action: "commit", uploadId: many, expectedHash: sha("new") }),
+    ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+  });
+
+  it("checks all mixed-file replacements together before attaching any of them", async () => {
+    const t = await importFixture();
+    await t.drafts.writeFile(t.canvas, "a.txt", enc("old"), { actor: t.ownerId });
+    const uploadId = await t.start("next");
+    await t.batch(uploadId, "next");
+    const replace = (hash: string) =>
+      t.send({ action: "commit", uploadId, replacements: [{ path: "a.txt", hash }] });
+    await expect(replace(sha("mismatch"))).rejects.toMatchObject({ code: "DRAFT_CONFLICT" });
+    expect((await t.drafts.getOrCreate(t.canvas)).manifest).not.toHaveProperty(["b.txt"]);
+    expect(await replace(sha("old"))).toMatchObject({ added: 2 });
+  });
 
   it("isolates draft handles from deployments, endpoints and actors and recovers after a lost response", async () => {
     const {
@@ -595,7 +706,20 @@ describe.each(DIALECTS)("uploadService — editor actor [%s]", (dialect) => {
         await svc.stageBlob(uploadId, actorId, canvas.id, sha(content), enc(content));
       }
     };
-    return { svc, users, canvases, versions, canvas, owner, editor, nobody, grant, files, stage };
+    return {
+      svc,
+      users,
+      canvases,
+      versions,
+      canvas,
+      owner,
+      editor,
+      nobody,
+      grant,
+      files,
+      stage,
+      storage,
+    };
   }
 
   it("an editor begins, stages, and finalizes; the version records the editor as creator", async () => {
@@ -638,6 +762,22 @@ describe.each(DIALECTS)("uploadService — editor actor [%s]", (dialect) => {
     await expect(svc.finalize(uploadId, nobody.id, canvas.id)).rejects.toMatchObject({
       code: "UPLOAD_HANDLE_INVALID",
     });
+  });
+
+  it("rechecks the actor after a slow storage check before committing", async () => {
+    const t = await setup();
+    const { uploadId } = await t.svc.begin(t.canvas, t.editor.id, manifestFor(t.files));
+    await t.stage(uploadId, t.editor.id);
+    const size = t.storage.size.bind(t.storage);
+    vi.spyOn(t.storage, "size").mockImplementationOnce(async (key) => {
+      await t.canvases.setAllowlistRole(t.canvas.id, t.grant.id, "viewer");
+      return size(key);
+    });
+    await expect(t.svc.finalize(uploadId, t.editor.id, t.canvas.id)).rejects.toMatchObject({
+      code: "UPLOAD_HANDLE_INVALID",
+    });
+    expect(await t.versions.listByCanvas(t.canvas.id)).toHaveLength(0);
+    expect((await t.canvases.findById(t.canvas.id))?.currentVersionId).toBeNull();
   });
 
   it("block-after-issue for roles: an editor demoted after begin cannot finalize", async () => {
@@ -860,34 +1000,40 @@ describe.each(DIALECTS)("uploadService — deployment coordination (%s)", (diale
     expect(await t.readyRows()).toHaveLength(2);
   });
 
-  it("a finalize that outlives its lease cannot reopen a handle a newer attempt already published (fenced unconsume)", async () => {
-    const t = await setup();
-    const t1 = await t.token();
-    const id = await t.session({ "index.html": "mine" }, { expectedPublicationToken: t1 });
-    const handle = hashUploadId(id);
-    let newer: Awaited<ReturnType<typeof t.svc.finalize>> | undefined;
-    // Attempt A claims, then stalls on its storage checks past FINALIZE_LEASE_MS; the
-    // client's retry (B) re-claims the stale lease, publishes with the captured token and
-    // rotates it. A then loses its own activation and must NOT reopen B's consumed handle.
-    // The lease lapses by moving the service clock, as real time would: B's claim stamp
-    // is then strictly newer than A's. (Backdating the row instead let B re-claim in the
-    // same millisecond as A, giving both the same stamp, so A's fence matched B's lease.)
-    t.hooks.onBlobCheck = async () => {
-      t.clock.now += FINALIZE_LEASE_MS + 1000;
-      newer = await t.svc.finalize(id, t.ownerId, t.canvas.id);
-    };
-    await expect(t.svc.finalize(id, t.ownerId, t.canvas.id)).rejects.toMatchObject({
-      code: "PUBLICATION_CHANGED",
-    });
-    expect(newer?.outcome).toBe("published");
-    const s = await t.uploadSessions.findByHandleHash(handle);
-    expect(s?.consumedAt).not.toBeNull(); // B's consume stands; A's stale unconsume matched nothing
-    expect(await t.readyRows()).toHaveLength(1);
-    expect((await t.canvases.findById(t.canvas.id))?.currentVersionId).toBe(newer?.versionId);
-    await expect(t.svc.finalize(id, t.ownerId, t.canvas.id)).rejects.toMatchObject({
-      code: "UPLOAD_ALREADY_FINALIZED",
-    });
-  });
+  it.each([true, false])(
+    "a stale finalize cannot consume a newer lease (with publication token: %s)",
+    async (withToken) => {
+      const t = await setup();
+      const t1 = await t.token();
+      const id = await t.session(
+        { "index.html": "mine" },
+        withToken ? { expectedPublicationToken: t1 } : {},
+      );
+      const handle = hashUploadId(id);
+      let newer: Awaited<ReturnType<typeof t.svc.finalize>> | undefined;
+      // Attempt A claims, then stalls on its storage checks past FINALIZE_LEASE_MS; the
+      // client's retry (B) re-claims the stale lease, publishes with the captured token and
+      // rotates it. A loses its lease and must not reopen B's consumed handle.
+      // The lease lapses by moving the service clock, as real time would: B's claim stamp
+      // is then strictly newer than A's. (Backdating the row instead let B re-claim in the
+      // same millisecond as A, giving both the same stamp, so A's fence matched B's lease.)
+      t.hooks.onBlobCheck = async () => {
+        t.clock.now += FINALIZE_LEASE_MS + 1000;
+        newer = await t.svc.finalize(id, t.ownerId, t.canvas.id);
+      };
+      await expect(t.svc.finalize(id, t.ownerId, t.canvas.id)).rejects.toMatchObject({
+        code: "UPLOAD_ALREADY_FINALIZED",
+      });
+      expect(newer?.outcome).toBe("published");
+      const s = await t.uploadSessions.findByHandleHash(handle);
+      expect(s?.consumedAt).not.toBeNull(); // B's consume stands; A's stale unconsume matched nothing
+      expect(await t.readyRows()).toHaveLength(1);
+      expect((await t.canvases.findById(t.canvas.id))?.currentVersionId).toBe(newer?.versionId);
+      await expect(t.svc.finalize(id, t.ownerId, t.canvas.id)).rejects.toMatchObject({
+        code: "UPLOAD_ALREADY_FINALIZED",
+      });
+    },
+  );
 
   it("a finalize releaseId that differs from begin's is RELEASE_ID_MISMATCH and touches nothing", async () => {
     const t = await setup();

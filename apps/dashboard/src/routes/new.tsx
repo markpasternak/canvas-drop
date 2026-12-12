@@ -41,6 +41,7 @@ import {
 } from "../lib/create-recovery.js";
 import { deployCurl } from "../lib/deploy-curl.js";
 import {
+  BATCH_BYTES,
   type ImportProgress,
   inspectFiles,
   readMarker,
@@ -48,6 +49,7 @@ import {
   transferProject,
 } from "../lib/draft-import.js";
 import { draftUsesScripts, mediaKind } from "../lib/file-kind.js";
+import { formatBytes } from "../lib/format.js";
 import {
   checkLocalReferences,
   checkPaths,
@@ -152,6 +154,14 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   const [html, setHtml] = useState(recovered?.html ?? "");
   const [upload, setUpload] = useState<SelectedUpload | null>(recovered?.upload ?? null);
   const limits = me?.deployLimits ?? DEFAULT_UPLOAD_ARCHIVE_LIMITS;
+  const resumable = me?.resumableUploads;
+  const uploadLimits = useMemo(
+    () =>
+      resumable && globalThis.crypto?.subtle && upload?.kind !== "zip"
+        ? { ...limits, maxFileBytes: resumable.maxFileBytes }
+        : limits,
+    [limits, resumable, upload?.kind],
+  );
   const [folder, setFolder] = useState(recovered?.folder ?? "");
   const [pickedFile, setTarget] = useState(recovered?.target ?? "");
   const [allFiles, setAllFiles] = useState<ImportFile[] | null>(null);
@@ -160,7 +170,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     let active = true;
     setAllFiles(null);
     if (upload)
-      void expandUpload(upload, limits).then(
+      void expandUpload(upload, uploadLimits).then(
         (files) => {
           if (active) setAllFiles(files);
         },
@@ -171,7 +181,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     return () => {
       active = false;
     };
-  }, [limits, upload]);
+  }, [uploadLimits, upload]);
   const project = useMemo(
     () => (allFiles ? inspectProject(allFiles, folder) : null),
     [allFiles, folder],
@@ -402,7 +412,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           bytes: 0,
           total: files.reduce((sum, f) => sum + f.body.size, 0),
         });
-      const checked = modern ? await inspectFiles(files, signal) : null;
+      const checked = modern ? await inspectFiles(files, signal, setTransfer) : null;
       signal.throwIfAborted();
       if (checked && markerRef.current && checked.digest !== markerRef.current.digest)
         throw new Error(
@@ -451,13 +461,21 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
         imported = await transferProject(checked, marker, {
           signal,
           run: withCooldown,
+          partThreshold: resumable ? Math.min(limits.maxFileBytes, BATCH_BYTES) : undefined,
           started: (updated, handle) => {
             remember(updated);
             activeHandle.current = handle;
           },
           update: (progress) => {
             pending.next = progress.count;
-            setProgress(Math.floor((progress.count * 100) / files.length));
+            setProgress(
+              Math.floor(
+                100 *
+                  (progress.total
+                    ? progress.bytes / progress.total
+                    : progress.count / files.length),
+              ),
+            );
             setTransfer(progress);
           },
         });
@@ -855,10 +873,13 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
       )}
       {transfer && (
         <section aria-label="Import progress" className="flex flex-wrap gap-3 items-center">
-          <p role="status" className="text-sm">
-            {busy ? transfer.phase : "Interrupted"} · {transfer.count} of{" "}
-            {pendingRef.current?.files.length ?? project?.files.length ?? 0} files confirmed ·{" "}
-            {transfer.bytes.toLocaleString()} of {transfer.total.toLocaleString()} bytes
+          <p role="status" className="min-w-0 text-sm break-words">
+            {busy ? transfer.phase : "Interrupted"}
+            {transfer.path && <span className="break-all"> {transfer.path}</span>} ·{" "}
+            {transfer.count} of {pendingRef.current?.files.length ?? project?.files.length ?? 0}{" "}
+            files {transfer.phase === "Checking" ? "checked" : "confirmed"} ·{" "}
+            {formatBytes(transfer.bytes)} of {formatBytes(transfer.total)}
+            {transfer.reused ? ` · ${formatBytes(transfer.reused)} resumed` : ""}
           </p>
           {busy && !resumeTime && transfer.phase !== "Finishing" && (
             <Button variant="secondary" onClick={() => uploadController.current?.abort()}>
@@ -963,6 +984,13 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                   ? "Check playback before saving this file to your draft."
                   : "Upload a site or a single file. You can play audio and video before saving a draft."}
               </p>
+              {resumable && !upload && (
+                <p className="text-xs text-muted">
+                  Files up to {formatBytes(uploadLimits.maxFileBytes)} each ·{" "}
+                  {formatBytes(limits.maxCanvasBytes)} total. Reselect the same files to resume an
+                  interrupted upload.
+                </p>
+              )}
               {search.method === "workshop" && !pendingRef.current && !upload && !html && (
                 <div className="space-y-2 border-l-2 border-accent pl-4">
                   <h2 className="text-card font-semibold">Workshop planner</h2>
@@ -1003,12 +1031,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                         ? "ZIP archive ready"
                         : `${upload.files.length} ${upload.files.length === 1 ? "file" : "files"} ready`}{" "}
                       <span className="font-normal text-muted">
-                        ·{" "}
-                        {Math.max(
-                          1,
-                          Math.ceil(upload.files.reduce((sum, file) => sum + file.size, 0) / 1024),
-                        )}{" "}
-                        KB
+                        · {formatBytes(upload.files.reduce((sum, file) => sum + file.size, 0))}
                       </span>
                     </p>
                     <Button

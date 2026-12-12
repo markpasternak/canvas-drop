@@ -14,7 +14,12 @@ import type { UploadSessionsRepository } from "../db/repositories/upload-session
 import type { UsersRepository } from "../db/repositories/users.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { createPendingVersionWithRetry, KEEP_VERSIONS } from "../deploy/constants.js";
-import { DeployError, DraftConflictError, formatLimitBytes } from "../deploy/errors.js";
+import {
+  DeployError,
+  DraftConflictError,
+  formatLimitBytes,
+  resumableLimit,
+} from "../deploy/errors.js";
 import { normalizeEntryPath } from "../deploy/validate.js";
 import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
@@ -270,7 +275,13 @@ export function draftService(deps: DraftServiceDeps) {
 
     /** Append a whole verified import in one conditional write. A replay is
      * successful only when every requested path is already present verbatim. */
-    async attachImport(canvas: Canvas, actorId: string, incoming: Manifest, revision: number) {
+    async attachImport(
+      canvas: Canvas,
+      actorId: string,
+      incoming: Manifest,
+      revision: number,
+      preconditions: ReadonlyMap<string, string> = new Map(),
+    ) {
       let added = 0;
       const saved = await commitManifest(
         canvas,
@@ -280,7 +291,10 @@ export function draftService(deps: DraftServiceDeps) {
           for (const [path, file] of Object.entries(incoming)) {
             const existing = Object.hasOwn(current, path) ? current[path] : undefined;
             if (existing?.hash === file.hash) continue;
-            await assertFresh(path, existing, { actor: actorId, expectedHash: "none" });
+            await assertFresh(path, existing, {
+              actor: actorId,
+              expectedHash: preconditions.get(path) ?? "none",
+            });
             next[path] = { ...file, updatedBy: actorId, updatedAt: Date.now() };
             added++;
           }
@@ -323,6 +337,28 @@ export function draftService(deps: DraftServiceDeps) {
       if (!draft || !entry || (expectedHash !== undefined && entry.hash !== expectedHash))
         return null;
       return { draft, entry };
+    },
+    /** Read a bounded byte window from the same immutable object as the metadata.
+     * Omit the content entirely for a large unpaged MCP request. */
+    async readFileWindow(canvas: Canvas, path: string, offset?: number, expectedHash?: string) {
+      const match = await service.locateFile(canvas, path, expectedHash);
+      if (!match) return null;
+      const { draft, entry } = match;
+      const key = blobKey(canvas.id, entry.hash);
+      if (offset === undefined) {
+        if (entry.size > 2 * 1024 * 1024) return { draft, bytes: null, nextOffset: 0 };
+        const bytes = await deps.storage.get(key);
+        return bytes ? { draft, bytes, nextOffset: null } : null;
+      }
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset >= entry.size) return null;
+      const end = Math.min(entry.size, offset + 256 * 1024) - 1;
+      const stream = await deps.storage.openStream(key, entry.size, { start: offset, end });
+      if (!stream) return null;
+      return {
+        draft,
+        bytes: new Uint8Array(await new Response(stream).arrayBuffer()),
+        nextOffset: end + 1 < entry.size ? end + 1 : null,
+      };
     },
     async readFileSnapshot(
       canvas: Canvas,
@@ -563,10 +599,10 @@ export function draftService(deps: DraftServiceDeps) {
       const entry = (source.manifest as Manifest)[path];
       if (!entry || (await deps.storage.size(blobKey(canvas.id, entry.hash))) !== entry.size)
         throw missing();
-      if (entry.size > deps.config.deployLimits.maxFileBytes)
+      if (entry.size > resumableLimit(deps.config.deployLimits))
         throw new DeployError(
           "FILE_TOO_LARGE",
-          `The source exceeds the ${formatLimitBytes(deps.config.deployLimits.maxFileBytes)} file limit.`,
+          `The source exceeds the ${formatLimitBytes(resumableLimit(deps.config.deployLimits))} file limit.`,
           path,
         );
       for (let attempt = 0; attempt < MAX_COMMIT_ATTEMPTS; attempt++) {

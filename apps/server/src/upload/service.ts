@@ -13,7 +13,12 @@ import type { CanvasesRepository } from "../db/repositories/canvases.js";
 import type { UploadSessionsRepository } from "../db/repositories/upload-sessions.js";
 import type { UsersRepository } from "../db/repositories/users.js";
 import type { DeployEngine, DeployResult } from "../deploy/engine.js";
-import { DeployError, formatLimitBytes, PublicationConflictError } from "../deploy/errors.js";
+import {
+  DeployError,
+  formatLimitBytes,
+  PublicationConflictError,
+  resumableLimit,
+} from "../deploy/errors.js";
 import { type FileInput, fromFilesArray } from "../deploy/ingest.js";
 import {
   alreadyCurrentOutcome,
@@ -27,6 +32,7 @@ import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
 import { type DraftImportRequest, importPrefix } from "./draft-import.js";
 import { generateUploadId, hashUploadId } from "./handle.js";
+import { type PartOperation, transferPart } from "./parts.js";
 
 /** How long an upload session lives before finalize must have happened (plan 003). */
 export const UPLOAD_TTL_MS = 15 * 60 * 1000;
@@ -212,7 +218,7 @@ export function uploadService(deps: UploadServiceDeps) {
       if (typeof e.hash !== "string" || !/^[0-9a-f]{64}$/.test(e.hash)) {
         throw new DeployError("INVALID_MANIFEST", `bad hash for ${e.path}`, e.path);
       }
-      if (typeof e.size !== "number" || e.size < 0) {
+      if (!Number.isSafeInteger(e.size) || e.size < 0) {
         throw new DeployError("INVALID_MANIFEST", `bad size for ${e.path}`, e.path);
       }
       manifest[path] = { size: e.size, hash: e.hash, mime: mimeFor(path).contentType };
@@ -243,10 +249,10 @@ export function uploadService(deps: UploadServiceDeps) {
     // so a lying declared size can't slip the cap — this is just early rejection).
     let declaredBytes = 0;
     for (const e of Object.values(manifest)) {
-      if (e.size > deps.config.deployLimits.maxFileBytes) {
+      if (e.size > resumableLimit(deps.config.deployLimits)) {
         throw new DeployError(
           "FILE_TOO_LARGE",
-          `a file exceeds ${deps.config.deployLimits.maxFileBytes} bytes`,
+          `a file exceeds ${resumableLimit(deps.config.deployLimits)} bytes`,
         );
       }
       declaredBytes += e.size;
@@ -292,7 +298,7 @@ export function uploadService(deps: UploadServiceDeps) {
     }
     return missing;
   }
-  async function mutableDraft(id: string, actorId: string) {
+  async function requireMutableActor(id: string, actorId: string) {
     const user = await deps.users.findById(actorId);
     if (!user || user.isBlocked) throw new DeployError("UPLOAD_HANDLE_INVALID", "Inactive account");
     const orgs = deps.orgMembership ? await deps.orgMembership(user) : new Set<string>();
@@ -303,8 +309,69 @@ export function uploadService(deps: UploadServiceDeps) {
       }),
       "editor",
     );
-    if (gate.kind !== "ok") throw new DeployError("UPLOAD_HANDLE_INVALID", "Draft unavailable");
+    if (gate.kind !== "ok") throw new DeployError("UPLOAD_HANDLE_INVALID", "Canvas unavailable");
     return gate.canvas;
+  }
+  async function stagePart(
+    kind: "draft" | "deploy",
+    uploadId: string,
+    actorId: string,
+    id: string,
+    op: PartOperation,
+  ) {
+    const handle = kind === "draft" ? draftKey(uploadId) : hashUploadId(uploadId);
+    const session = await requireStageable(handle, actorId, id);
+    await requireMutableActor(id, actorId);
+    const file = Object.values(session.manifest as Manifest).find((f) => f.hash === op.hash);
+    if (!file) throw new DeployError("UPLOAD_UNEXPECTED_BLOB", "File is outside this manifest.");
+    if (file.size > resumableLimit(deps.config.deployLimits))
+      throw new DeployError("FILE_TOO_LARGE", "File exceeds the current limit.");
+    const target = kind === "draft" ? importPrefix(id) + file.hash : blobKey(id, file.hash);
+    const result = await transferPart(
+      deps.storage,
+      session,
+      file,
+      target,
+      op,
+      async () => {
+        await requireStageable(handle, actorId, id);
+        await requireMutableActor(id, actorId);
+      },
+      deps.log,
+    );
+    if (op.action === "part") {
+      const stamp = now();
+      await deps.uploadSessions.touchPart(session.id, stamp, stamp + UPLOAD_TTL_MS);
+    }
+    if (kind === "deploy" && op.action === "assemble") {
+      await deps.uploadSessions.setStaged(session.id, [
+        ...new Set([...(session.stagedHashes as string[]), op.hash]),
+      ]);
+    }
+    return result;
+  }
+
+  async function stageBatch(
+    session: UploadSession,
+    blobs: { hash: string; base64: string }[],
+    draft: boolean,
+  ) {
+    const limit = Math.max(deps.config.deployLimits.maxFileBytes, 2 * 1024 * 1024);
+    let bytes = 0;
+    const accepted = new Set<string>();
+    for (const blob of blobs) {
+      if (blob.base64.length > 4 * Math.ceil((limit - bytes) / 3))
+        throw new DeployError("FILE_TOO_LARGE", "Split the batch into smaller requests.");
+      const data = Buffer.from(blob.base64, "base64");
+      if (data.toString("base64") !== blob.base64)
+        throw new DeployError("INVALID_ENCODING", "Invalid base64");
+      bytes += data.byteLength;
+      if (bytes > limit)
+        throw new DeployError("FILE_TOO_LARGE", "Split the batch into smaller requests.");
+      await stageOne(session, blob.hash, data, draft);
+      accepted.add(blob.hash);
+    }
+    return { accepted: [...accepted] };
   }
   async function importDraft(
     canvas: Canvas,
@@ -315,7 +382,7 @@ export function uploadService(deps: UploadServiceDeps) {
     const id = canvas.id;
     if (request.action === "begin") {
       const manifest = canonicalManifest(request.files, true);
-      const current = await drafts.getOrCreate(await mutableDraft(id, actorId));
+      const current = await drafts.getOrCreate(await requireMutableActor(id, actorId));
       const uploadId = `di_${current.updatedAt}_${generateUploadId()}`;
       const expiresAt = now() + UPLOAD_TTL_MS;
       await deps.uploadSessions.create({
@@ -334,6 +401,8 @@ export function uploadService(deps: UploadServiceDeps) {
       };
     }
     const { uploadId } = request;
+    if (request.action === "part" || request.action === "parts" || request.action === "assemble")
+      return stagePart("draft", uploadId, actorId, id, request);
     const session = await requireStageable(draftKey(uploadId), actorId, id);
     const manifest = session.manifest as Manifest;
     if (request.action === "inspect")
@@ -344,23 +413,24 @@ export function uploadService(deps: UploadServiceDeps) {
       return { cancelled: true };
     }
     if (request.action === "batch") {
-      const limit = Math.max(deps.config.deployLimits.maxFileBytes, 2 * 1024 * 1024);
-      let bytes = 0;
-      const accepted = new Set<string>();
-      for (const blob of request.blobs) {
-        if (blob.base64.length > 4 * Math.ceil((limit - bytes) / 3))
-          throw new DeployError("FILE_TOO_LARGE", "Split the batch into smaller requests.");
-        const data = Buffer.from(blob.base64, "base64");
-        if (data.toString("base64") !== blob.base64)
-          throw new DeployError("INVALID_ENCODING", "Invalid base64");
-        bytes += data.byteLength;
-        if (bytes > limit)
-          throw new DeployError("FILE_TOO_LARGE", "Split the batch into smaller requests.");
-        await stageOne(session, blob.hash, data, true);
-        accepted.add(blob.hash);
-      }
-      return { accepted: [...accepted] };
+      return stageBatch(session, request.blobs, true);
     }
+    const replacements = new Map<string, string>();
+    for (const entry of request.replacements ?? []) {
+      if (!Object.hasOwn(manifest, entry.path) || replacements.has(entry.path))
+        throw new DeployError(
+          "INVALID_REQUEST",
+          "Replacement must name a unique path in this import.",
+        );
+      replacements.set(entry.path, entry.hash);
+    }
+    const [only] = Object.keys(manifest);
+    if (request.expectedHash !== undefined && only) replacements.set(only, request.expectedHash);
+    if (
+      request.expectedHash !== undefined &&
+      (request.replacements !== undefined || Object.keys(manifest).length !== 1)
+    )
+      throw new DeployError("INVALID_REQUEST", "Replacement requires a single file.");
     const stamp = now();
     const lease = await deps.uploadSessions.claimForFinalize(
       draftKey(uploadId),
@@ -370,13 +440,13 @@ export function uploadService(deps: UploadServiceDeps) {
     if (!lease)
       throw new DeployError("UPLOAD_IN_PROGRESS", "Import already finishing. Inspect the draft.");
     try {
-      await mutableDraft(id, actorId);
+      await requireMutableActor(id, actorId);
       // A missing staged object, quota error or concurrent edit can leave
       // unreferenced blobs, never a partial draft. Existing hashes need the
       // same physical length check as a newly staged object.
       const distinct = new Map(Object.values(manifest).map((f) => [f.hash, f.size]));
       for (const [hash, size] of distinct) {
-        if (size > deps.config.deployLimits.maxFileBytes)
+        if (size > resumableLimit(deps.config.deployLimits))
           throw new DeployError("FILE_TOO_LARGE", "File exceeds the current limit.");
         const destination = blobKey(id, hash);
         const existing = await deps.storage.size(destination);
@@ -391,16 +461,35 @@ export function uploadService(deps: UploadServiceDeps) {
           throw new DeployError("BLOB_HASH_MISMATCH", "Stored file size differs from manifest.");
         if (existing === null) await deps.storage.copy(source, destination);
       }
-      const fresh = await mutableDraft(id, actorId);
+      const fresh = await requireMutableActor(id, actorId);
       await requireStageable(draftKey(uploadId), actorId, id);
       // The full handle (including the revision) is bound by the stored digest.
-      return await drafts.attachImport(fresh, actorId, manifest, Number(uploadId.split("_")[1]));
+      return await drafts.attachImport(
+        fresh,
+        actorId,
+        manifest,
+        Number(uploadId.split("_")[1]),
+        replacements,
+      );
     } finally {
-      await deps.uploadSessions.clearFinalizing(lease.id);
+      await deps.uploadSessions.clearFinalizing(lease.id, lease.finalizingAt);
     }
   }
   return {
     importDraft,
+    stagePart,
+    async stageDeployBatch(
+      uploadId: string,
+      callerId: string,
+      canvasId: string,
+      blobs: { hash: string; base64: string }[],
+    ) {
+      return stageBatch(
+        await requireStageable(hashUploadId(uploadId), callerId, canvasId),
+        blobs,
+        false,
+      );
+    },
     /**
      * Open an upload session. Records the canonical manifest (server-authoritative
      * mime; paths normalized + zip-slip rejected here so the staging hot path is
@@ -554,27 +643,7 @@ export function uploadService(deps: UploadServiceDeps) {
       }
 
       try {
-        // Re-validate identity ON USE, not just at issue (block-after-issue, §12.0).
-        const user = await deps.users.findById(claimed.actorId);
-        if (!user || user.isBlocked) {
-          throw new DeployError("UPLOAD_HANDLE_INVALID", "session actor is not active");
-        }
-        // Role re-check through the shared resolver (editor-roles plan, KTD1): the
-        // session's actor must STILL be an owner or editor of the canvas at finalize
-        // time, with org membership re-resolved live (KTD2) — a demoted editor or a
-        // departed member cannot finish a deploy they began. 404-equivalent, no
-        // existence leak; a non-owner admin is not a bypass.
-        const orgIds = deps.orgMembership ? await deps.orgMembership(user) : new Set<string>();
-        const grant = await resolveManagementGrant(
-          await deps.canvases.findById(canvasId),
-          memberPrincipal(user, orgIds),
-          { canvases: deps.canvases, tenancyActive: !!deps.config.org.name },
-        );
-        if (!grant) {
-          throw new DeployError("UPLOAD_HANDLE_INVALID", "canvas not available to this actor");
-        }
-        const canvas = grant.canvas;
-
+        await requireMutableActor(canvasId, claimed.actorId);
         const manifest = (claimed.manifest as Manifest | null) ?? {};
         const paths = Object.keys(manifest);
         if (paths.length === 0) throw new DeployError("EMPTY_DEPLOY", "no deployable files");
@@ -587,7 +656,11 @@ export function uploadService(deps: UploadServiceDeps) {
           );
         }
         let totalBytes = 0;
-        for (const entry of Object.values(manifest)) totalBytes += entry.size;
+        for (const entry of Object.values(manifest)) {
+          if (entry.size > resumableLimit(deps.config.deployLimits))
+            throw new DeployError("FILE_TOO_LARGE", "File exceeds the current limit.");
+          totalBytes += entry.size;
+        }
         if (totalBytes > deps.config.deployLimits.maxCanvasBytes) {
           throw new DeployError(
             "CANVAS_TOO_LARGE",
@@ -625,6 +698,11 @@ export function uploadService(deps: UploadServiceDeps) {
           );
         }
 
+        // Large manifests can keep us in remote storage for a long time. Recheck
+        // access and fence the final transition against a newer lease.
+        const canvas = await requireMutableActor(canvasId, claimed.actorId);
+        if (canvas.status !== "active")
+          throw new DeployError("UPLOAD_HANDLE_INVALID", "Canvas unavailable");
         const version = await deps.engine.createVersionWithRetry(
           canvasId,
           claimed.actorId,
@@ -637,7 +715,14 @@ export function uploadService(deps: UploadServiceDeps) {
         // identical version (double-publish, review server-canvas-1). The blobs are
         // already staged, so a failed commit after this point requires a fresh
         // begin()/stage/finalize cycle — acceptable, and never duplicates a version.
-        await deps.uploadSessions.markConsumed(claimed.id);
+        if (!(await deps.uploadSessions.markConsumed(claimed.id, claimed.finalizingAt))) {
+          await deps.engine.discardPending(canvasId, version.id);
+          const current = await requireBound(handleHash, callerId, canvasId);
+          throw new DeployError(
+            current.consumedAt ? "UPLOAD_ALREADY_FINALIZED" : "UPLOAD_IN_PROGRESS",
+            "A newer upload attempt took over.",
+          );
+        }
         const committed = await deps.engine.commitReadyVersion(
           canvas,
           version,
@@ -674,7 +759,7 @@ export function uploadService(deps: UploadServiceDeps) {
         // is intentionally refused with UPLOAD_ALREADY_FINALIZED — a fresh begin()
         // is required — so a transient commit failure can't double-publish.
         await deps.uploadSessions
-          .clearFinalizing(claimed.id)
+          .clearFinalizing(claimed.id, claimed.finalizingAt)
           .catch((clearErr) =>
             deps.log?.warn(
               { err: clearErr, sessionId: claimed.id },

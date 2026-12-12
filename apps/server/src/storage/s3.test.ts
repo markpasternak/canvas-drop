@@ -12,10 +12,27 @@ import { S3Driver } from "./s3.js";
  */
 function fakeS3Client(): S3Client {
   const store = new Map<string, Uint8Array>();
+  let parts: Uint8Array[] = [];
   const send = async (cmd: { constructor: { name: string }; input: Record<string, unknown> }) => {
     const name = cmd.constructor.name;
     const key = cmd.input.Key as string | undefined;
     switch (name) {
+      case "CreateMultipartUploadCommand":
+        parts = [];
+        return { UploadId: "upload" };
+      case "UploadPartCommand":
+        expect(cmd.input.PartNumber).toBe(parts.length + 1);
+        parts.push(cmd.input.Body as Uint8Array);
+        return { ETag: String(parts.length) };
+      case "AbortMultipartUploadCommand":
+        parts = [];
+        return {};
+      case "CompleteMultipartUploadCommand":
+        expect(cmd.input.MultipartUpload).toEqual({
+          Parts: parts.map((_, i) => ({ PartNumber: i + 1, ETag: String(i + 1) })),
+        });
+        store.set(key as string, Buffer.concat(parts));
+        return {};
       case "PutObjectCommand":
         store.set(key as string, cmd.input.Body as Uint8Array);
         return {};

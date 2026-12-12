@@ -12,6 +12,8 @@ import {
 } from "../deploy/errors.js";
 import type { DeployEntry } from "../deploy/ingest.js";
 import type { AppEnv } from "../http/types.js";
+import { PART_BYTES } from "../upload/parts.js";
+import type { UploadService } from "../upload/service.js";
 
 /** Framing headroom above the canvas cap for ZIP/multipart overhead. */
 export const DEPLOY_BODY_HEADROOM_BYTES = 10 * 1024 * 1024;
@@ -33,6 +35,36 @@ export const deployBodyLimit = (limits: DeployLimits) =>
  * file, so the configured per-file cap + small framing headroom applies — far tighter
  * than the whole-archive `deployBodyLimit`.
  */
+export const partBodyLimit = bodyLimit({
+  maxSize: PART_BYTES,
+  onError: (c) =>
+    c.json({ code: "FILE_TOO_LARGE", message: "Part exceeds the upload limit." }, 413),
+});
+
+export async function receivePart(
+  c: Context<AppEnv>,
+  upload: UploadService,
+  kind: "draft" | "deploy",
+  id: string,
+) {
+  const index = c.req.header("Upload-Index") ?? "";
+  if (!/^(0|[1-9]\d*)$/.test(index))
+    return c.json({ code: "INVALID_REQUEST", message: "Invalid part index." }, 400);
+  try {
+    return c.json(
+      await upload.stagePart(kind, c.req.header("Upload-Id") ?? "", c.get("user").id, id, {
+        action: "part",
+        index: Number(index),
+        hash: c.req.header("Upload-Hash") ?? "",
+        bytes: new Uint8Array(await c.req.arrayBuffer()),
+      }),
+    );
+  } catch (err) {
+    if (err instanceof DeployError) return deployErrorResponse(c, err);
+    throw err;
+  }
+}
+
 export const blobBodyLimit = (maxFileBytes: number) =>
   bodyLimit({
     maxSize: maxFileBytes + 1024 * 1024,

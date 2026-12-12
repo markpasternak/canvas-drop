@@ -27,7 +27,7 @@ import type { AppEnv } from "../http/types.js";
 import type { StorageDriver } from "../storage/driver.js";
 import { draftImportRequest } from "../upload/draft-import.js";
 import type { UploadService } from "../upload/service.js";
-import { blobBodyLimit } from "./deploy-common.js";
+import { blobBodyLimit, partBodyLimit, receivePart } from "./deploy-common.js";
 
 export interface DraftApiDeps {
   config: Config;
@@ -120,6 +120,12 @@ export function draftApiRoutes(deps: DraftApiDeps) {
     if (!cv) return c.json({ error: "not_found" }, 404);
     const draft = await deps.drafts.getOrCreate(cv);
     return viewOf(c, cv, draft);
+  });
+
+  app.put("/:id/draft/import/part", sameOrigin, partBodyLimit, async (c) => {
+    const cv = await mutableCanvas(c);
+    if (cv instanceof Response) return cv;
+    return receivePart(c, deps.upload, "draft", cv.id);
   });
 
   app.post(

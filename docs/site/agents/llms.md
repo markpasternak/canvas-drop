@@ -85,7 +85,7 @@ For large or repeat deploys, the staged flow sends only changed blobs:
 (sha256 hex) returns `{uploadId, missingHashes}`; `PUT
 /v1/canvases/{id}/uploads/{uploadId}/blobs/{hash}` with the raw bytes of each
 missing blob returns `204`; `POST /v1/canvases/{id}/uploads/{uploadId}/finalize`
-returns the same `DeployResult`. A session lives 15 minutes and finalizes once.
+returns the same `DeployResult`. An upload finalizes once. For large files use [resumable parts](/docs/api/deploy-api#resumable-file-parts). Each accepted part refreshes the 15-minute session.
 Staged errors use the same `{code, message}` shape at a mapped status: size caps
 `413`; an unknown or foreign `uploadId` `404 UPLOAD_HANDLE_INVALID`;
 `UPLOAD_ALREADY_FINALIZED` and `UPLOAD_IN_PROGRESS` `409`; `UPLOAD_EXPIRED`,

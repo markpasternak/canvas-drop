@@ -344,15 +344,26 @@ process. When the queue behind them is full, the gate answers `503` with
 
 ## Deploy size limits
 
-Every way of publishing a canvas (dashboard upload, the editor, the Deploy API, staged
-uploads and MCP) enforces the same three limits. The dashboard reads them from the
-server, so raising them here is enough.
+The dashboard reads the active limits from the server. All upload methods share
+the total byte and file count limits.
 
 | Variable | Default | What it does |
 |---|---|---|
 | `CANVAS_DROP_MAX_CANVAS_BYTES` | `104857600` (100 MB) | Total bytes of one canvas version. A ZIP deploy body may be up to this plus 10 MB of archive overhead. |
-| `CANVAS_DROP_MAX_FILE_BYTES` | `26214400` (25 MB) | Bytes of any single file. Also caps one upload to the runtime Files primitive. Must not exceed the canvas limit. |
+| `CANVAS_DROP_MAX_FILE_BYTES` | `26214400` (25 MB) | Single-request file and expanded ZIP entry limit. Also caps an upload to the runtime Files primitive. Must not exceed the canvas limit. |
+| `CANVAS_DROP_MAX_RESUMABLE_FILE_BYTES` | Same as `CANVAS_DROP_MAX_FILE_BYTES` | Maximum verified file size for [resumable transfers](/docs/api/deploy-api#resumable-file-parts). Set it between the single-request file limit and canvas limit. |
 | `CANVAS_DROP_MAX_FILES` | `2000` | Files in one canvas version. |
+
+To allow a recording of up to 500 MiB, set both the canvas and resumable file limits
+to `524288000`. Leave the ordinary file limit at its current value. The dashboard
+uses 8 MiB binary requests for large files over HTTPS or localhost. Allow that body
+size at the proxy. The canvas limit includes all other files in the version.
+
+Keep room for temporary parts and a verified copy as well as the final version.
+Expired transfers are reclaimed by the regular cleanup job. The S3 resumable limit is 5 GiB because promotion uses a single object copy. On S3, grant multipart
+upload and abort permissions. Set a lifecycle rule to abort incomplete multipart
+uploads left by process crashes. Test disk space and backup capacity before raising
+limits. Archive exports can still use memory proportional to the whole version.
 
 Values are plain byte counts (`524288000` is 500 MB). A ZIP or single-call deploy is held
 in memory while the server reads it, so keep the canvas limit well below the host's free

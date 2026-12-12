@@ -74,6 +74,22 @@ export function uploadSessionsRepository(client: DbClient) {
       return (rows[0] as UploadSession | undefined) ?? null;
     },
 
+    // A slow but active multipart transfer can outlast the initial window.
+    // Never resurrect a cancelled, consumed or expired handle.
+    async touchPart(id: string, now: number, expiresAt: number) {
+      await db
+        .update(t)
+        .set({ expiresAt })
+        .where(
+          and(
+            eq(t.id, id),
+            isNull(t.consumedAt),
+            gt(t.expiresAt, now),
+            lte(t.expiresAt, expiresAt),
+          ),
+        );
+    },
+
     /** Replace the staged-hash set (the subset of manifest hashes physically written). */
     async setStaged(id: string, stagedHashes: string[]): Promise<void> {
       await db
@@ -123,13 +139,40 @@ export function uploadSessionsRepository(client: DbClient) {
       return rows.length === 1;
     },
     /** Terminal: mark a session consumed after a successful pointer swap. */
-    async markConsumed(id: string): Promise<void> {
-      await db.update(t).set({ consumedAt: Date.now() }).where(eq(t.id, id));
+    async markConsumed(id: string, lease?: number | null): Promise<boolean> {
+      const rows = await db
+        .update(t)
+        .set({ consumedAt: Date.now() })
+        .where(
+          and(
+            eq(t.id, id),
+            isNull(t.consumedAt),
+            lease === undefined
+              ? undefined
+              : lease === null
+                ? isNull(t.finalizingAt)
+                : eq(t.finalizingAt, lease),
+          ),
+        )
+        .returning({ id: t.id });
+      return rows.length === 1;
     },
 
     /** Release the in-progress lease so a legitimate retry can re-claim (transient failure). */
-    async clearFinalizing(id: string): Promise<void> {
-      await db.update(t).set({ finalizingAt: null }).where(eq(t.id, id));
+    async clearFinalizing(id: string, lease?: number | null): Promise<void> {
+      await db
+        .update(t)
+        .set({ finalizingAt: null })
+        .where(
+          and(
+            eq(t.id, id),
+            lease === undefined
+              ? undefined
+              : lease === null
+                ? isNull(t.finalizingAt)
+                : eq(t.finalizingAt, lease),
+          ),
+        );
     },
 
     /**

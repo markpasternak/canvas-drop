@@ -723,6 +723,7 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
   app.route(
     "/api/canvases",
     managementRoutes({
+      upload,
       allowedEmails,
       linkPreviewDefault: () => settingsSvc.effectiveLinkPreviewDefault(),
       orgs,

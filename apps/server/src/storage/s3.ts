@@ -1,6 +1,9 @@
 import { Readable } from "node:stream";
 import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
   CopyObjectCommand,
+  CreateMultipartUploadCommand,
   DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
@@ -8,6 +11,7 @@ import {
   ListObjectsV2Command,
   PutObjectCommand,
   type S3Client,
+  UploadPartCommand,
 } from "@aws-sdk/client-s3";
 import { type ByteRange, type PutOptions, type StorageDriver, StorageError } from "./driver.js";
 
@@ -35,6 +39,30 @@ export class S3Driver implements StorageDriver {
         ContentType: opts?.contentType,
       }),
     );
+  }
+
+  async putParts(key: string, parts: AsyncIterable<Uint8Array>) {
+    const target = { Bucket: this.bucket, Key: key };
+    const { UploadId } = await this.client.send(new CreateMultipartUploadCommand(target));
+    if (!UploadId) throw new Error("Missing multipart upload ID");
+    const upload = { ...target, UploadId };
+    try {
+      const completed: { PartNumber: number; ETag: string }[] = [];
+      for await (const Body of parts) {
+        const PartNumber = completed.length + 1;
+        const { ETag } = await this.client.send(
+          new UploadPartCommand({ ...upload, PartNumber, Body }),
+        );
+        if (!ETag) throw new Error("Missing multipart ETag");
+        completed.push({ PartNumber, ETag });
+      }
+      await this.client.send(
+        new CompleteMultipartUploadCommand({ ...upload, MultipartUpload: { Parts: completed } }),
+      );
+    } catch (error) {
+      await this.client.send(new AbortMultipartUploadCommand(upload)).catch(() => {});
+      throw error;
+    }
   }
 
   async copy(srcKey: string, dstKey: string): Promise<void> {

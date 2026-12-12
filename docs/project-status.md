@@ -1,5 +1,11 @@
 # Project status
 
+[Resumable uploads](plans/2026-12-12-008-feat-resumable-large-uploads-plan.md)
+cover Create, editor changes, direct publication, keyed HTTP and MCP
+([#183](https://github.com/markpasternak/canvas-drop/issues/183)).
+See [configuration](site/self-hosting/configuration.md#deploy-size-limits)
+and [recovery and verification](solutions/2026-12-12-resumable-large-uploads.md).
+
 [Automatic previews](plans/2026-12-12-007-fix-bounded-media-capture-plan.md)
 now wait for a decoded frame on standalone recordings. Busy pages and wide
 documents share a single capture deadline. See the [browser tests and timings](solutions/2026-12-12-bounded-media-capture.md)

@@ -16,6 +16,9 @@ export interface ByteRange {
 export interface StorageDriver {
   /** Write bytes at `key`, creating intermediate structure as needed. */
   put(key: string, bytes: Uint8Array, opts?: PutOptions): Promise<void>;
+  /** Commit only after the iterator finishes successfully, including its final digest check.
+   * Each yield is a multipart unit (at least 5 MiB except the last). */
+  putParts(key: string, parts: AsyncIterable<Uint8Array>): Promise<void>;
   /** Read bytes at `key`, or `null` if it does not exist. */
   get(key: string): Promise<Uint8Array | null>;
   /** Stream a blob or a contiguous portion. Null on absence. A mismatch with

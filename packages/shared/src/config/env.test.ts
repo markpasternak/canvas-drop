@@ -105,6 +105,34 @@ describe("loadConfig", () => {
     expect(config.rateLimit.passwordGatePerMin).toBe(5);
   });
 
+  it("rejects S3 multipart limits above the single-copy ceiling", () => {
+    const s3 = (n: number) =>
+      loadConfig(
+        devEnv({
+          CANVAS_DROP_STORAGE: "s3",
+          CANVAS_DROP_S3_BUCKET: "bucket",
+          CANVAS_DROP_S3_REGION: "us-east-1",
+          CANVAS_DROP_S3_ACCESS_KEY: "ak",
+          CANVAS_DROP_S3_SECRET_KEY: "sk",
+          CANVAS_DROP_MAX_CANVAS_BYTES: String(6 * 1024 ** 3),
+          CANVAS_DROP_MAX_RESUMABLE_FILE_BYTES: String(n),
+        }),
+      );
+    expect(s3(5 * 1024 ** 3).deployLimits.maxResumableFileBytes).toBe(5 * 1024 ** 3);
+    expect(() => s3(5 * 1024 ** 3 + 1)).toThrow(/MAX_RESUMABLE_FILE_BYTES/);
+  });
+  it("bounds multipart files independently of raw requests", () => {
+    const env = { CANVAS_DROP_MAX_FILE_BYTES: "5", CANVAS_DROP_MAX_CANVAS_BYTES: "12" };
+    const withParts = (value: string) =>
+      loadConfig(devEnv({ ...env, CANVAS_DROP_MAX_RESUMABLE_FILE_BYTES: value }));
+    expect(withParts("12").deployLimits).toMatchObject({
+      maxFileBytes: 5,
+      maxResumableFileBytes: 12,
+    });
+    for (const invalid of ["4", "13", "0", "1.5"])
+      expect(() => withParts(invalid)).toThrow(/MAX_RESUMABLE_FILE_BYTES/);
+  });
+
   it("defaults the deploy limits to 100 MB / 25 MB / 2,000 files and lets env raise them", () => {
     expect(loadConfig({}).deployLimits).toEqual({
       maxCanvasBytes: 100 * 1024 * 1024,

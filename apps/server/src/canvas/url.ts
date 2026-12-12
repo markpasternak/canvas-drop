@@ -43,7 +43,14 @@ export interface DeployEndpoints {
   /** One-shot ZIP publish. */
   zipUpload: string;
   /** Staged upload (preferred for many/large/binary files): begin → blob → finalize. */
-  staged: { begin: string; stageBlob: string; finalize: string };
+  staged: {
+    begin: string;
+    stageBlob: string;
+    listParts: string;
+    putPart: string;
+    assemble: string;
+    finalize: string;
+  };
   /** Read back the live version (verify a deploy without fetching the gated URL). */
   readback: string;
   /** Canvas status + publication readback: the current release identity and the publication
@@ -72,6 +79,9 @@ export function deployEndpoints(
     staged: {
       begin: `POST ${apiBase}/uploads`,
       stageBlob: `PUT ${apiBase}/uploads/{uploadId}/blobs/{hash}`,
+      listParts: `GET ${apiBase}/uploads/{uploadId}/blobs/{hash}/parts`,
+      putPart: `PUT ${apiBase}/uploads/{uploadId}/blobs/{hash}/parts/{index}`,
+      assemble: `POST ${apiBase}/uploads/{uploadId}/blobs/{hash}/parts`,
       finalize: `POST ${apiBase}/uploads/{uploadId}/finalize`,
     },
     readback: `GET ${apiBase}/files`,

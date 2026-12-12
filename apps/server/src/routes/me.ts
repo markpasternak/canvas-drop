@@ -4,8 +4,9 @@ import type { AccountSummary } from "../auth/accounts.js";
 import { MAX_OTHER_ACCOUNTS } from "../auth/session.js";
 import type { LinkPreviewDefault } from "../canvas/link-preview.js";
 import type { OrgsRepository } from "../db/repositories/orgs.js";
-import { DEFAULT_DEPLOY_LIMITS, type DeployLimits } from "../deploy/errors.js";
+import { DEFAULT_DEPLOY_LIMITS, type DeployLimits, resumableLimit } from "../deploy/errors.js";
 import type { AppEnv } from "../http/types.js";
+import { PART_BYTES } from "../upload/parts.js";
 
 /** Auth mode the instance runs in (§8.1). The SPA reads this to decide whether to
  * offer in-app sign-out: `oidc`/`dev` own a revocable session (`/auth/logout`),
@@ -101,6 +102,10 @@ export function meRoutes(deps: MeRoutesDeps) {
       // Deploy size limits (instance config, UX only): the server enforces them on every
       // deploy path; the dashboard uses them for an early, friendlier rejection.
       draftImports: true,
+      resumableUploads: {
+        partBytes: PART_BYTES,
+        maxFileBytes: resumableLimit(deps.deployLimits ?? DEFAULT_DEPLOY_LIMITS),
+      },
       deployLimits: {
         maxCanvasBytes: (deps.deployLimits ?? DEFAULT_DEPLOY_LIMITS).maxCanvasBytes,
         maxFileBytes: (deps.deployLimits ?? DEFAULT_DEPLOY_LIMITS).maxFileBytes,

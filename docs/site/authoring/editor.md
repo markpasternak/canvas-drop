@@ -141,6 +141,19 @@ Default limits per canvas (your instance may set others): **25 MB per file** (`F
 limit is rejected with the reason. A text file that looks like it embeds a canvas API
 key is saved but logged as a warning on the server; keys belong server-side only.
 
+### Resume an upload
+
+On HTTPS or localhost, large files upload in parts. Use **Pause upload**,
+then select the same file again in the same canvas. For **Replace file**, select
+the original path first. A changed draft or a newer replacement can stop the
+save. Review the current file before trying again. Completed editor saves stay
+in the draft until you publish.
+
+**Upload new version** also accepts large files in parts, but it publishes
+immediately after the transfer. Reopen the same action and select the entire
+file set again to continue. Confirmed parts are retained for 15 minutes after
+the last part arrived. ZIPs keep the ordinary per-file limit.
+
 ### Video and audio
 
 Select a recording in **Files**. The player has native playback, volume and
