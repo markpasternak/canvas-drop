@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { decodeAssetPath, resolveAsset } from "../canvas/asset-resolver.js";
+import { assetResponse } from "../canvas/asset-response.js";
 import { liveManifest } from "../canvas/manifest.js";
 import { mimeFor } from "../canvas/mime.js";
 import {
@@ -152,19 +153,23 @@ export function draftApiRoutes(deps: DraftApiDeps) {
     if (!cv) return c.json({ error: "not_found" }, 404);
     const path = c.req.query("path");
     if (!path) return c.json({ code: "INVALID_PATH", message: "path required" }, 400);
-    const bytes = await deps.drafts.readFile(cv, path, c.req.header("If-Draft-File-Hash"));
-    if (!bytes) return c.json({ error: "not_found" }, 404);
-    return new Response(new Uint8Array(bytes), {
-      status: 200,
-      headers: {
-        "Content-Type": mimeFor(path).contentType,
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-        // The editor reads these bytes with fetch(); opened directly they must not
-        // run on the dashboard origin.
-        "Content-Security-Policy": "sandbox",
-      },
+    // Native players cannot supply a custom header. Pin every seek to the
+    // displayed draft hash, without weakening a caller's explicit precondition.
+    const match = await deps.drafts.locateFile(cv, path, c.req.header("If-Draft-File-Hash"));
+    const hash = c.req.query("hash");
+    if (!match || (hash !== undefined && hash !== match.entry.hash))
+      return c.json({ error: "not_found" }, 404);
+    const headers = new Headers({
+      "Content-Type": mimeFor(path).contentType,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      // Downloaded bytes opened directly must not run on the dashboard origin.
+      "Content-Security-Policy": "sandbox",
     });
+    return (
+      (await assetResponse(c.req, deps.storage, cv.id, match.entry, headers)) ??
+      c.json({ error: "not_found" }, 404)
+    );
   });
 
   // Write/replace a draft file (raw body bytes — works for text and binary).
@@ -267,29 +272,24 @@ export function draftApiRoutes(deps: DraftApiDeps) {
 
       const entry = manifest[resolved.path];
       if (!entry) return previewNotFound(c);
-      const bytes = await deps.storage.get(blobKey(cv.id, entry.hash));
-      if (!bytes) return previewNotFound(c);
-
       const contentType = mimeFor(resolved.path).contentType;
-      // On-page editing (?edit=1): inject the editing shim into the entry HTML only.
-      // Sub-resources (css/img) are served untouched so the rendered page is faithful.
-      let out: Uint8Array = new Uint8Array(bytes);
-      if (c.req.query("edit") === "1" && contentType.startsWith("text/html")) {
-        out = new TextEncoder().encode(injectOnPageEditor(new TextDecoder().decode(bytes)));
-      }
-      return new Response(out, {
-        status: 200,
-        headers: {
-          "Content-Type": contentType,
-          "Cache-Control": "no-store",
-          "X-Content-Type-Options": "nosniff",
-          "Referrer-Policy": "same-origin",
-          // Draft bytes are editor-written and served from the dashboard origin, so
-          // the document always runs in an opaque origin — framed or top-level —
-          // and can never act with the viewer's dashboard session.
-          "Content-Security-Policy": `${canvasFrameAncestors(deps.config)}; ${DRAFT_SANDBOX}`,
-        },
+      const headers = new Headers({
+        "Content-Type": contentType,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "same-origin",
+        // An opaque origin for both framed and top-level draft documents.
+        "Content-Security-Policy": `${canvasFrameAncestors(deps.config)}; ${DRAFT_SANDBOX}`,
       });
+      // The on-page editing shim changes the bytes, validator and offsets.
+      if (c.req.query("edit") === "1" && contentType.startsWith("text/html")) {
+        const bytes = await deps.storage.get(blobKey(cv.id, entry.hash));
+        if (!bytes) return previewNotFound(c);
+        return new Response(injectOnPageEditor(new TextDecoder().decode(bytes)), { headers });
+      }
+      return (
+        (await assetResponse(c.req, deps.storage, cv.id, entry, headers)) ?? previewNotFound(c)
+      );
     } catch (err) {
       // A storage/DB hiccup shouldn't surface a raw 500 with a stack trace — mirror
       // the sibling handlers and return the stable not-found shape. Log first so a

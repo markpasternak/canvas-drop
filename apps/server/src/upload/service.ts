@@ -4,7 +4,7 @@ import type { Canvas, Manifest, UploadSession } from "@canvas-drop/shared/db";
 import type { OrgMembershipResolver } from "../auth/org-membership.js";
 import { looksLikeApiKey } from "../canvas/api-key.js";
 import { memberPrincipal } from "../canvas/authorization.js";
-import { soleHtmlEntry } from "../canvas/manifest.js";
+import { rootEntry } from "../canvas/manifest.js";
 import { decodeText, isTextContentType, mimeFor } from "../canvas/mime.js";
 import { classifyMutability } from "../canvas/owner-guard.js";
 import { resolveManagementGrant } from "../canvas/role.js";
@@ -619,7 +619,7 @@ export function uploadService(deps: UploadServiceDeps) {
         for (const p of paths) {
           if (mimeFor(p).downgraded) warnings.push(`${p} will be served as text/plain`);
         }
-        if (!manifest["index.html"] && !soleHtmlEntry(manifest)) {
+        if (!rootEntry(manifest).path) {
           warnings.push(
             "No index.html — visitors to the canvas root will get a 404. Name your entry file index.html.",
           );

@@ -857,6 +857,38 @@ describe("share route", () => {
       expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
     },
   );
+  it("offers a verified media link without opening handoff or replacing a stale explicit choice", async () => {
+    const live = { ...CANVAS, currentVersionId: "v1", publicationState: "published" };
+    const path = "movie #1.mp4";
+    const url = `${CANVAS.url}/movie%20%231.mp4`;
+    mockFetch({
+      "GET /api/canvases/c1": () => json(live),
+      "GET /api/canvases/c1/published-files": () =>
+        json({ version: 1, files: [{ path, url }], entry: { path, reason: "media" } }),
+      "GET /api/canvases/c1/allowlist": () => json({ entries: [] }),
+      "GET /api/canvases/c1/link-card": () =>
+        json({ ...live, versionId: "v1", source: "generic", image: "none" }),
+    });
+    const router = renderShare();
+    expect(await screen.findByRole("link", { name: url })).toHaveAttribute("href", url);
+    expect(screen.getByRole("button", { name: "Prepare a handoff" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.queryByRole("button", { name: "Use home page" })).toBeNull();
+    await act(() =>
+      router.navigate({
+        to: "/canvases/$id/share",
+        params: { id: "c1" },
+        search: { file: "previous.mp4" },
+      }),
+    );
+    const reset = await screen.findByRole("button", { name: "Use published file" });
+    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+    await userEvent.click(reset);
+    expect(await screen.findByRole("link", { name: url })).toHaveAttribute("href", url);
+  });
+
   it("uses the chosen published file for the visible link and handoff, even with a home page", async () => {
     const live = { ...CANVAS, currentVersionId: "v1", publicationState: "published" };
     const path = "sheet #1.csv";

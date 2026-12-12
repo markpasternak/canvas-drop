@@ -11,9 +11,12 @@ import type { AppEnv } from "../http/types.js";
 import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
 import { assetPathFor, decodeAssetPath, resolveAsset } from "./asset-resolver.js";
+import { assetResponse } from "./asset-response.js";
 import { isAnonymouslyPublic, principalAttributionId, requestPrincipal } from "./authorization.js";
 import { mimeFor } from "./mime.js";
-import { blobKey } from "./storage-keys.js";
+
+export type { ByteRange } from "../storage/driver.js";
+export { byteRange } from "./asset-response.js";
 
 /** Filenames that look content-hashed (e.g. app.a1b2c3d4.js) get immutable caching. */
 const CONTENT_HASH_RE = /\.[0-9a-f]{8,}\.[a-z0-9]+$/i;
@@ -66,21 +69,19 @@ export function serveCanvas(deps: ServeDeps) {
     if (!resolved) return notFound(c, assetPath === "" ? "no-home" : "missing");
 
     const entry = manifest[resolved.path] as ManifestEntry;
-    const etag = `"${entry.hash}"`;
     const { contentType } = mimeFor(resolved.path);
     // Only `public_link` with no password gate AND an unexpired share — the single
     // state an anonymous request can reach — may be cached by a shared CDN; every
     // other rung stays `private` (§12.2). The s-maxage is clamped to the share expiry
     // so a CDN can never keep serving a public canvas past the moment it locks down.
     const now = Date.now();
-    const anonymouslyPublic = isAnonymouslyPublic(
-      canvas.access,
-      canvas.passwordHash !== null,
-      canvas.sharedExpiresAt,
-      now,
-    );
+    const anonymouslyPublic =
+      c.get("publicLinkEnabled") === true &&
+      isAnonymouslyPublic(canvas.access, canvas.passwordHash !== null, canvas.sharedExpiresAt, now);
     const cacheControl = canvasCacheControl({
-      contentHashed: isContentHashed(resolved.path),
+      // Media players may re-request a range long after publication. Even
+      // hash-looking filenames can be replaced, and root URLs have no hash.
+      contentHashed: !/^(?:audio|video)\//.test(contentType) && isContentHashed(resolved.path),
       anonymouslyPublic,
       edgeTtlSec: effectiveEdgeTtlSec(
         deps.config.serving.publicEdgeCacheTtlSec,
@@ -94,23 +95,9 @@ export function serveCanvas(deps: ServeDeps) {
     // within VIEW_SESSION_MS; fired off the response path so serving never waits on
     // or fails from metering. Runs before the 304 branch so a returning viewer's
     // revalidation counts (or doesn't) by the same session rule as a full load.
-    recordView(c, deps, canvas, contentType);
+    if (c.req.method === "GET") recordView(c, deps, canvas, contentType);
 
-    // Conditional GET → 304 (revalidation is cheap; the ETag is the content hash).
-    // Match weak-ETag-tolerantly: a CDN/proxy in front may downgrade our strong
-    // validator to `W/"…"` when it compresses the response, and would then send the
-    // weak form back in If-None-Match. A strict `===` would miss it and force a full
-    // 200 — the opposite of what a CDN is for. ifNoneMatchHits normalizes both sides.
-    if (ifNoneMatchHits(c.req.header("if-none-match"), etag)) {
-      const headers = new Headers({ ETag: etag, "Cache-Control": cacheControl });
-      securityHeaders(headers, deps.config);
-      return new Response(null, { status: 304, headers });
-    }
-
-    const bytes = await deps.storage.get(blobKey(canvas.id, entry.hash));
-    if (!bytes) return notFound(c, "missing");
-
-    const headers = new Headers({ ETag: etag, "Cache-Control": cacheControl });
+    const headers = new Headers({ "Cache-Control": cacheControl });
     headers.set("Content-Type", contentType);
     // Cross-canvas XSS guard for path mode (review server-canvas-5): in path mode all
     // canvases share one origin, so an inline-served SVG with embedded <script> would
@@ -121,61 +108,11 @@ export function serveCanvas(deps: ServeDeps) {
       headers.set("Content-Disposition", "attachment");
     }
     securityHeaders(headers, deps.config);
-    // Copy into a fresh Uint8Array so the body is a plain ArrayBuffer view.
-    const body = new Uint8Array(bytes);
-    // Byte ranges (RFC 9110 §14): Safari and iOS fetch video and audio in pieces and
-    // refuse to play media from a server that answers a Range request with the whole
-    // file, so every file advertises ranges and a single range gets a 206.
-    headers.set("Accept-Ranges", "bytes");
-    const range = byteRange(c.req.header("range"), c.req.header("if-range"), etag, body.length);
-    if (range === "unsatisfiable") {
-      headers.delete("Content-Type");
-      headers.set("Content-Range", `bytes */${body.length}`);
-      return new Response(null, { status: 416, headers });
-    }
-    if (range) {
-      headers.set("Content-Range", `bytes ${range.start}-${range.end}/${body.length}`);
-      return new Response(body.slice(range.start, range.end + 1), { status: 206, headers });
-    }
-    return new Response(body, { status: 200, headers });
+    return (
+      (await assetResponse(c.req, deps.storage, canvas.id, entry, headers)) ??
+      notFound(c, "missing")
+    );
   });
-}
-
-export interface ByteRange {
-  start: number;
-  end: number;
-}
-
-/**
- * The single byte range a request asks for (inclusive `start`–`end`), `"unsatisfiable"`
- * for a range that starts past the end of the file, or `null` to serve the whole file.
- * Whole file too when the header is absent, malformed, asks for several ranges (a
- * server may ignore Range, RFC 9110 §14.2), or carries an `If-Range` that does not
- * match our strong ETag (the client's cached part is stale).
- */
-export function byteRange(
-  header: string | undefined,
-  ifRange: string | undefined,
-  etag: string,
-  size: number,
-): ByteRange | "unsatisfiable" | null {
-  if (!header) return null;
-  if (ifRange !== undefined && ifRange.trim() !== etag) return null;
-  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
-  if (!m) return null;
-  const [, first = "", last = ""] = m;
-  if (first === "" && last === "") return null;
-  if (first === "") {
-    // Suffix range: the last N bytes.
-    const n = Number(last);
-    if (n === 0 || size === 0) return "unsatisfiable";
-    return { start: Math.max(0, size - n), end: size - 1 };
-  }
-  const start = Number(first);
-  if (start >= size) return "unsatisfiable";
-  const end = last === "" ? size - 1 : Math.min(Number(last), size - 1);
-  if (end < start) return null;
-  return { start, end };
 }
 
 /**
@@ -207,24 +144,6 @@ function recordView(
     .catch((err) => {
       deps.log?.warn({ err, canvasId: canvas.id }, "view metering failed");
     });
-}
-
-/**
- * True when an `If-None-Match` request header validates against our (strong) ETag.
- * Tolerates a weak (`W/"…"`) validator and a comma-separated list, both of which an
- * intermediary CDN may produce, by comparing on the opaque-tag value alone. (We never
- * serve `*`, and a strong/weak distinction is irrelevant for a content-hash ETag, so a
- * value match is a content match.)
- */
-function ifNoneMatchHits(header: string | undefined, etag: string): boolean {
-  if (!header) return false;
-  const want = etagValue(etag);
-  return header.split(",").some((candidate) => etagValue(candidate) === want);
-}
-
-/** Strip an optional `W/` weakness marker and surrounding whitespace from an ETag. */
-function etagValue(raw: string): string {
-  return raw.trim().replace(/^W\//, "");
 }
 
 function securityHeaders(headers: Headers, config: Config): void {

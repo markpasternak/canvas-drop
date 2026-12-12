@@ -1,6 +1,6 @@
 # Create & publish
 
-You have HTML, a folder of static files, or a build directory, and you want a live URL that people in your org can open. By the end of this page you will have published a canvas, know what a publish does, and be able to control its URL.
+Publish a page, a recording or a folder of static files. For an MP4, start with [Upload a recording](#upload-a-recording).
 
 The shortest path, from a signed-in dashboard:
 
@@ -93,6 +93,20 @@ The published result leads with your canvas link and audience. Open the canvas o
 
 Pasted HTML gets a layout-only document preview, with scripts, navigation, and external assets disabled. Its document title is suggested until you edit the title yourself. Files and ZIPs show a summary; use the editor’s full preview after creation to check the layout. The preview is sandboxed, so modules and signed-in features (`me()`, KV, files, AI, realtime) only run at the published canvas URL.
 
+## Upload a recording
+
+1. Choose **Create** → **Upload files** and select an MP4 or audio file. Play it locally and check the title suggested from the filename. The file stays in this tab until you choose **Create draft**.
+2. Choose a workspace and audience. Leave **Restricted** selected to keep access limited. The usual upload limits apply, including the default 25 MB per file.
+3. Choose **Create draft**. Check playback and seeking in the saved preview, then choose **Review and publish**.
+4. Open **Share** and copy the file link. Add people if needed. The canvas link also plays the recording while it remains the only file.
+
+A file URL such as `/c/demo/intro.mp4` keeps working if you add an HTML page later.
+Use **Replace file** in the [editor](/docs/authoring/editor) and publish to update
+the bytes at the same path. Renaming a file changes its URL.
+
+For several files without a home page, choose **Link directly to a file**. Only
+the selected file opens from that link. Access covers the whole canvas.
+
 ## Files or folder
 
 Drop individual files or a whole folder, or use the file and folder pickers. Relative paths are preserved at the canvas root, so an `index.html` at the folder root is served at the canvas URL. On Create, select and review first, then click **Create draft**. Progress appears while files transfer.
@@ -121,11 +135,11 @@ If a direct publish (folder, ZIP, paste, or API) lands while the draft has unpub
 |---|---|
 | Size | 100 MB per canvas, 25 MB per file, 2000 files by default (your instance may set other limits). Over the cap fails with `CANVAS_TOO_LARGE`, `FILE_TOO_LARGE`, or `TOO_MANY_FILES`. |
 | Dotfiles | Files and directories whose name starts with `.` (`.git`, `.env`, `.DS_Store`) are dropped from every publish. |
-| Home page | `index.html` at the root is the home page. If there is no `index.html` but exactly one HTML file, that file is served at the root and the Overview tab reports an inferred home page. No `index.html` and zero or several HTML files means the root returns 404 and the Overview tab shows **Root page missing**. |
+| Home page | `index.html` at the root is the home page. If there is no `index.html` but exactly one HTML file, that file is served at the root and the Overview tab reports an inferred home page. A standalone audio or video file also opens at the root. Other projects without a unique home page return 404 there. Their exact file URLs still work. |
 | Single-page app mode | Off by default. Turn it on under **Settings** → URL & routing to serve the home page for any path that does not match a file (or a directory's own `index.html`), for client-side routing. |
 | Key lint | A text file that contains something shaped like a canvas key (`cd_...`) produces a warning. Remove the key and publish again. |
 
-Warnings never block a publish. They come back in the `warnings[]` array of the deploy response, in three forms: a file that will be served as `text/plain`, a file that may contain a canvas key, and a missing `index.html`.
+Warnings never block a publish. They come back in the `warnings[]` array of the deploy response, in three forms: a file that will be served as `text/plain`, a file that may contain a canvas key, and a canvas URL with no home page or standalone recording.
 
 ## Custom slug
 

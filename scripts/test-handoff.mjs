@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -912,6 +912,127 @@ try {
     } finally {
       await chooser.close();
     }
+  });
+  // Three seconds of synthetic VP9 in MP4. Recreate scripts/fixtures/media.mp4 with
+  // ffmpeg -f lavfi -i testsrc2=size=160x90:rate=5 -t 3 -c:v libvpx-vp9 -b:v 45k -movflags +faststart -an media.mp4
+  await instance("built", "media", false, async ({ dashboard, server }) => {
+    const file = `film #1 + 20% ${"a".repeat(64)}.mp4`;
+    const bytes = await readFile(join(root, "scripts/fixtures/media.mp4"));
+    const player = page.locator("video");
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const ready = async () => {
+      await page.waitForFunction(() => {
+        const video = document.querySelector("video");
+        return video && (video.error || video.readyState >= 1);
+      });
+      assert.equal(await player.count(), 1);
+      const info = await player.evaluate((v) => [
+        v.error?.message ?? null,
+        v.videoWidth,
+        v.videoHeight,
+        v.paused,
+        v.controls,
+        v.playsInline,
+      ]);
+      assert.deepEqual(info, [null, 160, 90, true, true, true]);
+    };
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${dashboard}/new?method=upload`);
+    await page
+      .locator("input[type=file]:not([webkitdirectory])")
+      .first()
+      .setInputFiles([{ name: file, mimeType: "video/mp4", buffer: bytes }]);
+    await ready();
+    assert.match(await player.getAttribute("src"), /^blob:/);
+    await button("Create draft").click();
+    await page.getByRole("heading", { name: "Your draft is ready" }).waitFor();
+    await ready();
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      "Draft summary overflow",
+    );
+    assert.match(await player.getAttribute("src"), /\/draft\/file\?.*&hash=[a-f0-9]{64}/);
+    await page.getByText("Continue editing", { exact: true }).click();
+    await page.waitForURL(/\/editor/);
+    await ready();
+    assert.equal(await page.locator('iframe[title="Draft preview"]').count(), 0);
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.ok(
+        await player.evaluate(
+          (v) =>
+            v.getBoundingClientRect().right <= innerWidth &&
+            document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    }
+    await player.evaluate(async (v) => {
+      v.muted = true;
+      await v.play();
+    });
+    await page.waitForFunction(() => document.querySelector("video").currentTime > 0.05);
+    await player.evaluate((v) => {
+      v.pause();
+      v.currentTime = 2;
+    });
+    await page.waitForFunction(() => {
+      const video = document.querySelector("video");
+      return !video.seeking && video.currentTime >= 2 && video.readyState >= 2;
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const panes = page.getByRole("group", { name: "Editor panes" });
+    await player.evaluate((v) => {
+      v.loop = true;
+      v.currentTime = 0;
+      return v.play();
+    });
+    await panes.getByRole("button", { name: "Files", exact: true }).click();
+    await page.waitForFunction(() => {
+      const v = document.querySelector("video");
+      return v.paused && !v.ended;
+    });
+    await panes.getByRole("button", { name: "Preview", exact: true }).click();
+    await player.evaluate((v) => {
+      v.currentTime = 0;
+      return v.play();
+    });
+    const id = new URL(page.url()).pathname.split("/")[2];
+    await button("Review and publish").click();
+    await button("Publish canvas").waitFor();
+    assert.ok(await player.evaluate((v) => v.paused && !v.ended), "Dialog must pause media");
+    await button("Publish canvas").click();
+    await page.getByText("All changes published", { exact: true }).waitFor();
+    const canvas = await (await page.request.get(`${server}/api/canvases/${id}`)).json();
+    const rootUrl = canvas.url.replace(/\/?$/, "/");
+    const exactUrl = rootUrl + encodeURIComponent(file);
+    const head = await page.request.head(rootUrl);
+    assert.equal(head.status(), 200);
+    assert.equal(head.headers()["content-type"], "video/mp4");
+    assert.equal(head.headers()["content-length"], String(bytes.length));
+    assert.equal(head.headers()["accept-ranges"], "bytes");
+    assert.equal((await head.body()).length, 0);
+    for (const url of [rootUrl, exactUrl]) {
+      const res = await page.request.get(url, { headers: { Range: "bytes=0-1" } });
+      assert.equal(res.status(), 206);
+      assert.equal(res.headers()["content-length"], "2");
+      assert.equal(res.headers()["content-range"], `bytes 0-1/${bytes.length}`);
+      assert.match(res.headers()["cache-control"], /private/);
+      assert.deepEqual(await res.body(), bytes.subarray(0, 2));
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${dashboard}/canvases/${id}`);
+    await page.getByText("Media file", { exact: true }).waitFor();
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      "Media overview overflow",
+    );
+    await page.goto(`${dashboard}/canvases/${id}/share`);
+    await button("Copy link").waitFor();
+    assert.equal(
+      await page.getByRole("link", { name: exactUrl, exact: true }).getAttribute("href"),
+      exactUrl,
+    );
+    console.log("MP4 upload, draft playback and seek, publication, range and file link passed");
   });
   // A separate instance keeps the synthetic page of 32 canvases within the standard rate limits.
   await instance("built", "library", false, async (run) => {

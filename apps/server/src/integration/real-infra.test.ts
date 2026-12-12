@@ -205,6 +205,9 @@ describe.skipIf(!S3_ENDPOINT)("real S3 (SeaweedFS via S3Driver)", () => {
       await driver.put(key, new TextEncoder().encode("real s3"));
       const got = await driver.get(key);
       expect(Buffer.from(got as Uint8Array).toString()).toBe("real s3");
+      expect(await new Response(await driver.openStream(key, 7)).text()).toBe("real s3");
+      const tail = await driver.openStream(key, 7, { start: 5, end: 6 });
+      expect(await new Response(tail).text()).toBe("s3");
     } finally {
       await driver.delete(key);
     }

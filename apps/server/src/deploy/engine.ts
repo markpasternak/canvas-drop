@@ -3,7 +3,7 @@ import type { Config } from "@canvas-drop/shared";
 import type { Canvas, DeploySource, Draft, Manifest, Version } from "@canvas-drop/shared/db";
 import { looksLikeApiKey } from "../canvas/api-key.js";
 import { collectGarbage as collectBlobGarbage } from "../canvas/blob-gc.js";
-import { manifestsEqual, soleHtmlEntry } from "../canvas/manifest.js";
+import { manifestsEqual, rootEntry } from "../canvas/manifest.js";
 import { decodeText, isTextContentType, mimeFor } from "../canvas/mime.js";
 import { blobKey } from "../canvas/storage-keys.js";
 import { canvasUrl } from "../canvas/url.js";
@@ -254,10 +254,8 @@ export function deployEngine(deps: DeployEngineDeps) {
         if (fileCount === 0) {
           throw new DeployError("EMPTY_DEPLOY", "no deployable files");
         }
-        // Warn when the canvas root won't resolve: no index.html and not the
-        // single-HTML-file case the serve resolver forgives. (One stray HTML
-        // file IS served at the root, so that case isn't flagged.)
-        if (!manifest["index.html"] && !soleHtmlEntry(manifest)) {
+        // Use the same entry rules as the public route, including standalone media.
+        if (!rootEntry(manifest).path) {
           warnings.push(
             "No index.html — visitors to the canvas root will get a 404. Name your entry file index.html.",
           );

@@ -28,6 +28,31 @@ it's the only rung marked `public`. Everything else is `private` so a shared cac
 serve one viewer's bytes to another. See [Sharing & access](../authoring/sharing) for
 the rungs and the [Security model](security-model) for the isolation guarantee.
 
+### Video and audio delivery
+
+Media files follow the HTML cache rules above, even with a hash in their
+name. They add `no-transform` to preserve byte offsets. The public edge
+lifetime is bounded by the share expiry. A paused public link cannot populate
+a shared cache on a new request. Purge old public copies when restricting access.
+
+Forward `Range`, `If-Range` and `If-None-Match`. Preserve the response status,
+`Content-Length`, `Content-Range`, `Content-Type`, `Accept-Ranges` and `ETag`.
+Keep proxy buffering and compression off for media. For a public MP4, check
+the external address through the proxy with a real GET.
+
+```bash
+curl -sS -D - -o /dev/null --range 0-1 "$FILE_URL"
+curl -sSI "$FILE_URL"
+```
+
+For a file of at least two bytes the first command should give `206`,
+`Content-Range: bytes 0-1/<size>` and `Content-Length: 2`. The second sends
+HEAD and should return `200` with the full length and no body. A single
+open-ended or suffix range also works. A range beyond the end gets `416`.
+The origin can return a full response for multiple ranges or a stale
+`If-Range`. S3-compatible stores must honor single-range reads and return the
+corresponding length and range.
+
 ### Generated asset filenames
 
 Hexadecimal hash suffixes such as `app.a1b2c3d4.js` are recognized throughout a canvas.

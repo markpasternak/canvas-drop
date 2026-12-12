@@ -52,6 +52,8 @@ function dashboardSecurityHeaders(config: Config): Record<string, string> {
       // load — provider-agnostic, images only, no http:/other schemes. The avatar
       // <img> sends no Referer (page Referrer-Policy + img referrerPolicy="no-referrer").
       "img-src 'self' data: https:",
+      // Native previews read a selected local Blob or an authenticated draft.
+      "media-src 'self' blob:",
       "font-src 'self'",
       "connect-src 'self'",
       frameSrc,

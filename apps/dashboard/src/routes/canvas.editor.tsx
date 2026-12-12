@@ -1,4 +1,11 @@
-import { ArrowSquareOut, Eye, LinkSimple, Plus, UploadSimple } from "@phosphor-icons/react";
+import {
+  ArrowClockwise,
+  ArrowSquareOut,
+  Eye,
+  LinkSimple,
+  Plus,
+  UploadSimple,
+} from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -31,9 +38,11 @@ import { ApiError, api, type DraftFile, type DraftView } from "../lib/api.js";
 import { useClipboardCopy } from "../lib/clipboard.js";
 import { cn } from "../lib/cn.js";
 import {
+  draftAssetUrl,
   draftUsesScripts,
   isEditableFile,
   isHtmlFile,
+  mediaKind,
   nonEditableReason,
   normalizeDraftPath,
   singleHtmlFile,
@@ -55,8 +64,6 @@ const AUTOSAVE_MS = 700;
 const ROOT_HTML = "index.html";
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-const rawUrl = (id: string, path: string) =>
-  `/api/canvases/${id}/draft/file?path=${encodeURIComponent(path)}`;
 
 /** A save refused because this session lost its role (editor-roles plan U12 / KTD14). */
 interface LockedOut {
@@ -114,6 +121,9 @@ function EditorWorkspace({ id }: { id: string }) {
   const { data: canvas } = useCanvas(id);
   const { data: draft, isLoading, isError, refetch: refetchDraft } = useDraft(id);
   const [selected, setSelected] = useState<string | null>(null);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const [mediaRetryKey, setMediaRetryKey] = useState(0);
   const [refreshKey, setRefreshKey] = useState(0);
   const [editorRevision, setEditorRevision] = useState(0);
   const [pageTooLarge, setPageTooLarge] = useState(false);
@@ -211,6 +221,15 @@ function EditorWorkspace({ id }: { id: string }) {
   const pathMode = useMe().data?.urlMode !== "subdomain";
   const usesScripts = draft ? draftUsesScripts(draft.files) : false;
   const htmlCount = htmlFiles.length;
+  // The selected player is the preview. Never mount a second playback session.
+  const mediaOnly =
+    mode === "code" && htmlCount === 0 && !!selectedFile && !!mediaKind(selectedFile.path);
+  useEffect(() => {
+    if (!mediaOnly) return;
+    setPreviewVisible(false);
+    setPreviewFullscreen(false);
+    setPane((current) => (current === "preview" ? "code" : current));
+  }, [mediaOnly]);
   const rootHtmlFile = htmlFiles.find((f) => f.path.toLowerCase() === ROOT_HTML) ?? null;
   // On-page (Page text) editing renders the entry HTML in a sandboxed iframe and edits
   // its visible text inline. For a JS-driven canvas the visible content is mounted by
@@ -481,7 +500,8 @@ function EditorWorkspace({ id }: { id: string }) {
     });
     try {
       await uploadMany.mutateAsync(items);
-      setSelected(items[items.length - 1]?.path ?? selected);
+      if (selectedRef.current === selected && !dirtyRef.current)
+        setSelected(items[items.length - 1]?.path ?? selected);
       setRefreshKey((k) => k + 1);
       toast(`Uploaded ${files.length} ${files.length === 1 ? "file" : "files"}`);
     } catch (err) {
@@ -526,7 +546,8 @@ function EditorWorkspace({ id }: { id: string }) {
 
   async function onReplaceChosen(file: File) {
     if (!selected) return;
-    if (timerRef.current) {
+    const before = bufferRef.current;
+    if (editable && timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
@@ -539,12 +560,23 @@ function EditorWorkspace({ id }: { id: string }) {
         file,
         expectedHash: hashesRef.current.get(selected) ?? "none",
       });
-      trackHashes(view);
-      loadedRef.current = "";
-      dirtyRef.current = false;
-      uncertainWriteRef.current = false;
-      setLocalDirty("clean"); // the replaced bytes ARE the saved state
-      await content.refetch();
+      if (!mounted.current) return;
+      const replacement = view.files.find((f) => f.path === selected);
+      const replaceBuffer =
+        editable &&
+        selectedRef.current === selected &&
+        bufferPathRef.current === selected &&
+        bufferRef.current === before;
+      trackHashes(view, replaceBuffer ? selected : undefined);
+      // A file upload can finish after the editor has switched files or
+      // received new keystrokes. Leave that buffer and its autosave alone.
+      if (replaceBuffer) {
+        loadedRef.current = "";
+        dirtyRef.current = false;
+        uncertainWriteRef.current = false;
+        setLocalDirty("clean");
+        if (replacement && isEditableFile(replacement)) await content.refetch();
+      }
       setRefreshKey((k) => k + 1);
       toast("File replaced");
     } catch (err) {
@@ -553,13 +585,13 @@ function EditorWorkspace({ id }: { id: string }) {
   }
 
   async function addFile() {
-    const path = newPath.trim();
+    const path = addCandidate;
     if (!path || addDuplicate || !(await flush())) return;
     try {
       await create.mutateAsync(path);
       setAddOpen(false);
       setNewPath("");
-      setSelected(normalizeDraftPath(path) ?? path);
+      setSelected(path);
       setRefreshKey((k) => k + 1);
     } catch (err) {
       toast(err instanceof ApiError ? err.hint : "Couldn't add the file", "error");
@@ -609,13 +641,12 @@ function EditorWorkspace({ id }: { id: string }) {
   }
 
   async function confirmRename() {
-    if (!renaming) return;
-    const to = renameTo.trim();
-    if (!to || to === renaming) return setRenaming(null);
-    if (renameDuplicate) return;
+    const to = renameCandidate;
+    if (!renaming || !to || renameDuplicate) return;
+    if (to === renaming) return setRenaming(null);
     try {
-      await guardedRename(renaming, normalizeDraftPath(to) ?? to);
-      if (selected === renaming) setSelected(normalizeDraftPath(to) ?? to);
+      await guardedRename(renaming, to);
+      if (selected === renaming) setSelected(to);
       setRenaming(null);
       setRefreshKey((k) => k + 1);
     } catch (err) {
@@ -728,7 +759,11 @@ function EditorWorkspace({ id }: { id: string }) {
   // debounce window (or one whose save failed) is publishable — onPublish flushes
   // the buffer first.
   const canPublish =
-    !!draft && draft.files.length > 0 && (draft.dirty || draft.stale || localDirty !== "clean");
+    !upload.isPending &&
+    !uploadMany.isPending &&
+    !!draft &&
+    draft.files.length > 0 &&
+    (draft.dirty || draft.stale || localDirty !== "clean");
 
   // ⌘↵ / Ctrl+Enter opens publish review — the keyboard mirror of the button.
   // Scoped to the editor by this route's mount lifetime (mirrors the editor-local ⌘S
@@ -777,6 +812,16 @@ function EditorWorkspace({ id }: { id: string }) {
     return <ReadError title="Couldn’t load the editor" onRetry={() => void refetchDraft()} />;
   }
 
+  async function refreshMedia() {
+    if (!selectedFile) return;
+    const latest = await refetchDraft();
+    if (latest.isError || selectedRef.current !== selectedFile.path) return;
+    const file = latest.data?.files.find((f) => f.path === selectedFile.path);
+    if (!file) toast("That file was removed. Select another file.");
+    else if (file.hash !== selectedFile.hash) toast("Loaded the latest draft file.");
+    else setMediaRetryKey((key) => key + 1);
+  }
+
   const body =
     selected === null || !selectedFile ? (
       <EmptyState title="No file selected" description="Pick a file, or add one to start." />
@@ -785,7 +830,8 @@ function EditorWorkspace({ id }: { id: string }) {
         canvasId={id}
         file={selectedFile}
         reason={nonEditableReason(selectedFile)}
-        refreshKey={refreshKey}
+        refreshKey={selectedFile.hash && mediaKind(selectedFile.path) ? mediaRetryKey : refreshKey}
+        onRetry={refreshMedia}
         onReplace={() => replaceInputRef.current?.click()}
       />
     ) : content.isLoading ? (
@@ -817,63 +863,67 @@ function EditorWorkspace({ id }: { id: string }) {
 
   const workspaceHeight = "h-[calc(100dvh-16rem)] min-h-[26rem]";
   const paneVisible = (target: EditorPane) => pane === target;
-  const shareFile = draft.entry?.path === null ? (selected ?? undefined) : undefined;
+  const shareFile =
+    draft.entry?.reason === "media"
+      ? draft.entry.path
+      : draft.entry?.path === null
+        ? (selected ?? undefined)
+        : undefined;
   const selectedIsHtml = selectedFile ? isHtmlFile(selectedFile) : false;
-  const draftRepairNotice =
-    htmlCount === 0 ? (
-      <DraftRepairNotice
-        title="No HTML page in this draft"
-        description="Add an index.html file so the canvas has a root page to publish."
-        action={
+  const draftRepairNotice = mediaOnly ? null : htmlCount === 0 ? (
+    <DraftRepairNotice
+      title="No HTML page in this draft"
+      description="Add an index.html file so the canvas has a root page to publish."
+      action={
+        <Button
+          size="sm"
+          variant="secondary"
+          loading={create.isPending}
+          onClick={() => void addIndexFile()}
+        >
+          Add index.html
+        </Button>
+      }
+    />
+  ) : rootHtmlFile === null && htmlCount === 1 && htmlFile ? (
+    <DraftRepairNotice
+      title="Home page is inferred"
+      description={`${htmlFile.path} can publish as the only HTML page, but renaming it to index.html makes the canvas root explicit.`}
+      action={
+        indexPathAvailable ? (
           <Button
             size="sm"
             variant="secondary"
-            loading={create.isPending}
-            onClick={() => void addIndexFile()}
+            loading={rename.isPending}
+            onClick={() => void renameFileToIndex(htmlFile.path)}
           >
-            Add index.html
+            Rename to index.html
           </Button>
-        }
-      />
-    ) : rootHtmlFile === null && htmlCount === 1 && htmlFile ? (
-      <DraftRepairNotice
-        title="Home page is inferred"
-        description={`${htmlFile.path} can publish as the only HTML page, but renaming it to index.html makes the canvas root explicit.`}
-        action={
-          indexPathAvailable ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              loading={rename.isPending}
-              onClick={() => void renameFileToIndex(htmlFile.path)}
-            >
-              Rename to index.html
-            </Button>
-          ) : undefined
-        }
-      />
-    ) : rootHtmlFile === null && htmlCount > 1 ? (
-      <DraftRepairNotice
-        title="Choose the root page"
-        description={
-          selectedIsHtml
-            ? "Multiple HTML files need an index.html. Rename the selected page if it should load at the canvas root."
-            : "Multiple HTML files need an index.html. Select the intended home page, then rename it."
-        }
-        action={
-          selected && selectedIsHtml && indexPathAvailable ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              loading={rename.isPending}
-              onClick={() => void renameFileToIndex(selected)}
-            >
-              Rename selected
-            </Button>
-          ) : undefined
-        }
-      />
-    ) : null;
+        ) : undefined
+      }
+    />
+  ) : rootHtmlFile === null && htmlCount > 1 ? (
+    <DraftRepairNotice
+      title="Choose the root page"
+      description={
+        selectedIsHtml
+          ? "Multiple HTML files need an index.html. Rename the selected page if it should load at the canvas root."
+          : "Multiple HTML files need an index.html. Select the intended home page, then rename it."
+      }
+      action={
+        selected && selectedIsHtml && indexPathAvailable ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={rename.isPending}
+            onClick={() => void renameFileToIndex(selected)}
+          >
+            Rename selected
+          </Button>
+        ) : undefined
+      }
+    />
+  ) : null;
 
   const changePane = async (next: EditorPane) => {
     if (next === "onpage" && mode === "onpage") {
@@ -978,7 +1028,7 @@ function EditorWorkspace({ id }: { id: string }) {
           <ActionMenuItem
             onSelect={() => {
               const anchor = document.createElement("a");
-              anchor.href = rawUrl(id, selected);
+              anchor.href = draftAssetUrl(id, selectedFile, refreshKey);
               anchor.download = baseName(selected);
               anchor.click();
             }}
@@ -1023,14 +1073,21 @@ function EditorWorkspace({ id }: { id: string }) {
           description={
             editable ? (
               <span className="hidden sm:inline">Autosaves to draft</span>
+            ) : mediaOnly ? (
+              "Draft preview"
             ) : (
               "Asset preview"
             )
           }
           actions={
             <>
+              {selectedFile && mediaKind(selectedFile.path) && (
+                <IconButton label="Refresh media preview" onClick={() => void refreshMedia()}>
+                  <ArrowClockwise size={15} weight="bold" aria-hidden />
+                </IconButton>
+              )}
               {selectedActions}
-              {!previewVisible && (
+              {!mediaOnly && !previewVisible && (
                 <IconButton
                   label="Show preview"
                   onClick={() => {
@@ -1049,7 +1106,7 @@ function EditorWorkspace({ id }: { id: string }) {
     ) : null;
 
   const previewPane =
-    mode === "code" && previewVisible ? (
+    mode === "code" && !mediaOnly && previewVisible ? (
       <section
         className={cn(
           "min-h-0 h-full min-w-0",
@@ -1235,6 +1292,7 @@ function EditorWorkspace({ id }: { id: string }) {
         hasFiles={draft.files.length > 0}
         hasPublishedVersion={!!canvas?.currentVersionId}
         selectedPath={selected}
+        mediaOnly={mediaOnly}
         surface={mode}
         pane={pane}
         onPaneChange={changePane}
@@ -1328,6 +1386,7 @@ function EditorWorkspace({ id }: { id: string }) {
         <PublishReviewDialog
           canvasId={id}
           selectedFile={shareFile}
+          previewedMedia={selectedFile && mediaKind(selectedFile.path) ? selectedFile : undefined}
           onClose={() => setReviewCanvasId(null)}
           onPublished={async (result) => {
             if (!canvas || !result.versionId) return;
@@ -1382,7 +1441,9 @@ function EditorWorkspace({ id }: { id: string }) {
             onChange={(e) => setNewPath(e.target.value)}
             data-autofocus
           />
-          {addDuplicate ? (
+          {newPath.trim() && !addCandidate ? (
+            <p className="text-xs text-danger">Choose a valid relative file path.</p>
+          ) : addDuplicate ? (
             <p className="text-xs text-danger">
               A file already exists at that path — pick a different name.
             </p>
@@ -1399,7 +1460,7 @@ function EditorWorkspace({ id }: { id: string }) {
               size="sm"
               type="submit"
               loading={create.isPending}
-              disabled={!newPath.trim() || addDuplicate}
+              disabled={!addCandidate || addDuplicate}
             >
               Add file
             </Button>
@@ -1423,6 +1484,9 @@ function EditorWorkspace({ id }: { id: string }) {
             onChange={(e) => setRenameTo(e.target.value)}
             data-autofocus
           />
+          {renameTo.trim() && !renameCandidate && (
+            <p className="text-xs text-danger">Choose a valid relative file path.</p>
+          )}
           {renameDuplicate && (
             <p className="text-xs text-danger">
               A file already exists at that path — pick a different name.
@@ -1436,7 +1500,7 @@ function EditorWorkspace({ id }: { id: string }) {
               size="sm"
               type="submit"
               loading={rename.isPending}
-              disabled={renameDuplicate || !renameTo.trim()}
+              disabled={renameDuplicate || !renameCandidate}
             >
               Rename
             </Button>

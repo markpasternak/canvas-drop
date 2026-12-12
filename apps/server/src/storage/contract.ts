@@ -15,6 +15,37 @@ export function storageContract(makeDriver: () => StorageDriver | Promise<Storag
     expect(Buffer.from(got as Uint8Array).toString()).toBe("hello canvas");
   });
 
+  it("streams a full object, exact inclusive windows and empty bodies", async () => {
+    const d = await makeDriver();
+    await d.put("film", new TextEncoder().encode("0123456789"));
+    const whole = await d.openStream("film", 10);
+    expect(await new Response(whole).text()).toBe("0123456789");
+    const range = await d.openStream("film", 10, { start: 5, end: 6 });
+    expect(await new Response(range).text()).toBe("56");
+    await d.put("empty", new Uint8Array());
+    const empty = await d.openStream("empty", 0);
+    expect(empty).not.toBeNull();
+    expect(await new Response(empty).text()).toBe("");
+    expect(await d.openStream("absent", 1)).toBeNull();
+    await expect(d.openStream("film", 11)).rejects.toMatchObject({ code: "invalid_read" });
+    await expect(d.openStream("film", 11, { start: 1, end: 2 })).rejects.toMatchObject({
+      code: "invalid_read",
+    });
+  });
+
+  it("supports cancellation while a large body is in flight", async () => {
+    const d = await makeDriver();
+    const length = 2 ** 20;
+    await d.put("clip", new Uint8Array(length));
+    const stream = await d.openStream("clip", length);
+    if (!stream) throw new Error("Missing clip");
+    const reader = stream.getReader();
+    expect((await reader.read()).done).toBe(false);
+    await reader.cancel();
+    expect((await reader.read()).done).toBe(true);
+    await d.delete("clip");
+  });
+
   it("returns null for a missing key", async () => {
     const d = await makeDriver();
     expect(await d.get("missing")).toBeNull();

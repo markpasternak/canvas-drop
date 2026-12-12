@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import {
   CopyObjectCommand,
   DeleteObjectCommand,
@@ -8,7 +9,7 @@ import {
   PutObjectCommand,
   type S3Client,
 } from "@aws-sdk/client-s3";
-import { type PutOptions, type StorageDriver, StorageError } from "./driver.js";
+import { type ByteRange, type PutOptions, type StorageDriver, StorageError } from "./driver.js";
 
 /** S3 DeleteObjects accepts at most 1000 keys per request. */
 const DELETE_BATCH = 1000;
@@ -63,6 +64,42 @@ export class S3Driver implements StorageDriver {
     }
   }
 
+  async openStream(key: string, size: number, range?: ByteRange, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const offsets = range ? `${range.start}-${range.end}` : undefined;
+    try {
+      const res = await this.client.send(
+        new GetObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Range: offsets ? `bytes=${offsets}` : undefined,
+        }),
+        { abortSignal: signal },
+      );
+      if (!res.Body) return null;
+      const body =
+        res.Body instanceof Readable
+          ? (Readable.toWeb(res.Body, {
+              strategy: { highWaterMark: 1 },
+            }) as ReadableStream<Uint8Array>)
+          : res.Body.transformToWebStream();
+      // Fail closed on endpoints that ignored Range. Never label the beginning
+      // of a full response as a later slice of the object.
+      const expectedRange = offsets ? `bytes ${offsets}/${size}` : undefined;
+      if (
+        res.ContentRange !== expectedRange ||
+        res.ContentLength !== (range ? range.end - range.start + 1 : size)
+      ) {
+        await body.cancel();
+        throw new StorageError("S3 response does not match requested bytes", "invalid_read");
+      }
+      return body;
+    } catch (err) {
+      if (isMissing(err)) return null;
+      throw err;
+    }
+  }
+
   async delete(key: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
@@ -98,9 +135,12 @@ export class S3Driver implements StorageDriver {
     }
   }
 
-  async size(key: string): Promise<number | null> {
+  async size(key: string, signal?: AbortSignal): Promise<number | null> {
     try {
-      const head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+      const head = await this.client.send(
+        new HeadObjectCommand({ Bucket: this.bucket, Key: key }),
+        { abortSignal: signal },
+      );
       // S3 always reports a length; a missing one must not read as an empty blob.
       if (head.ContentLength === undefined) throw new Error(`no ContentLength for ${key}`);
       return head.ContentLength;

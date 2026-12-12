@@ -20,8 +20,8 @@ does not match the content-hash ETag, all of which RFC 9110 §14 allows.
 Caddy's `reverse_proxy` passes `Range` and `206` through unchanged. Its `encode zstd
 gzip` only compresses text-like types, so media ranges are not re-encoded.
 
-To check a host by hand, run `curl -sI -H "Range: bytes=0-1" <url>`. Expect `206` and
-`content-range: bytes 0-1/<size>`.
+To check a host by hand, run `curl -sS -D - -o /dev/null -H "Range: bytes=0-1" <url>`. Expect `206` and
+`content-range: bytes 0-1/<size>`. Use a GET for this check. HEAD describes the complete file. See [streaming and media playback](2026-12-12-static-file-hosting.md).
 
 The first fix went onto production as an on-box hotfix: the same patch applied to
 `/opt/canvas-drop`, with only `apps/server` rebuilt. The next `deploy/setup.sh deploy`

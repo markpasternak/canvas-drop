@@ -4,6 +4,7 @@ import {
   access,
   copyFile,
   mkdir,
+  open,
   readdir,
   readFile,
   rename,
@@ -13,7 +14,8 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { type PutOptions, type StorageDriver, StorageError } from "./driver.js";
+import { Readable } from "node:stream";
+import { type ByteRange, type PutOptions, type StorageDriver, StorageError } from "./driver.js";
 
 /**
  * Local filesystem storage driver. Keys map to files under a single root; any
@@ -74,6 +76,29 @@ export class LocalDriver implements StorageDriver {
     } catch (err) {
       if (isNotFound(err)) return null;
       throw err;
+    }
+  }
+
+  async openStream(key: string, size: number, range?: ByteRange, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    // Open once. A concurrent rename cannot change the file between stat and read.
+    const handle = await open(this.pathFor(key), "r").catch((err) => {
+      if (isNotFound(err)) return null;
+      throw err;
+    });
+    if (!handle) return null;
+    try {
+      if ((await handle.stat()).size !== size) {
+        throw new StorageError("Local blob size does not match manifest", "invalid_read");
+      }
+      // The Web adapter counts chunks, not bytes. Bound its queue even for
+      // a full response and let cancel() destroy the auto-closing read stream.
+      return Readable.toWeb(handle.createReadStream({ ...range, signal }), {
+        strategy: { highWaterMark: 1 },
+      }) as ReadableStream<Uint8Array>;
+    } catch (error) {
+      await handle.close();
+      throw error;
     }
   }
 

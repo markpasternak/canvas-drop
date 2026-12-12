@@ -174,6 +174,37 @@ describe("draftApiRoutes", () => {
     expect(await get.text()).toBe("<h1>hello</h1>");
   });
 
+  it("authorizes draft seeks, pins the saved bytes and keeps the preview sandboxed", async () => {
+    const { appAs, owner, canvas } = await setup();
+    const app = appAs(owner.id);
+    const base = `/api/canvases/${canvas.id}`;
+    const url = `${base}/draft/file?path=clip.mp4`;
+    const put = async (value: string) =>
+      app.request(url, { method: "PUT", headers: SO, body: enc(value) });
+    const view = await jsonOf<{ files: { hash: string }[]; entry: unknown }>(await put("abcdef"));
+    expect(view.entry).toEqual({ path: "clip.mp4", reason: "media" });
+    const pinned = `${url}&hash=${view.files[0]?.hash}`;
+    const headers = { Range: "bytes=2-3" };
+    for (const path of [pinned, `${base}/preview/`, `${base}/preview/clip.mp4?edit=1`]) {
+      expect((await appAs("other", true).request(path, { headers })).status).toBe(404);
+      const res = await app.request(path, { headers });
+      expect(res.status).toBe(206);
+      expect(res.headers.get("Content-Range")).toBe("bytes 2-3/6");
+      expect(res.headers.get("Content-Type")).toBe("video/mp4");
+      expect(res.headers.get("Content-Security-Policy")).toContain("sandbox");
+      expect(res.headers.get("Cache-Control")).toContain("no-store");
+      expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(await res.text()).toBe("cd");
+    }
+    expect(
+      (await app.request(pinned, { headers: { ...headers, "If-Draft-File-Hash": "wrong" } }))
+        .status,
+    ).toBe(404);
+    await put("ghijkl");
+    expect((await app.request(pinned, { headers })).status).toBe(404);
+    expect(await (await app.request(url, { headers })).text()).toBe("ij");
+  });
+
   it("a cross-site mutation is rejected (same-origin guard)", async () => {
     const { appAs, owner, canvas } = await setup();
     const res = await appAs(owner.id).request(`/api/canvases/${canvas.id}/draft/file?path=a.html`, {
@@ -205,6 +236,42 @@ describe("draftApiRoutes", () => {
       headers: SO,
     });
     expect((await jsonOf<{ files: unknown[] }>(deleted)).files).toEqual([]);
+  });
+
+  it("refuses a reserved rename target without losing the recording", async () => {
+    const { appAs, owner, canvas } = await setup();
+    const app = appAs(owner.id);
+    const base = `/api/canvases/${canvas.id}`;
+    const src = `${base}/draft/file?path=clip.mp4`;
+    await app.request(src, { method: "PUT", headers: SO, body: enc("original clip") });
+    const rejected = await app.request(`${base}/draft/rename`, {
+      method: "POST",
+      headers: { ...SO, "content-type": "application/json" },
+      body: JSON.stringify({ from: "clip.mp4", to: "./__proto__" }),
+    });
+    expect(rejected.status).toBe(400);
+    expect(await (await app.request(src)).text()).toBe("original clip");
+  });
+
+  it("reclassifies a renamed HTML file before serving a media root", async () => {
+    const { appAs, owner, canvas } = await setup();
+    const app = appAs(owner.id);
+    const base = `/api/canvases/${canvas.id}`;
+    await app.request(`${base}/draft/file?path=page.html`, {
+      method: "PUT",
+      headers: SO,
+      body: enc("content"),
+    });
+    const renamed = await app.request(`${base}/draft/rename`, {
+      method: "POST",
+      headers: { ...SO, "content-type": "application/json" },
+      body: JSON.stringify({ from: "page.html", to: "film.mp4" }),
+    });
+    expect(await renamed.json()).toMatchObject({
+      entry: { reason: "media", path: "film.mp4" },
+      files: [{ mime: "video/mp4" }],
+    });
+    expect((await app.request(`${base}/preview/missing`)).status).toBe(404);
   });
 
   it("PUT ?mode=create refuses an existing path (PATH_EXISTS) and leaves it intact", async () => {

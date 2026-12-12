@@ -88,7 +88,7 @@ function ShareCanvas({ id }: { id: string }) {
   // hint ("only you" vs "you and the N above") and the legacy-guest AI section. `null` until
   // the list for THIS canvas has loaded (and after a failed load), so the copy below never
   // describes an empty list it has not actually seen (review #3).
-  const file = useRouterState({
+  const requestedFile = useRouterState({
     select: (s) => {
       // The router quotes a string such as "123" to keep it a string. A
       // manually entered ?file=123 can instead parse as a number.
@@ -103,7 +103,11 @@ function ShareCanvas({ id }: { id: string }) {
     canvas?.currentVersionId,
     canvas?.currentVersionId ? canvas.url : undefined,
   );
-  const fileRequired = published.data?.entry?.path === null;
+  // Preserve explicit destinations, including a stale link to a removed file.
+  const entry = published.data?.entry;
+  const file = requestedFile || (entry?.reason === "media" ? entry.path : "");
+  const fileRequired = entry?.path === null;
+  const autoMedia = entry?.reason === "media" && file === entry.path;
   const unknownDestination = published.isError || !published.data?.entry;
   const verifiedUrl = unknownDestination
     ? undefined
@@ -376,6 +380,7 @@ function ShareCanvas({ id }: { id: string }) {
               await Promise.all([refetch(), published.refetch()]);
             }}
             required={!!fileRequired}
+            autoMedia={autoMedia}
             canvas={canvas}
             selected={file}
             onSelect={setFile}
@@ -393,11 +398,15 @@ function ShareCanvas({ id }: { id: string }) {
                 </Button>
               </p>
             )
-          ) : file && !fileRequired ? (
+          ) : autoMedia && !missingTarget ? null : file && !fileRequired ? (
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
               <p className="min-w-0 [overflow-wrap:anywhere]">
                 {missingTarget ? (
-                  "This file is unavailable. Use the home page to continue."
+                  entry?.reason === "media" ? (
+                    "This file is unavailable. Switch to the published media file to continue."
+                  ) : (
+                    "This file is unavailable. Use the home page to continue."
+                  )
                 ) : (
                   <>
                     Email links open <code>{file}</code>. Access covers the whole canvas.
@@ -405,7 +414,7 @@ function ShareCanvas({ id }: { id: string }) {
                 )}
               </p>
               <Button size="sm" variant="secondary" onClick={() => setFile("")}>
-                Use home page
+                {entry?.reason === "media" ? "Use published file" : "Use home page"}
               </Button>
             </div>
           ) : missingTarget ? (

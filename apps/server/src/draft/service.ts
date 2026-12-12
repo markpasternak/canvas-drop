@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Config } from "@canvas-drop/shared";
-import type { Canvas, Draft, Manifest, Version } from "@canvas-drop/shared/db";
+import type { Canvas, Draft, Manifest, ManifestEntry, Version } from "@canvas-drop/shared/db";
 import { z } from "zod";
 import type { AuditLog } from "../audit/audit-log.js";
 import { looksLikeApiKey } from "../canvas/api-key.js";
@@ -72,7 +72,7 @@ export interface DraftMutationOptions {
 export function stripEntryMeta(manifest: Manifest): Manifest {
   const out: Manifest = {};
   for (const [path, e] of Object.entries(manifest)) {
-    out[path] = { size: e.size, hash: e.hash, mime: e.mime };
+    out[path] = { size: e.size, hash: e.hash, mime: mimeFor(path).contentType };
   }
   return out;
 }
@@ -216,7 +216,7 @@ export function draftService(deps: DraftServiceDeps) {
         .map(([path, e]) => ({
           path,
           size: e.size,
-          mime: e.mime,
+          mime: mimeFor(path).contentType,
           hash: e.hash,
           updatedBy: e.updatedBy ?? null,
           updatedByName: e.updatedBy ? (names.get(e.updatedBy) ?? null) : null,
@@ -310,11 +310,11 @@ export function draftService(deps: DraftServiceDeps) {
     },
     /** Keep the manifest that selected the immutable blob. Loading the draft
      * again after storage.get could pair older bytes with a newer writer/hash. */
-    async readFileSnapshot(
+    async locateFile(
       canvas: Canvas,
       path: string,
       expectedHash?: string,
-    ): Promise<{ draft: Draft; bytes: Uint8Array } | null> {
+    ): Promise<{ draft: Draft; entry: ManifestEntry } | null> {
       const draft = await deps.drafts.getByCanvas(canvas.id);
       const entry =
         draft && Object.hasOwn(draft.manifest as Manifest, path)
@@ -322,8 +322,17 @@ export function draftService(deps: DraftServiceDeps) {
           : undefined;
       if (!draft || !entry || (expectedHash !== undefined && entry.hash !== expectedHash))
         return null;
-      const bytes = await deps.storage.get(blobKey(canvas.id, entry.hash));
-      return bytes ? { draft, bytes } : null;
+      return { draft, entry };
+    },
+    async readFileSnapshot(
+      canvas: Canvas,
+      path: string,
+      expectedHash?: string,
+    ): Promise<{ draft: Draft; bytes: Uint8Array } | null> {
+      const match = await service.locateFile(canvas, path, expectedHash);
+      if (!match) return null;
+      const bytes = await deps.storage.get(blobKey(canvas.id, match.entry.hash));
+      return bytes ? { draft: match.draft, bytes } : null;
     },
     /** Read a draft file's bytes, or null if the path isn't in the draft (R13 raw read). */
     async readFile(
@@ -347,7 +356,7 @@ export function draftService(deps: DraftServiceDeps) {
       opts: { mustNotExist?: boolean } & DraftMutationOptions = {},
     ): Promise<Draft> {
       const path = normalizeEntryPath(rawPath);
-      if (path === null) {
+      if (path === null || path === "__proto__") {
         throw new DeployError("INVALID_PATH", `not a writable file path: ${rawPath}`, rawPath);
       }
       const size = bytes.byteLength;
@@ -414,7 +423,7 @@ export function draftService(deps: DraftServiceDeps) {
       // to the real file rather than spuriously 404 (review server-canvas-3, mirrors
       // writeFile). null = not a writable file path at all.
       const path = normalizeEntryPath(rawPath);
-      if (path === null) {
+      if (path === null || path === "__proto__") {
         throw new DeployError("INVALID_PATH", `not a writable file path: ${rawPath}`, rawPath);
       }
       return commitManifest(canvas, async (current) => {
@@ -442,22 +451,26 @@ export function draftService(deps: DraftServiceDeps) {
         throw new DeployError("INVALID_PATH", `not a writable file path: ${rawFrom}`, rawFrom);
       }
       const to = normalizeEntryPath(rawTo);
-      if (to === null) {
+      if (to === null || to === "__proto__") {
         throw new DeployError("INVALID_PATH", `not a writable file path: ${rawTo}`, rawTo);
       }
       return commitManifest(canvas, async (current) => {
         const next: Manifest = { ...current };
-        const entry = next[from];
+        const entry = Object.hasOwn(next, from) ? next[from] : undefined;
         if (!entry) throw new DeployError("INVALID_PATH", `no such draft file: ${from}`, from);
         if (to === from) return null; // no-op rename (after normalization) — nothing to do
         await assertFresh(from, entry, opts);
         // Renaming onto a different existing file would silently destroy that file —
         // refuse it (the editor surfaces PATH_EXISTS as inline validation).
-        if (next[to]) {
+        if (Object.hasOwn(next, to)) {
           throw new DeployError("PATH_EXISTS", `a file already exists at ${to}`, to);
         }
         delete next[from];
-        next[to] = opts.actor ? { ...entry, updatedBy: opts.actor, updatedAt: Date.now() } : entry;
+        next[to] = {
+          ...entry,
+          mime: mimeFor(to).contentType,
+          ...(opts.actor ? { updatedBy: opts.actor, updatedAt: Date.now() } : {}),
+        };
         return next;
       });
     },

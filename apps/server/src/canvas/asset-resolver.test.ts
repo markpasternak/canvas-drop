@@ -25,6 +25,20 @@ describe("assetPathFor", () => {
 });
 
 describe("resolveAsset", () => {
+  it.each(["intro.MP4", "recordings/a.mov", "track.mp3", "song.m4a"])(
+    "serves standalone %s at the root and exact URL only",
+    (path) => {
+      const file = { size: 4, hash: "m", mime: "text/plain" };
+      const media = { [path]: file };
+      expect(resolveAsset(media, "", false)).toEqual({ path });
+      expect(resolveAsset(media, path, false)).toEqual({ path });
+      expect(resolveAsset(media, "missing", true)).toBeNull();
+      expect(resolveAsset({ ...media, "notes.txt": file }, "", true)).toBeNull();
+      expect(
+        resolveAsset({ ...media, "page.html": { ...file, mime: "text/html" } }, "", false),
+      ).toEqual({ path: "page.html" });
+    },
+  );
   const manifest: Manifest = {
     "index.html": { size: 1, hash: "h1", mime: "text/html" },
     "app.js": { size: 1, hash: "h2", mime: "text/javascript" },

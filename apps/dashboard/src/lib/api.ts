@@ -260,11 +260,11 @@ export interface CanvasOwnerSummary {
 }
 
 /** What a version serves at the canvas root (computed server-side). Discriminated
- *  on the resolution: `index`/`single` resolve to a `path`; `ambiguous`/`none` have
+ *  on the resolution: `index`/`single`/`media` resolve to a `path`; `ambiguous`/`none` have
  *  no path and 404 at the root. The union makes the path/reason pairing unrepresentable
  *  in an invalid combination (e.g. a non-null path with reason "none"). */
 export type RootEntry =
-  | { path: string; reason: "index" | "single" }
+  | { path: string; reason: "index" | "single" | "media" }
   | { path: null; reason: "ambiguous" | "none" };
 
 export interface VersionPrunePreview {

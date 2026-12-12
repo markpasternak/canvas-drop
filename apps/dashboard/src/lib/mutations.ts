@@ -321,9 +321,10 @@ export function useUploadDraftFiles(id: string) {
       for (const f of files) await api.uploadDraftFile(id, f.path, f.file, f.expectedHash);
       return files.length;
     },
-    onSuccess: (_count, files) => {
-      qc.invalidateQueries({ queryKey: keys.draft(id) });
+    onSuccess: async (_count, files) => {
       for (const f of files) qc.removeQueries({ queryKey: keys.draftFile(id, f.path) });
+      // Keep publish disabled until the editor has the replacement hashes.
+      await qc.invalidateQueries({ queryKey: keys.draft(id) });
     },
   });
 }

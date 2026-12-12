@@ -14,6 +14,7 @@ import {
 import { Dialog } from "../components/Dialog.js";
 import { DraftPreview } from "../components/DraftPreview.js";
 import { Field, TextareaField } from "../components/Field.js";
+import { UploadMediaPreview } from "../components/MediaPreview.js";
 import { NativeSelect } from "../components/NativeSelect.js";
 import { PublishReviewDialog } from "../components/PublishReviewDialog.js";
 import { ReadError } from "../components/ReadError.js";
@@ -46,7 +47,7 @@ import {
   saveMarker,
   transferProject,
 } from "../lib/draft-import.js";
-import { draftUsesScripts } from "../lib/file-kind.js";
+import { draftUsesScripts, mediaKind } from "../lib/file-kind.js";
 import {
   checkLocalReferences,
   checkPaths,
@@ -152,7 +153,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   const [upload, setUpload] = useState<SelectedUpload | null>(recovered?.upload ?? null);
   const limits = me?.deployLimits ?? DEFAULT_UPLOAD_ARCHIVE_LIMITS;
   const [folder, setFolder] = useState(recovered?.folder ?? "");
-  const [target, setTarget] = useState(recovered?.target ?? "");
+  const [pickedFile, setTarget] = useState(recovered?.target ?? "");
   const [allFiles, setAllFiles] = useState<ImportFile[] | null>(null);
   const [diagnostics, setDiagnostics] = useState<string[]>([]);
   useEffect(() => {
@@ -175,6 +176,11 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     () => (allFiles ? inspectProject(allFiles, folder) : null),
     [allFiles, folder],
   );
+  const standalone = method === "upload" ? project?.media : undefined;
+  const target = method === "upload" ? (standalone?.path ?? pickedFile) : "";
+  const media =
+    standalone ??
+    (mediaKind(target) ? project?.files.find((file) => file.path === target) : undefined);
   const pathMode = me?.urlMode === "path";
   useEffect(() => {
     let active = true;
@@ -206,7 +212,12 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     () => (method === "paste" ? createDocumentPreview(html) : null),
     [html, method],
   );
-  const canvasTitle = titleEdited ? title : (preview?.title ?? "");
+  const mediaTitle = standalone?.path
+    .split("/")
+    .pop()
+    ?.replace(/\.[^.]+$/, "")
+    .slice(0, 200);
+  const canvasTitle = titleEdited ? title : (mediaTitle ?? preview?.title ?? "");
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(
@@ -251,6 +262,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   } | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [previewKey, setPreviewKey] = useState(0);
+  const refreshRequest = useRef(0);
   const [previewFullscreen, setPreviewFullscreen] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const completedRef = useRef(false);
@@ -643,6 +655,27 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
       </div>
     );
 
+  async function refreshPreview() {
+    if (media && prepared) {
+      const request = ++refreshRequest.current;
+      try {
+        const draft = await api.getDraft(prepared.canvas.id);
+        if (request !== refreshRequest.current) return;
+        if (!draft.files.some((f) => f.path === target)) {
+          setError("This file is no longer in the draft. Continue editing to choose another file.");
+          return;
+        }
+        setPrepared({ ...prepared, draft });
+        setError(null);
+      } catch {
+        if (request === refreshRequest.current)
+          setError("Couldn’t refresh the preview. Check the connection and try again.");
+        return;
+      }
+    }
+    setPreviewKey((key) => key + 1);
+  }
+
   if (prepared)
     return (
       <div className="mx-auto max-w-6xl space-y-6">
@@ -667,7 +700,10 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               <dt className="text-xs text-muted">Content</dt>
               <dd className="text-sm">
                 {prepared.draft.files.length} {prepared.draft.files.length === 1 ? "file" : "files"}{" "}
-                · <code>{prepared.draft.entry?.path ?? (target || "No entry page")}</code>
+                ·{" "}
+                <code className="[overflow-wrap:anywhere]">
+                  {prepared.draft.entry?.path ?? (target || "No entry page")}
+                </code>
               </dd>
             </div>
             <div>
@@ -700,7 +736,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
             autoComplete="new-password"
           />
         )}
-        {target && !prepared.draft.entry?.path ? (
+        {target && !prepared.draft.entry?.path && !media ? (
           <p className="text-sm break-all">
             The file link will open <code>{target}</code>. This project has no home page.
           </p>
@@ -708,8 +744,9 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           <div className="h-[min(60dvh,36rem)] min-h-72">
             <DraftPreview
               canvasId={prepared.canvas.id}
+              target={target}
               refreshKey={previewKey}
-              onRefresh={() => setPreviewKey((key) => key + 1)}
+              onRefresh={() => void refreshPreview()}
               fullscreen={previewFullscreen}
               onToggleFullscreen={() => setPreviewFullscreen((open) => !open)}
               draft={prepared.draft}
@@ -726,6 +763,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           <PublishReviewDialog
             canvasId={prepared.canvas.id}
             plannedAudience={audienceLabel}
+            previewedMedia={media ? prepared.draft.files.find((f) => f.path === target) : undefined}
             onClose={() => setReviewOpen(false)}
             selectedFile={target || undefined}
             onPublished={async (published) => {
@@ -921,7 +959,9 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           {method === "upload" && (
             <div className="space-y-4">
               <p className="text-sm text-muted">
-                Review your files before saving a draft. Folder paths stay intact.
+                {standalone
+                  ? "Check playback before saving this file to your draft."
+                  : "Upload a site or a single file. You can play audio and video before saving a draft."}
               </p>
               {search.method === "workshop" && !pendingRef.current && !upload && !html && (
                 <div className="space-y-2 border-l-2 border-accent pl-4">
@@ -942,14 +982,16 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                   </Button>
                 </div>
               )}
-              <FileDropOrProgress
-                draft
-                busy={busy}
-                pct={progress}
-                label="Drop files, a folder, or one ZIP here"
-                variant="folder"
-                onFiles={selectFiles}
-              />
+              {(!standalone || busy) && (
+                <FileDropOrProgress
+                  draft
+                  busy={busy}
+                  pct={progress}
+                  label="Drop files, a folder, or one ZIP here"
+                  variant="folder"
+                  onFiles={selectFiles}
+                />
+              )}
               {upload && (
                 <section
                   aria-label="Selected files"
@@ -969,7 +1011,12 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                         KB
                       </span>
                     </p>
-                    <Button size="sm" variant="ghost" onClick={() => selectFiles([])}>
+                    <Button
+                      disabled={busy}
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => selectFiles([])}
+                    >
                       Clear selection
                     </Button>
                   </div>
@@ -1008,12 +1055,20 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                           source.
                         </p>
                       )}
-                      <p className="break-all">
-                        {project.files.length} {project.files.length === 1 ? "file" : "files"} ·{" "}
-                        {project.total.toLocaleString()} bytes ·{" "}
-                        {project.entry ? `Opens ${project.entry}` : "No unique home page"}
-                      </p>
-                      {!project.entry && (
+                      {media && <UploadMediaPreview file={media} />}
+                      {standalone ? (
+                        <p className="text-muted [overflow-wrap:anywhere]">
+                          Opens <strong className="font-medium text-fg">{standalone.path}</strong>{" "}
+                          directly.
+                        </p>
+                      ) : (
+                        <p className="break-all">
+                          {project.files.length} {project.files.length === 1 ? "file" : "files"} ·{" "}
+                          {project.total.toLocaleString()} bytes ·{" "}
+                          {project.entry ? `Opens ${project.entry}` : "No unique home page"}
+                        </p>
+                      )}
+                      {!project.entry && !standalone && (
                         <label htmlFor={`${workspaceId}-1`} className="block space-y-1">
                           Link directly to a file
                           <NativeSelect
@@ -1037,20 +1092,23 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                       ))}
                     </div>
                   )}
-                  <ul className="max-h-40 overflow-auto text-xs font-mono text-muted">
-                    {(project ? project.files.map((f) => f.path) : upload.paths).map((path) => (
-                      <li key={path} className="break-all py-1">
-                        {path}
-                      </li>
-                    ))}
-                  </ul>
+                  {!standalone && (
+                    <ul className="max-h-40 overflow-auto text-xs font-mono text-muted">
+                      {(project ? project.files.map((f) => f.path) : upload.paths).map((path) => (
+                        <li key={path} className="break-all py-1">
+                          {path}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <p className="text-xs text-muted">
                     {busy || pendingRef.current
                       ? "Keep this tab open until your draft is ready."
-                      : upload.kind === "zip"
-                        ? "The archive will be checked and unpacked into an unpublished draft."
-                        : "Files are staged here. Nothing has been uploaded yet."}{" "}
-                    Preview the draft before publishing. Files stay in this tab only until uploaded.
+                      : standalone
+                        ? "This preview is local. Create a draft to upload the file."
+                        : upload.kind === "zip"
+                          ? "The archive will be checked and unpacked into an unpublished draft."
+                          : "Files are staged here. Nothing has been uploaded yet."}
                   </p>
                 </section>
               )}

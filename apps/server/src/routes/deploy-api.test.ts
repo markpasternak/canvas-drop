@@ -382,6 +382,12 @@ describe("deployApiRoutes (Bearer key)", () => {
     );
     expect(await file.text()).toBe(indexHtml);
 
+    const seek = await app.request(`/v1/canvases/${a.id}/files?path=index.html`, {
+      headers: { Authorization: `Bearer ${a.key}`, Range: "bytes=4-7" },
+    });
+    expect(seek.status).toBe(206);
+    expect(seek.headers.get("cache-control")).toBe("no-store");
+    expect(await seek.text()).toBe("live");
     // Unknown path → 404 NOT_FOUND.
     const miss = await app.request(`/v1/canvases/${a.id}/files?path=nope.txt`, {
       headers: { Authorization: `Bearer ${a.key}` },
