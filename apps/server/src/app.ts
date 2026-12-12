@@ -20,7 +20,6 @@ import { canvasAccess } from "./canvas/authorization.js";
 import { filesService } from "./canvas/files-service.js";
 import { passwordGate } from "./canvas/password-gate.js";
 import { serveCanvas } from "./canvas/serve.js";
-import { screenshotKey } from "./canvas/storage-keys.js";
 import { connectionLimits } from "./connections/limits.js";
 import { createSecretCipher } from "./connections/secret-cipher.js";
 import { connectionService } from "./connections/service.js";
@@ -93,6 +92,7 @@ import { serveSdkRoutes } from "./routes/serve-sdk.js";
 import { teamsRoutes } from "./routes/teams.js";
 import { resolveRequest } from "./routing/resolve-request.js";
 import { captureResolver } from "./screenshots/capture-resolver.js";
+import { readGatedCover } from "./screenshots/custom-preview.js";
 import { previewOgImageUrl, servePreview } from "./screenshots/serve.js";
 import type { StorageDriver } from "./storage/driver.js";
 import { teamsService } from "./teams/service.js";
@@ -588,7 +588,7 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
       // so a large HTML doc can't turn a crawler unfurl into a big read/decode.
       (canvas) => publishedSocialHtml(canvas, deps.versions, deps.storage),
       // The custom cover a gated canvas unfurls with when its link preview is `cover`.
-      (canvas) => deps.storage.get(screenshotKey(canvas.id, "og")),
+      (canvas) => readGatedCover(deps, canvas),
       // The admin's link-preview default for whole-org canvases.
       () => settingsSvc.effectiveLinkPreviewDefault(),
     ),

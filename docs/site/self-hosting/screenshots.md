@@ -9,6 +9,12 @@ even when automatic capture is off.
 
 - **Captured on publish.** Publishing a canvas (editor publish or any deploy) schedules
   a capture. Capture is asynchronous — it never slows down or blocks a publish.
+- **Video and busy pages.** For a standalone video, the worker waits for a
+  decoded frame and hides the player controls for the screenshot. Video playback
+  on the published canvas stays unchanged. HTML pages can finish rendering
+  while background requests stay open. Wide pages get a second, wider viewport.
+  All steps share the same capture timeout. If the browser cannot decode the
+  media, you can [upload a custom cover](#per-canvas-control).
 - **One preview per canvas.** A canvas has exactly one current preview, stored as WebP
   renditions (`og`, `card`, `thumb`). On the default `auto` preview mode it is
   replaced after a successful capture. While a new capture is pending or if it fails,

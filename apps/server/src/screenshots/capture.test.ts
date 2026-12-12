@@ -44,8 +44,9 @@ function fakePage(over: Partial<CapturePage> = {}): {
       viewports.push(size);
     },
     async goto() {
-      return null;
+      return { ok: () => true, headers: () => ({ "content-type": "text/html" }) };
     },
+    async waitForLoadState() {},
     async evaluate<T>(fn: () => T | Promise<T>) {
       return fn();
     },
@@ -276,7 +277,7 @@ describe("captureCanvas (U4)", () => {
         context: ctxFor(f.page),
         url: "https://cv.example.test/",
         token: "tok",
-        timeoutMs: 5000,
+        timeoutMs: 20_000,
       });
       await vi.advanceTimersByTimeAsync(SETTLE_DEADLINE_MS * 2 + LAYOUT_PROBE_DEADLINE_MS + 10);
       vi.useRealTimers();
@@ -335,6 +336,67 @@ describe("captureCanvas (U4)", () => {
     });
     dialogHandler?.({ dismiss });
     expect(dismiss).toHaveBeenCalled();
+  });
+
+  it("shares one clock across navigation, layout and capture even if cleanup wedges", async () => {
+    vi.useFakeTimers();
+    stubLayout();
+    const f = fakePage({
+      waitForLoadState: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      },
+      screenshot: () => new Promise(() => {}),
+      close: () => new Promise(() => {}),
+    });
+    const close = vi.spyOn(f.page, "close");
+    const screenshot = vi.spyOn(f.page, "screenshot");
+    const failed = expect(capture(f.page)).rejects.toThrow("Capture timed out");
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(screenshot).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await failed;
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("disposes of a page opened too late without navigating it", async () => {
+    vi.useFakeTimers();
+    const f = fakePage();
+    const navigate = vi.spyOn(f.page, "goto");
+    const failed = expect(
+      captureCanvas({
+        context: {
+          newPage: () => new Promise((resolve) => setTimeout(() => resolve(f.page), 1200)),
+        },
+        url: "https://cv.example.test/",
+        token: "tok",
+        timeoutMs: 1000,
+      }),
+    ).rejects.toThrow("Capture timed out");
+    await vi.advanceTimersByTimeAsync(1000);
+    await failed;
+    await vi.advanceTimersByTimeAsync(200);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(f.closed()).toBe(true);
+  });
+
+  it("rejects an error document instead of saving it as the cover", async () => {
+    const f = fakePage({ goto: async () => ({ ok: () => false, headers: () => ({}) }) });
+    const screenshot = vi.spyOn(f.page, "screenshot");
+    await expect(capture(f.page)).rejects.toThrow("Capture navigation failed");
+    expect(screenshot).not.toHaveBeenCalled();
+    expect(f.closed()).toBe(true);
+  });
+
+  it.each(["audio/ogg", "video/mp4"])("rejects an undecodable %s document", async (contentType) => {
+    vi.stubGlobal("document", { querySelector: () => ({ error: { code: 4 } }) });
+    const f = fakePage({
+      goto: async () => ({ ok: () => true, headers: () => ({ "content-type": contentType }) }),
+    });
+    const screenshot = vi.spyOn(f.page, "screenshot");
+    await expect(capture(f.page)).rejects.toThrow(/media failed to decode/);
+    expect(screenshot).not.toHaveBeenCalled();
+    expect(f.closed()).toBe(true);
   });
 
   it("propagates a navigation timeout and still closes the page", async () => {

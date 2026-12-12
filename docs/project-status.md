@@ -1,5 +1,10 @@
 # Project status
 
+[Automatic previews](plans/2026-12-12-007-fix-bounded-media-capture-plan.md)
+now wait for a decoded frame on standalone recordings. Busy pages and wide
+documents share a single capture deadline. See the [browser tests and timings](solutions/2026-12-12-bounded-media-capture.md)
+for [#154](https://github.com/markpasternak/canvas-drop/issues/154).
+
 The [media tour release](plans/2026-12-12-006-release-media-tour-plan.md)
 adds recording previews to the landing walkthrough and README animation.
 It updates Node, Playwright and Vite and adds a [Chromium sandbox option](site/self-hosting/screenshots.md#worker-settings).

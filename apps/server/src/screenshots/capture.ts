@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import type { ScreenshotRendition } from "../canvas/storage-keys.js";
 import { CAPTURE_TOKEN_HEADER } from "./capture-token.js";
+import { captureDeadline } from "./deadline.js";
 
 /**
  * Capture engine (plan 004 / U4). Renders one canvas (at a pinned version) in a
@@ -41,7 +42,7 @@ export const SETTLE_DEADLINE_MS = 5_000;
 /** The page can replace its own timers or hang, so layout probing is bounded in Node. */
 export const LAYOUT_PROBE_DEADLINE_MS = 1_000;
 /** A renderer that did not answer the probe may also fail to acknowledge a resize. */
-export const FALLBACK_RESIZE_DEADLINE_MS = 1_000;
+export const FALLBACK_RESIZE_DEADLINE_MS = 4_000;
 
 /** Return `p`'s value, or undefined on failure/deadline. */
 async function withDeadline<T>(p: Promise<T>, ms: number): Promise<T | undefined> {
@@ -69,7 +70,11 @@ export interface CapturePage {
   route(pattern: string, handler: (route: CaptureRoute) => unknown): Promise<void>;
   on(event: "dialog", handler: (d: { dismiss(): Promise<void> }) => unknown): void;
   setViewportSize(size: { width: number; height: number }): Promise<void>;
-  goto(url: string, opts?: { waitUntil?: string; timeout?: number }): Promise<unknown>;
+  goto(
+    url: string,
+    opts: { waitUntil: "domcontentloaded"; timeout: number },
+  ): Promise<{ ok(): boolean; headers(): Record<string, string> } | null>;
+  waitForLoadState(state: "networkidle", opts: { timeout: number }): Promise<void>;
   evaluate<T>(fn: () => T | Promise<T>): Promise<T>;
   waitForTimeout(ms: number): Promise<void>;
   // `animations: "disabled"` fast-forwards finite animations to their END state, so a
@@ -188,82 +193,187 @@ async function settleForCapture(): Promise<void> {
   ]);
 }
 
+/** While requests are outstanding a blank app root can still be waiting for
+ *  data. Allow it to paint before settling fonts and layout. The outer Node
+ *  deadline also covers pages that replace their own timers. */
+async function waitForContent(): Promise<boolean> {
+  const { document } = globalThis as unknown as {
+    document: {
+      body?: { innerText: string };
+      querySelectorAll(selector: string): ArrayLike<{
+        checkVisibility(options: {
+          visibilityProperty: boolean;
+          opacityProperty: boolean;
+        }): boolean;
+        getBoundingClientRect(): { width: number; height: number };
+      }>;
+    };
+  };
+  for (let i = 0; i < 45; i++) {
+    if (
+      // biome-ignore lint/performance/useDomNodeTextContent: Only rendered text counts. Skip inline scripts and hidden app templates.
+      document.body?.innerText.trim() ||
+      Array.from(document.querySelectorAll("canvas,svg,video,audio,img,iframe,object,embed")).some(
+        (element) => {
+          const { width, height } = element.getBoundingClientRect();
+          return (
+            width > 0 &&
+            height > 0 &&
+            element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+          );
+        },
+      )
+    )
+      return true;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return false;
+}
+
+/** Only for Chromium's own media document. An authored HTML player's controls,
+ *  playback and positioning belong to the page. Wait for data at the playhead
+ *  before pausing and filling the cover with the source aspect ratio intact. */
+async function prepareMedia(): Promise<boolean> {
+  const { document } = globalThis as unknown as {
+    document: {
+      querySelector(selector: string): {
+        error: unknown;
+        readyState: number;
+        videoWidth?: number;
+        controls: boolean;
+        style: { width: string; height: string; objectFit: string };
+        pause(): void;
+        addEventListener(event: string, handler: () => void, opts: { once: boolean }): void;
+      } | null;
+    };
+  };
+  const media = document.querySelector("video, audio");
+  if (!media || media.error) return false;
+  if (media.readyState < 2) {
+    await new Promise<void>((resolve) => {
+      media.addEventListener("loadeddata", () => resolve(), { once: true });
+      media.addEventListener("error", () => resolve(), { once: true });
+    });
+  }
+  if (media.error || media.readyState < 2) return false;
+  media.pause();
+  // A WebM or MP4 can contain only audio even when served with a video MIME type.
+  if (media.videoWidth) {
+    media.controls = false;
+    media.style.width = "100%";
+    media.style.height = "100%";
+    media.style.objectFit = "contain";
+  }
+  return true;
+}
+
 /** Render `url` and return the encoded WebP renditions. Throws on timeout/failure;
  *  always closes the page it opened (the browser/context belong to the caller). */
 export async function captureCanvas(input: CaptureInput): Promise<CaptureResult> {
-  const origin = new URL(input.url).origin;
-  const page = await input.context.newPage();
+  const deadline = captureDeadline(input.timeoutMs);
+  const page = await deadline.open(input.context.newPage());
   try {
-    // Dialogs would otherwise block the page (and the worker) indefinitely.
-    page.on("dialog", (d) => {
-      void d.dismiss();
-    });
-    await page.setExtraHTTPHeaders({ [CAPTURE_TOKEN_HEADER]: input.token });
-    // Neuter (R7): allow only the canvas's own static GETs. Abort cross-origin and
-    // non-GET (AI/KV writes), AND same-origin GETs to the runtime/primitive API
-    // (`/v1/...`) so a captured canvas's JS can't read KV/files/me() as the
-    // owner-equivalent capture principal during render — the "primitives are neutered"
-    // invariant covers reads too, not just writes (review #4/#5). Static assets and the
-    // SDK (`/sdk/...`) stay allowed.
-    await page.route("**/*", (route) => {
-      const req = route.request();
-      // Compare PARSED origins, not a string prefix: `startsWith(origin)` would let a
-      // sibling host like `<slug>.<base>.attacker.com` pass the gate (it has `origin`
-      // as a prefix), and since the host-resolver wildcard only maps `*.<base>` that
-      // request would resolve via real DNS and leave the box — carrying the capture
-      // token to an attacker host. Origin equality closes that egress hole.
-      let sameOrigin = false;
-      let pathname = "";
-      try {
-        const u = new URL(req.url());
-        sameOrigin = u.origin === origin;
-        pathname = u.pathname;
-      } catch {}
-      const allowed = req.method() === "GET" && sameOrigin && !pathname.startsWith("/v1/");
-      void (allowed ? route.continue() : route.abort());
-    });
-    await page.setViewportSize({ ...CAPTURE_VIEWPORT });
-    await page.goto(input.url, { waitUntil: "networkidle", timeout: input.timeoutMs });
-    // Smart settle (runs in the browser, ~3s self-budget, best-effort): scroll the page
-    // top→bottom to trigger lazy-loaded media and scroll-revealed/IntersectionObserver
-    // content, scroll back to the TOP for the capture, then wait for web fonts and the
-    // above-the-fold images to finish — so the hero isn't shot with a fallback font or
-    // blank/half-loaded media. Any failure (no DOM in a unit test, a hung asset) is
-    // swallowed by the outer .catch; the Promise.race caps the total wait.
-    // That in-page budget runs on the page's own timers, which canvas code can replace,
-    // so a Node-side deadline bounds it too: past it we capture as-is (page.close in the
-    // finally block ends the still-pending evaluate).
-    await withDeadline(page.evaluate(settleForCapture), SETTLE_DEADLINE_MS);
-    const compactFits = await withDeadline(
-      Promise.resolve().then(() => page.evaluate(compactLayoutFits)),
-      LAYOUT_PROBE_DEADLINE_MS,
-    );
-    if (compactFits !== true) {
-      const resized = await withDeadline(
-        Promise.resolve()
-          .then(() => page.setViewportSize({ ...CAPTURE_FALLBACK_VIEWPORT }))
-          .then(() => true),
-        FALLBACK_RESIZE_DEADLINE_MS,
-      );
-      if (resized !== true) throw new Error("Capture fallback resize failed or timed out");
-      // Resizing can change responsive layout and reveal different lazy content.
-      // Repeat the same bounded settle and return to the top before the shot.
-      await withDeadline(page.evaluate(settleForCapture), SETTLE_DEADLINE_MS);
-    }
-    // A short paint settle after returning to the top.
-    await page.waitForTimeout(150).catch(() => {});
-    // `animations: "disabled"` fast-forwards finite animations to completion, so
-    // entrance/stagger effects render in their final state instead of mid-fade. The
-    // timeout bounds a canvas that reaches networkidle then wedges the renderer.
-    const master = await page.screenshot({
-      type: "png",
-      timeout: input.timeoutMs,
-      animations: "disabled",
-    });
-    return await encodeRenditions(master);
+    return await deadline.wait(renderPage(input, page));
   } finally {
-    await page.close().catch(() => {});
+    await deadline.close(page);
   }
+}
+
+async function renderPage(input: CaptureInput, page: CapturePage): Promise<CaptureResult> {
+  const origin = new URL(input.url).origin;
+  // Dialogs would otherwise block the page (and the worker) indefinitely.
+  page.on("dialog", (d) => {
+    void d.dismiss();
+  });
+  await page.setExtraHTTPHeaders({ [CAPTURE_TOKEN_HEADER]: input.token });
+  // Neuter (R7): allow only the canvas's own static GETs. Abort cross-origin and
+  // non-GET (AI/KV writes), AND same-origin GETs to the runtime/primitive API
+  // (`/v1/...`) so a captured canvas's JS can't read KV/files/me() as the
+  // owner-equivalent capture principal during render — the "primitives are neutered"
+  // invariant covers reads too, not just writes (review #4/#5). Static assets and the
+  // SDK (`/sdk/...`) stay allowed.
+  await page.route("**/*", (route) => {
+    const req = route.request();
+    // Compare PARSED origins, not a string prefix: `startsWith(origin)` would let a
+    // sibling host like `<slug>.<base>.attacker.com` pass the gate (it has `origin`
+    // as a prefix), and since the host-resolver wildcard only maps `*.<base>` that
+    // request would resolve via real DNS and leave the box — carrying the capture
+    // token to an attacker host. Origin equality closes that egress hole.
+    let sameOrigin = false;
+    let pathname = "";
+    try {
+      const u = new URL(req.url());
+      sameOrigin = u.origin === origin;
+      pathname = u.pathname;
+    } catch {}
+    const allowed = req.method() === "GET" && sameOrigin && !pathname.startsWith("/v1/");
+    void (allowed ? route.continue() : route.abort());
+  });
+  await page.setViewportSize({ ...CAPTURE_VIEWPORT });
+  const response = await page.goto(input.url, {
+    waitUntil: "domcontentloaded",
+    timeout: input.timeoutMs,
+  });
+  if (!response?.ok()) throw new Error("Capture navigation failed");
+  if (/^(video|audio)\//i.test(response.headers()["content-type"] ?? "")) {
+    if ((await withDeadline(page.evaluate(prepareMedia), SETTLE_DEADLINE_MS)) !== true) {
+      throw new Error("Capture media failed to decode or timed out");
+    }
+  } else {
+    // A stream or a background fetch can stay open well after the page paints.
+    // Let ordinary pages finish their requests, without requiring network idle.
+    try {
+      await page.waitForLoadState("networkidle", { timeout: 1500 });
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "TimeoutError")) throw error;
+      // Hidden media templates are not a frame. Conversely, CSS-only artwork
+      // need not have text or media if the outstanding requests finish.
+      const ready = Promise.any([
+        page.evaluate(waitForContent),
+        page.waitForLoadState("networkidle", { timeout: SETTLE_DEADLINE_MS }).then(() => true),
+      ]);
+      if ((await withDeadline(ready, SETTLE_DEADLINE_MS)) !== true) {
+        throw new Error("Capture still waiting for page content");
+      }
+    }
+  }
+  // Smart settle (runs in the browser, ~3s self-budget, best-effort): scroll the page
+  // top→bottom to trigger lazy-loaded media and scroll-revealed/IntersectionObserver
+  // content, scroll back to the TOP for the capture, then wait for web fonts and the
+  // above-the-fold images to finish — so the hero isn't shot with a fallback font or
+  // blank/half-loaded media. Any failure (no DOM in a unit test, a hung asset) is
+  // swallowed by the outer .catch; the Promise.race caps the total wait.
+  // That in-page budget runs on the page's own timers, which canvas code can replace,
+  // so a Node-side deadline bounds it too: past it we capture as-is (page.close in the
+  // finally block ends the still-pending evaluate).
+  await withDeadline(page.evaluate(settleForCapture), SETTLE_DEADLINE_MS);
+  const compactFits = await withDeadline(
+    Promise.resolve().then(() => page.evaluate(compactLayoutFits)),
+    LAYOUT_PROBE_DEADLINE_MS,
+  );
+  if (compactFits !== true) {
+    const resized = await withDeadline(
+      Promise.resolve()
+        .then(() => page.setViewportSize({ ...CAPTURE_FALLBACK_VIEWPORT }))
+        .then(() => true),
+      FALLBACK_RESIZE_DEADLINE_MS,
+    );
+    if (resized !== true) throw new Error("Capture fallback resize failed or timed out");
+    // Resizing can change responsive layout and reveal different lazy content.
+    // Repeat the same bounded settle and return to the top before the shot.
+    await withDeadline(page.evaluate(settleForCapture), SETTLE_DEADLINE_MS);
+  }
+  // A short paint settle after returning to the top.
+  await page.waitForTimeout(150).catch(() => {});
+  // `animations: "disabled"` fast-forwards finite animations to completion, so
+  // entrance/stagger effects render in their final state instead of mid-fade. The
+  // timeout bounds a canvas that wedges the renderer after navigation.
+  const master = await page.screenshot({
+    type: "png",
+    timeout: input.timeoutMs,
+    animations: "disabled",
+  });
+  return encodeRenditions(master);
 }
 
 /** Max input pixels sharp will decode (~40 MP). Our 2x capture masters are <=5.6 MP, so

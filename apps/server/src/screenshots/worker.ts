@@ -11,6 +11,8 @@ import {
   captureCanvas,
 } from "./capture.js";
 import { mintCaptureToken } from "./capture-token.js";
+import { withPreviewLock } from "./custom-preview.js";
+import { captureDeadline } from "./deadline.js";
 
 /**
  * Screenshot worker (plan 004 / U5). The in-process loop that drains the
@@ -37,7 +39,7 @@ export interface ScreenshotWorkerDeps {
   enabled: () => Promise<boolean>;
   jobs: Pick<
     ScreenshotsRepository,
-    "claimNext" | "markDone" | "markFailedOrRetry" | "reclaimStuck" | "sweepFailed"
+    "claimNext" | "retarget" | "markDone" | "markFailedOrRetry" | "reclaimStuck" | "sweepFailed"
   >;
   canvases: { findById(id: string): Promise<Canvas | null> };
   storage: Pick<StorageDriver, "put">;
@@ -71,11 +73,13 @@ export function screenshotWorker(deps: ScreenshotWorkerDeps): ScreenshotWorker {
   let needsRecycle = false;
 
   /** Lazily launch the single browser; concurrent callers share one launch. */
-  async function ensureBrowser(): Promise<CaptureBrowser> {
+  async function ensureBrowser(
+    deadline: ReturnType<typeof captureDeadline>,
+  ): Promise<CaptureBrowser> {
     if (browser) return browser;
     if (!launching) {
-      launching = deps
-        .launchBrowser()
+      launching = deadline
+        .open(deps.launchBrowser())
         .then((b) => {
           browser = b;
           launching = null;
@@ -136,8 +140,14 @@ export function screenshotWorker(deps: ScreenshotWorkerDeps): ScreenshotWorker {
         await deps.jobs.markDone(job.id, job.leasedAt as number);
         return true;
       }
-      const b = await ensureBrowser();
-      const context = await b.newContext();
+      if (canvas.currentVersionId !== job.versionId) {
+        await deps.jobs.retarget(job, canvas.currentVersionId);
+        return true;
+      }
+      const deadline = captureDeadline(s.timeoutMs);
+      const b = await ensureBrowser(deadline);
+      const context = await deadline.open(b.newContext());
+      let renditions: CaptureResult;
       try {
         const token = mintCaptureToken(
           deps.config.sessionSecret,
@@ -145,19 +155,32 @@ export function screenshotWorker(deps: ScreenshotWorkerDeps): ScreenshotWorker {
           job.versionId,
           s.tokenTtlMs,
         );
-        const renditions = await capture({
+        renditions = await capture({
           context,
           url: deps.captureUrlFor(canvas),
           token,
-          timeoutMs: s.timeoutMs,
+          timeoutMs: Math.max(1, deadline.remaining()),
         });
+      } finally {
+        if (!(await deadline.close(context))) needsRecycle = true;
+      }
+      await withPreviewLock(job.canvasId, async () => {
         // Re-check after the (seconds-long) capture: the owner may have uploaded a cover
         // or kept the previous screenshot as the cover meanwhile. Writing now would
         // replace that pinned image, so retire the job without storing anything.
         const latest = await deps.canvases.findById(job.canvasId);
-        if (latest?.previewMode !== "auto") {
+        if (latest?.status !== "active" || latest.currentVersionId !== job.versionId) {
+          await deps.jobs.retarget(
+            job,
+            latest?.status === "active" && latest.previewMode === "auto"
+              ? latest.currentVersionId
+              : null,
+          );
+          return;
+        }
+        if (latest.previewMode !== "auto") {
           await deps.jobs.markDone(job.id, job.leasedAt as number);
-          return true;
+          return;
         }
         for (const rendition of SCREENSHOT_RENDITIONS) {
           await deps.storage.put(screenshotKey(job.canvasId, rendition), renditions[rendition], {
@@ -166,9 +189,7 @@ export function screenshotWorker(deps: ScreenshotWorkerDeps): ScreenshotWorker {
         }
         await deps.jobs.markDone(job.id, job.leasedAt as number);
         jobsSinceLaunch += 1;
-      } finally {
-        await context.close().catch(() => {});
-      }
+      });
     } catch (err) {
       // Mark for recycle BEFORE the DB write — if markFailedOrRetry itself throws
       // (DB down), the flag is still set so the (possibly wedged) browser is recycled;

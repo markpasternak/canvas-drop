@@ -118,7 +118,7 @@ When a whole class of dashboard or router tests times out, first run one untouch
 
 Both derive the run id from the runner's `CANVAS_DROP_TEST_RUN_ID`, so overlapping agent runs never share databases or object keys.
 
-`apps/server/src/screenshots/capture.integration.test.ts` drives real headless Chromium through the capture engine. It is skipped everywhere, including CI, unless you opt in on a machine with Playwright's Chromium installed:
+`apps/server/src/screenshots/capture.integration.test.ts` drives real headless Chromium through the capture engine. The Handoff CI job runs it. To opt in locally, install Playwright's Chromium and run
 
 ```
 CANVAS_DROP_TEST_SCREENSHOTS=1 pnpm test:file apps/server/src/screenshots/capture.integration.test.ts
@@ -137,6 +137,7 @@ Runs on every push to `main` and every pull request, on Node 26.15.0 with `pnpm@
 | `test-dashboard` (Test (dashboard)) | `pnpm test:dashboard`: the jsdom suite, run once because it is dialect-agnostic |
 | `test-postgres` (Test (postgres + real infra)) | `pnpm test:pg`: root suite on pglite, plus the real `postgres:16` service and a SeaweedFS S3-compatible container (started as a step, with the bucket created up front) with the `CANVAS_DROP_TEST_*` env set |
 | `build` (Build) | `pnpm build` (`pnpm -r build`: shared, sdk, dashboard, server) |
+| `handoff` (Handoff) | Runs `pnpm test:handoff` and the real Chromium screenshot suite, including media frames, wide documents and network isolation. |
 | `container-smoke` (Container upgrade smoke) | Fresh non-root Node 26 image opens a Node 24/SQLite 12-created database, serves compiled dashboard/docs assets, and preserves all tables/blobs through the real backup/restore CLI |
 | `dependency-audit` (Dependency audit (advisory)) | `pnpm audit --audit-level high \|\| true`; logs findings, never fails the run |
 

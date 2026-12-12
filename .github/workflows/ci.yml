@@ -178,6 +178,10 @@ jobs:
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm build
       - run: pnpm test:handoff
+      - name: Test screenshot rendering and network isolation
+        env:
+          CANVAS_DROP_TEST_SCREENSHOTS: "1"
+        run: pnpm exec vitest run apps/server/src/screenshots/capture.integration.test.ts --testTimeout=90000 --hookTimeout=90000
 
   container-smoke:
     name: Container upgrade smoke
