@@ -28,6 +28,7 @@ export const TOOL_MIN_ROLE = {
   cancel_team_invite: "any",
   list_team_members: "any",
 
+  get_link_card: "editor",
   get_canvas: "editor",
   list_canvas_connections: "editor",
   update_canvas: "editor",
@@ -52,6 +53,7 @@ export const TOOL_MIN_ROLE = {
   add_files: "editor",
   finalize_deploy: "editor",
   search_people: "editor",
+  explain_access: "editor",
   list_access: "editor",
   grant_access: "editor",
   invite_to_canvas: "editor",

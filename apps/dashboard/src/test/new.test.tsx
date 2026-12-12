@@ -25,6 +25,7 @@ const ME = {
 const CANVAS = {
   id: "c1",
   title: "Draft",
+  role: "owner",
   slug: "new",
   url: "http://x/c/new",
   apiKey: "cd_once",
@@ -74,6 +75,7 @@ function mockFetch(me = ME, failSettings = false) {
       if (url.pathname === "/api/me") return json(me);
       if (url.pathname === "/api/canvases" && method === "POST") return json(canvas);
       if (url.pathname === "/api/canvases/c1") return json(canvas);
+      if (url.pathname.endsWith("/allowlist")) return json({ entries: [{ kind: "owner" }] });
       if (url.pathname.endsWith("/draft") || url.pathname.endsWith("/draft/file"))
         return json(DRAFT);
       if (url.pathname.endsWith("/settings") && method === "PATCH") {
@@ -167,6 +169,40 @@ describe("draft-first creation and recovery", () => {
       access: "whole_org",
       discoverability: "listed",
     });
+  });
+  it("stops a first publish when a grant is added from another tab", async () => {
+    const calls = mockFetch();
+    renderNew();
+    await pasteDraft();
+    await userEvent.click(screen.getByRole("button", { name: "Review and publish" }));
+    const review = await screen.findByRole("dialog", { name: "Review before publishing" });
+    await within(review).findByText(CANVAS.url);
+    const changed = vi.spyOn(api, "listAllowlist").mockResolvedValue({
+      entries: [{ kind: "owner" }, { kind: "team", id: "team:1" }],
+    } as Awaited<ReturnType<typeof api.listAllowlist>>);
+    try {
+      await userEvent.click(within(review).getByRole("button", { name: "Publish canvas" }));
+      expect(await within(review).findByText(/planned audience can no longer/)).toBeVisible();
+      expect(within(review).getByRole("button", { name: "Publish canvas" })).toBeDisabled();
+      expect(calls.some((c) => c.path.endsWith("/publish"))).toBe(false);
+    } finally {
+      changed.mockRestore();
+    }
+  });
+  it("shows the reviewed address and sends the owner to Add a teammate", async () => {
+    mockFetch();
+    renderNew();
+    await pasteDraft();
+    await userEvent.click(screen.getByRole("button", { name: "Review and publish" }));
+    const review = await screen.findByRole("dialog", { name: "Review before publishing" });
+    await within(review).findByText(CANVAS.url);
+    expect(within(review).getByText("Draft")).toBeVisible();
+    await userEvent.click(within(review).getByRole("button", { name: "Publish canvas" }));
+    expect(await screen.findByRole("link", { name: /Add a teammate/ })).toHaveAttribute(
+      "href",
+      "/canvases/c1/share#people",
+    );
+    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
   });
   it("preserves publication and offers Check sharing when audience setup cannot be confirmed", async () => {
     const calls = mockFetch({ ...ME, orgs: [] }, true);

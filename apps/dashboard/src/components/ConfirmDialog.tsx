@@ -22,6 +22,7 @@ export function ConfirmDialog({
   actionLabel,
   destructive = false,
   loading = false,
+  disabled = false,
   holdToConfirm = false,
 }: {
   open: boolean;
@@ -32,6 +33,7 @@ export function ConfirmDialog({
   actionLabel: string;
   destructive?: boolean;
   loading?: boolean;
+  disabled?: boolean;
   holdToConfirm?: boolean;
 }) {
   return (
@@ -43,7 +45,7 @@ export function ConfirmDialog({
             Cancel
           </Button>
           {holdToConfirm ? (
-            <HoldButton onComplete={onConfirm} loading={loading}>
+            <HoldButton onComplete={onConfirm} disabled={disabled} loading={loading}>
               {actionLabel}
             </HoldButton>
           ) : (
@@ -52,6 +54,7 @@ export function ConfirmDialog({
               size="sm"
               onClick={onConfirm}
               loading={loading}
+              disabled={disabled}
               data-autofocus
             >
               {actionLabel}

@@ -8,11 +8,13 @@ import {
 } from "../lib/api.js";
 import { addPersonFeedback } from "../lib/invite-feedback.js";
 import { usePeopleSearch } from "../lib/queries.js";
+import { AccessCheck } from "./AccessCheck.js";
 import { ActionMenu, ActionMenuItem } from "./ActionMenu.js";
 import { ApiKeyReveal } from "./ApiKeyReveal.js";
 import { Badge } from "./Badge.js";
 import { Button } from "./Button.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { Dialog } from "./Dialog.js";
 import { NativeSelect } from "./NativeSelect.js";
 import { PeopleEmailCombobox } from "./PeopleEmailCombobox.js";
 import { ReadError } from "./ReadError.js";
@@ -45,6 +47,8 @@ export interface PeopleAccessListProps {
   onTransferCandidatesChanged?: (candidates: TransferCandidate[] | null) => void;
   /** Bump after an external mutation (ownership transfer) to refresh the unified list. */
   refreshKey?: number;
+  file?: string;
+  needsFile?: boolean;
 }
 
 const ROLE_LABEL: Record<AccessRole, string> = { viewer: "Viewer", editor: "Editor" };
@@ -71,6 +75,8 @@ function CanvasPeopleAccessList({
   onChanged,
   onTransferCandidatesChanged,
   refreshKey = 0,
+  file,
+  needsFile,
 }: PeopleAccessListProps) {
   const toast = useToast();
   const [entries, setEntries] = useState<AllowlistEntry[] | null>(null);
@@ -89,6 +95,8 @@ function CanvasPeopleAccessList({
   const [keyPrompt, setKeyPrompt] = useState<string | null>(null);
   // Removal is confirmed first (it is destructive for the person on their next request).
   const [removing, setRemoving] = useState<AllowlistEntry | null>(null);
+  const [checking, setChecking] = useState<AllowlistEntry | null>(null);
+  const [canRemove, setCanRemove] = useState(false);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
@@ -159,20 +167,28 @@ function CanvasPeopleAccessList({
 
   async function addPerson() {
     const value = email.trim();
-    if (!value || personBusy) return;
+    if (!value || personBusy || needsFile) return;
     setPersonBusy(true);
     try {
-      const r = await api.addAllowlistMember(canvasId, value, personRole);
+      const r = await api.addAllowlistMember(canvasId, value, personRole, file);
       if (!mounted.current) return;
       setEmail((current) => (current.trim() === value ? "" : current));
       await reload();
       if (!mounted.current) return;
-      if (r.status === "role_changed") toast("Role updated");
-      else {
-        const feedback = addPersonFeedback("canvas", r.status, r.emailDelivery);
-        setDeliveryFeedback((current) => ({ ...current, [value.toLowerCase()]: feedback.message }));
-        toast(feedback.message, feedback.tone);
-      }
+      const feedback = addPersonFeedback("canvas", r.status, r.emailDelivery);
+      const detail =
+        r.emailDelivery?.status === "skipped" ||
+        r.status === "already_added" ||
+        r.status === "already_pending"
+          ? "No email was sent."
+          : !r.emailDelivery
+            ? "Email delivery was not reported."
+            : "";
+      setDeliveryFeedback((current) => ({
+        ...current,
+        [value.toLowerCase()]: [feedback.message, detail].filter(Boolean).join(" "),
+      }));
+      toast(feedback.message, feedback.tone);
     } catch (err) {
       if (!mounted.current) return;
       toast(err instanceof ApiError ? err.hint : "Couldn't add that person", "error");
@@ -368,7 +384,7 @@ function CanvasPeopleAccessList({
             <Button
               size="md"
               loading={personBusy}
-              disabled={!email.trim()}
+              disabled={!email.trim() || needsFile}
               onClick={() => void addPerson()}
             >
               Add
@@ -481,7 +497,14 @@ function CanvasPeopleAccessList({
                 )}
                 {e.kind !== "owner" && (
                   <ActionMenu label={`Actions for ${entryLabel(e)}`}>
-                    <ActionMenuItem danger onSelect={() => setRemoving(e)}>
+                    <ActionMenuItem onSelect={() => setChecking(e)}>Check access</ActionMenuItem>
+                    <ActionMenuItem
+                      danger
+                      onSelect={() => {
+                        setCanRemove(false);
+                        setRemoving(e);
+                      }}
+                    >
                       Remove
                     </ActionMenuItem>
                   </ActionMenu>
@@ -495,22 +518,29 @@ function CanvasPeopleAccessList({
         <p className="text-xs text-muted">No one else has direct access yet.</p>
       )}
 
+      {checking && (
+        <Dialog open title={`Access for ${entryLabel(checking)}`} onClose={() => setChecking(null)}>
+          <AccessCheck canvasId={canvasId} entry={checking} />
+          <Button className="mt-4" onClick={() => setChecking(null)}>
+            Done
+          </Button>
+        </Dialog>
+      )}
       <ConfirmDialog
         open={removing !== null}
         onClose={() => setRemoving(null)}
         onConfirm={() => {
-          if (removing) void remove(removing);
+          if (removing && canRemove) void remove(removing);
         }}
         title={removing ? `Remove ${entryLabel(removing)}?` : "Remove?"}
         actionLabel="Remove"
         destructive
+        disabled={!canRemove}
         loading={removeBusy}
       >
-        {removing?.kind === "team"
-          ? "The team's members lose the access this grant gave them on their next request. Their own grants, if any, stay."
-          : removing?.kind === "pending"
-            ? "The pending invite is cancelled; they get nothing when they sign in."
-            : "They lose access on their next request. Nothing they saved changes."}
+        {removing && (
+          <AccessCheck canvasId={canvasId} entry={removing} removing onReady={setCanRemove} />
+        )}
       </ConfirmDialog>
 
       <ConfirmDialog

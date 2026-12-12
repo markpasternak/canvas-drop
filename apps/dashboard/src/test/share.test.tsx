@@ -58,6 +58,10 @@ function mockFetch(handlers: Record<string, () => Response | Promise<Response>>)
   const calls: { method: string; url: string; body?: string }[] = [];
   const defaults: Record<string, () => Response> = {
     "GET /api/me": () => json(ME),
+    "GET /api/canvases/c1/published-files": () =>
+      json({ version: 1, files: [], entry: { path: "index.html", reason: "index" } }),
+    "GET /api/canvases/c2/published-files": () =>
+      json({ version: 1, files: [], entry: { path: "index.html", reason: "index" } }),
     // The share control loads the caller's teams for the Team rung picker (plan 003);
     // default to none so existing tests don't hit the unmocked fallback.
     "GET /api/teams": () => json({ teams: [] }),
@@ -789,6 +793,131 @@ describe("share route", () => {
     expect(screen.queryByText(/custom, human-readable URL/i)).not.toBeInTheDocument();
   });
 
+  it("prepares an editable note without listing names, passwords or private screenshot images", async () => {
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () =>
+        json({
+          ...CANVAS,
+          role: "owner",
+          publicationState: "published",
+          currentVersionId: "v1",
+          hasPassword: true,
+          sharedExpiresAt: Date.UTC(2099, 0, 1),
+          hasPreview: true,
+        }),
+      "GET /api/canvases/c1/allowlist": () => json({ entries: [] }),
+      "GET /api/canvases/c1/link-card": () =>
+        json({
+          versionId: "v1",
+          url: CANVAS.url,
+          access: "private",
+          status: "active",
+          hasPassword: true,
+          sharedExpiresAt: Date.UTC(2099, 0, 1),
+          source: "generic",
+          title: "quiet-otter",
+          description: "Sign in to continue",
+          image: "brand",
+        }),
+    });
+    renderShare();
+    await userEvent.click(await screen.findByRole("button", { name: "Prepare a handoff" }));
+    const message = screen.getByLabelText("Message to copy") as HTMLTextAreaElement;
+    expect(message.value).toBe(
+      [
+        CANVAS.url,
+        "Sign in with the account that has access to this canvas.",
+        "Ask the owner for the password separately.",
+        "Viewer access expires 2099-01-01T00:00:00.000Z.",
+      ].join("\n"),
+    );
+    expect(await screen.findByText("Sign in to continue")).toBeVisible();
+    expect(
+      screen.getByText("Sign in to continue").parentElement?.querySelector("img"),
+    ).toHaveAttribute("src", "/og.png");
+    fireEvent.change(message, { target: { value: "Edited" } });
+    expect(message).toHaveValue("Edited");
+    await userEvent.click(screen.getByText("Reset message"));
+    expect(message.value).toContain(CANVAS.url);
+    expect(calls.every((c) => c.method === "GET")).toBe(true);
+  });
+  it("keeps a failed file-only lookup out of the copy and invitation controls and supports retry", async () => {
+    let fail = true;
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () =>
+        json({ ...CANVAS, role: "owner", publicationState: "published", currentVersionId: "v1" }),
+      "GET /api/canvases/c1/allowlist": () => json({ entries: [] }),
+      "GET /api/canvases/c1/published-files": () =>
+        fail
+          ? json({}, 503)
+          : json({ version: 1, files: [{ path: "a.csv" }], entry: { path: null, reason: "none" } }),
+    });
+    renderShare();
+    const retry = await screen.findByRole("button", { name: "Retry link check" });
+    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+    fail = false;
+    await userEvent.click(retry);
+    expect(await screen.findByText(/Choose a published file in Prepare/)).toBeVisible();
+    expect(calls.every((c) => c.method === "GET")).toBe(true);
+  });
+  it("suppresses a stale note when protection changed before the link check", async () => {
+    const live = {
+      ...CANVAS,
+      access: "public_link",
+      role: "owner",
+      currentVersionId: "v1",
+      publicationState: "published",
+      publicLinkEnabled: true,
+    };
+    mockFetch({
+      "GET /api/canvases/c1": () => json(live),
+      "GET /api/canvases/c1/allowlist": () => json({ entries: [] }),
+      "GET /api/canvases/c1/link-card": () =>
+        json({ ...live, hasPassword: true, versionId: "v1", source: "password", image: "none" }),
+    });
+    renderShare();
+    await userEvent.click(await screen.findByRole("button", { name: "Prepare a handoff" }));
+    expect(await screen.findByText(/Refresh sharing to review/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Copy message" })).toBeNull();
+  });
+  it("checks a listed grant again before removal and never sends an invitation", async () => {
+    const entry = {
+      id: "member:m",
+      userId: "m",
+      email: "a@example.com",
+      kind: "member",
+      role: "viewer",
+    };
+    let remaining = "allowed";
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () =>
+        json({ ...CANVAS, role: "owner", publicationState: "published", currentVersionId: "v1" }),
+      "GET /api/canvases/c1/allowlist": () => json({ entries: [entry] }),
+      "GET /api/canvases/c1/allowlist/explain": () =>
+        json({
+          access: "allowed",
+          checkedAt: 1,
+          status: "published",
+          password: true,
+          expiresAt: null,
+          role: "viewer",
+          paths: ["Direct grant"],
+          afterRemoval: remaining,
+        }),
+    });
+    renderShare();
+    const actions = await screen.findByRole("button", { name: "Actions for a@example.com" });
+    await userEvent.click(actions);
+    await userEvent.click(await screen.findByText("Check access"));
+    expect(await screen.findByText("Requires the canvas password.")).toBeVisible();
+    expect(screen.getByText(/After removal · Can open/)).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    remaining = "denied";
+    await userEvent.click(actions);
+    await userEvent.click(await screen.findByText("Remove"));
+    expect(await screen.findByText(/After removal · No access/)).toBeVisible();
+    expect(calls.filter((c) => c.method !== "GET")).toHaveLength(0);
+  });
   it("specific_people: shows the allowlist empty state and adds a member", async () => {
     const user = userEvent.setup();
     let added = false;

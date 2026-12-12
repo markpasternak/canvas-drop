@@ -270,6 +270,8 @@ const editorRoute = createRoute({
 const shareRoute = createRoute({
   getParentRoute: () => canvasRoute,
   path: "/share",
+  validateSearch: (search: Record<string, unknown>): { file?: string } =>
+    typeof search.file === "string" ? { file: search.file } : {},
   component: ShareRoute,
 });
 const versionsRoute = createRoute({

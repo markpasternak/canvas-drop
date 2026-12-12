@@ -404,6 +404,42 @@ export interface TransferCandidate {
   email: string;
 }
 
+export interface LinkCard
+  extends Pick<
+    Canvas,
+    "status" | "updatedAt" | "access" | "hasPassword" | "sharedExpiresAt" | "publicLinkEnabled"
+  > {
+  versionId: string | null;
+  url: string;
+  files?: Array<{ path: string; url: string }>;
+  source: "public" | "document" | "generic" | "gated" | "password" | "gateway";
+  title?: string;
+  description?: string;
+  image: "none" | "cover" | "custom" | "brand";
+}
+export interface AccessExplanation {
+  kind: AllowlistEntry["kind"];
+  checkedAt: number;
+  status: string;
+  role: "owner" | AccessRole;
+  access:
+    | "offline"
+    | "unavailable"
+    | "allowed"
+    | "public"
+    | "unknown"
+    | "expired"
+    | "denied"
+    | "pending"
+    | "legacy";
+  afterRemoval: AccessExplanation["access"] | null;
+  hidden: boolean;
+  afterPassword: boolean;
+  password: boolean;
+  expiresAt: number | null;
+  paths: string[];
+}
+
 export interface AllowlistView {
   entries: AllowlistEntry[];
   /** Owner-only: present when the caller owns the canvas. */
@@ -1542,12 +1578,15 @@ export const api = {
     request<Canvas>(`/api/canvases/${id}/preview/keep`, { method: "POST" }),
 
   // Access list (D4 `specific_people`, U4).
+  linkCard: (id: string) => request<LinkCard>(`/api/canvases/${id}/link-card`),
+  explainAccess: (id: string, entryId: string, memberId?: string) => {
+    const params = new URLSearchParams({ entryId });
+    if (memberId) params.set("memberId", memberId);
+    return request<AccessExplanation>(`/api/canvases/${id}/allowlist/explain?${params}`);
+  },
   listAllowlist: (id: string) => request<AllowlistView>(`/api/canvases/${id}/allowlist`),
-  addAllowlistMember: (id: string, email: string, role?: AccessRole) =>
-    request<AddMemberResult>(
-      `/api/canvases/${id}/allowlist`,
-      jsonBody(role ? { email, role } : { email }),
-    ),
+  addAllowlistMember: (id: string, email: string, role?: AccessRole, file?: string) =>
+    request<AddMemberResult>(`/api/canvases/${id}/allowlist`, jsonBody({ email, role, file })),
   /** Grant a team with a role (editor-roles plan): a viewer team opens the canvas for every
    *  live member at any General-access choice; an editor team makes each of them an editor. */
   addAllowlistTeam: (id: string, teamId: string, role: AccessRole) =>
@@ -1653,7 +1692,7 @@ export const api = {
     request<Canvas>(`/api/canvases/${id}/unpublish`, { method: "POST" }),
 
   getPublishedFiles: (id: string) =>
-    request<{ version: number | null; files: (DraftFile & { url: string })[] }>(
+    request<{ version: number | null; entry?: RootEntry; files: (DraftFile & { url: string })[] }>(
       `/api/canvases/${id}/published-files`,
     ),
 
@@ -1875,6 +1914,7 @@ export const api = {
     },
     inspect: (id: string) =>
       request<AdminInspection>(`/api/admin/canvases/${encodeURIComponent(id)}/inspect`),
+    linkCard: (id: string) => request<LinkCard>(`/api/canvases/${id}/link-card`),
     explainAccess: (id: string, email?: string) =>
       request<AdminAccessExplanation>(
         `/api/admin/canvases/${encodeURIComponent(id)}/access-explanation${email ? `?email=${encodeURIComponent(email)}` : ""}`,

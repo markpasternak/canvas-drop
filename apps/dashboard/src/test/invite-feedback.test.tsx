@@ -15,6 +15,15 @@ describe("addPersonFeedback", () => {
     );
   });
 
+  it("reports courtesy email outcomes after a role change", () => {
+    expect(addPersonFeedback("canvas", "role_changed", { status: "failed" })).toEqual({
+      message: "Role updated. Email couldn't be sent",
+      tone: "error",
+    });
+    expect(addPersonFeedback("canvas", "role_changed", { status: "sent" }).message).toBe(
+      "Role updated. Email sent",
+    );
+  });
   it("surfaces a partial failure without hiding the grant outcome", () => {
     expect(addPersonFeedback("team", "pending", { status: "failed" })).toEqual({
       message: "Team access pending until sign-in. Email couldn't be sent",

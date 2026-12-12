@@ -155,6 +155,48 @@ async function samples(page, { dashboard, server }) {
   assert.notEqual(await estimate.textContent(), original);
 }
 
+async function sharePublished(page) {
+  const review = page.getByRole("button", { name: "Review and publish" });
+  await review.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Review before publishing" });
+  const publish = dialog.getByRole("button", { name: "Publish canvas" });
+  await publish.waitFor();
+  for (const width of [320, 390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ colorScheme: width % 3 === 0 ? "dark" : "light" });
+    assert.ok(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      `review overflow at ${width}`,
+    );
+  }
+  await publish.click();
+  const next = page.getByRole("link", { name: /Add a teammate/ });
+  await next.waitFor();
+  const url = await page.getByRole("link", { name: /Open live canvas/ }).getAttribute("href");
+  assert.ok(url);
+  assert.ok((await (await page.request.get(url)).text()).includes("Workshop"));
+  const [share] = await Promise.all([page.waitForEvent("popup"), next.click()]);
+  try {
+    await share.getByRole("button", { name: "Prepare a handoff" }).click();
+    const message = share.getByLabel("Message to copy");
+    assert.ok((await message.inputValue()).startsWith(url));
+    await message.fill("Please check the room capacity.");
+    for (const width of [320, 390, 768, 1024, 1280, 1440]) {
+      await share.setViewportSize({ width, height: 844 });
+      await share.emulateMedia({ colorScheme: width % 3 === 0 ? "dark" : "light" });
+      await share.keyboard.press("Tab");
+      assert.ok(
+        await share.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        `sharing overflow at ${width}`,
+      );
+    }
+    await share.getByRole("button", { name: "Reset message" }).click();
+    assert.ok((await message.inputValue()).startsWith(url));
+  } finally {
+    await share.close();
+  }
+}
 async function importProjects(page, { dashboard, server }) {
   page.setDefaultTimeout(60000);
   const input = "input[type=file]:not([webkitdirectory])";
@@ -325,6 +367,32 @@ try {
     assert.ok(save.ok(), "could not edit the starter");
     assert.ok(!(await list()).find((item) => item.id === example.id).starterExample);
     await importProjects(page, run);
+    await sharePublished(page);
+    await page.goto(`${run.dashboard}/new?method=upload`);
+    const file = "estimate #1 + 20%.csv";
+    await page
+      .locator("input[type=file]:not([webkitdirectory])")
+      .first()
+      .setInputFiles([{ name: file, mimeType: "text/csv", buffer: Buffer.from("capacity,124") }]);
+    await page.getByLabel(/Link directly to a file/).selectOption(file);
+    await page.getByRole("button", { name: "Create draft" }).click();
+    await page.getByRole("button", { name: "Review and publish" }).click();
+    await page.getByRole("button", { name: "Publish canvas" }).click();
+    const fileLink = await page
+      .getByRole("link", { name: /Open live canvas/ })
+      .getAttribute("href");
+    assert.equal(await (await page.request.get(fileLink)).text(), "capacity,124");
+    const [chooser] = await Promise.all([
+      page.waitForEvent("popup"),
+      page.getByRole("link", { name: /Add a teammate/ }).click(),
+    ]);
+    try {
+      const input = chooser.getByLabel("Message to copy");
+      await chooser.getByRole("button", { name: "Copy message" }).waitFor();
+      assert.ok((await input.inputValue()).startsWith(fileLink));
+    } finally {
+      await chooser.close();
+    }
   });
   console.log("handoff passed");
 } finally {

@@ -134,19 +134,19 @@ are unchanged. Existing ZIP, staged and keyed deployment must still go live.
 
 ## PR 3 · Publish, explain access and hand off the link
 
-- [ ] **U3a** Put the actual title, destination, entry URL and intended audience
+- [x] **U3a** Put the actual title, destination, entry URL and intended audience
   in review. After a publish choose the next action from verified state. Offer
   **Add a teammate** for owner-only, **Copy link** for confirmed access, and
   **Check sharing** when uncertain. Offer a file link for an intentional
   file-only canvas. Keep the published result if the audience update fails.
-- [ ] **U3b** Add a narrowly scoped access explanation for a person already
+- [x] **U3b** Add a narrowly scoped access explanation for a person already
   visible to this manager in this context. Show the effective role, sign-in
   requirement, lifecycle, password or expiry condition, and permitted grant
   explanations. Before removing a grant, show if another path remains. Keep
   unobservable memberships private. Never look up arbitrary emails as a way
   to discover accounts. No impersonation, invitation or message is sent by
   checking an answer.
-- [ ] **U3c** Show what was granted, what remains pending and whether an
+- [x] **U3c** Show what was granted, what remains pending and whether an
   access email was actually sent. Prepare an editable handoff note with the
   canonical address, intended sign-in and expiry. Show the signed-out link
   card using the same effective preview decision as the server. Keep passwords,

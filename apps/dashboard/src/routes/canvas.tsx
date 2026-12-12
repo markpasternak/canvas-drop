@@ -13,7 +13,7 @@ import { useToast } from "../components/Toast.js";
 import { ApiError, api } from "../lib/api.js";
 import { isCanvasId } from "../lib/cosmetic-slug.js";
 import { useUnarchiveCanvas } from "../lib/mutations.js";
-import { useCanvas, useMe } from "../lib/queries.js";
+import { useCanvas, useMe, usePublishedFiles } from "../lib/queries.js";
 
 /**
  * Resolve a non-id path param (a pasted cosmetic slug) to the canonical canvas id and
@@ -64,6 +64,27 @@ export default function CanvasLayout() {
   const { id } = useParams({ strict: false }) as { id: string };
   const { data: canvas, isLoading, isError, error, refetch, isFetching } = useCanvas(id);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const sharedFile = useRouterState({
+    select: (s) =>
+      s.location.pathname.endsWith("/share")
+        ? new URLSearchParams(s.location.searchStr).get("file")
+        : null,
+  });
+  const files = usePublishedFiles(
+    id,
+    canvas?.currentVersionId,
+    pathname.endsWith("/share") && canvas?.currentVersionId ? canvas.url : undefined,
+  );
+  const primaryUrl =
+    pathname.endsWith("/share") && (files.isError || !files.data?.entry)
+      ? undefined
+      : sharedFile
+        ? files.isError
+          ? undefined
+          : files.data?.files.find((f) => f.path === sharedFile)?.url
+        : files.data?.entry?.path === null
+          ? undefined
+          : canvas?.url;
   const compact = /\/(editor|versions|usage)$/.test(pathname);
   const me = useMe().data;
   const unarchive = useUnarchiveCanvas(id);
@@ -174,7 +195,7 @@ export default function CanvasLayout() {
         id={id}
         compact={compact}
         title={title}
-        url={canvas?.status === "active" ? canvas.url : undefined}
+        url={canvas?.status === "active" ? primaryUrl : undefined}
         draft={isDraft}
         audience={
           canvas && <CanvasAudience canvas={canvas} orgs={me?.orgs} isGuest={me?.isGuest} />

@@ -133,7 +133,7 @@ deploy and publish with `NOT_ACTIVE`.
 | Group | Tools |
 |---|---|
 | Identity, lists, create (`any`) | `whoami`, `list_canvases`, `list_shared_canvases`, `create_canvas`, `clone_canvas` |
-| Read (`editor`) | `get_canvas`, `list_versions`, `get_canvas_file`, `get_canvas_usage`, `list_access`, `search_people` |
+| Read (`editor`) | `get_canvas`, `list_versions`, `get_canvas_file`, `get_canvas_usage`, `list_access`, `explain_access`, `get_link_card`, `search_people` |
 | Deploy (`editor`; publishes live immediately) | `deploy_canvas`, `begin_deploy`, `add_files`, `finalize_deploy` — optional `releaseId` / `expectedPublicationToken` on `deploy_canvas`, `begin_deploy`, `finalize_deploy` coordinate two publishers (see Deploy with a key) |
 | Lifecycle (`editor` unless marked) | `rollback_canvas`, `unpublish_canvas`, `delete_version`, `preview_version_prune`, `prune_versions`, `archive_canvas`, `unarchive_canvas`, `delete_canvas` (owner), `transfer_canvas` (owner) |
 | Settings (`editor`) | `update_canvas`, `set_capabilities`, `set_canvas_slug`, `add_canvas_alias`, `remove_canvas_alias`, `set_canvas_preview`, `regenerate_deploy_key`; `list_canvas_connections` reads the admin-granted profiles |

@@ -18,6 +18,7 @@ import { cloneService } from "../canvas/clone-service.js";
 import { versionHistoryService } from "../canvas/version-history.js";
 import type { DbClient } from "../db/factory.js";
 import { aiUsageRepository } from "../db/repositories/ai-usage.js";
+import { allowedEmailsRepository } from "../db/repositories/allowed-emails.js";
 import { auditRepository } from "../db/repositories/audit.js";
 import { canvasesRepository } from "../db/repositories/canvases.js";
 import { draftsRepository } from "../db/repositories/drafts.js";
@@ -328,6 +329,7 @@ export async function connectMcp(
       }),
       invites: makeInviteService(h.client, config),
       invitations: invitationsRepository(h.client),
+      allowedEmails: allowedEmailsRepository(h.client),
       canvases: repos.canvases,
       versions: repos.versions,
       engine,

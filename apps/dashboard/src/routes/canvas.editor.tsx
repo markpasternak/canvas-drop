@@ -9,6 +9,7 @@ import { Button } from "../components/Button.js";
 import { TabContentFrame, TabEmptyState } from "../components/CanvasDetail.js";
 import { CodeEditor } from "../components/CodeEditor.js";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
+import { CopyButton } from "../components/CopyButton.js";
 import { canvasRelativePaths } from "../components/DeployFiles.js";
 import { Dialog } from "../components/Dialog.js";
 import { DraftPreview } from "../components/DraftPreview.js";
@@ -45,6 +46,7 @@ import {
   useUploadDraftFile,
   useUploadDraftFiles,
 } from "../lib/mutations.js";
+import { confirmedHandoff, type LinkAction } from "../lib/publish-handoff.js";
 import { keys, useCanvas, useDraft, usePublishedFiles } from "../lib/queries.js";
 import { useUnsavedChanges } from "../lib/use-unsaved-changes.js";
 
@@ -132,6 +134,13 @@ function EditorWorkspace({ id }: { id: string }) {
   const uploadMany = useUploadDraftFiles(id);
   const del = useDeleteDraftFile(id);
   const rename = useRenameDraftFile(id);
+  const [handoff, setHandoff] = useState<{
+    action: LinkAction;
+    file?: string;
+    url: string;
+    id: string;
+    versionId: string;
+  } | null>(null);
   const [reviewCanvasId, setReviewCanvasId] = useState<string | null>(null);
   const [preparingReview, setPreparingReview] = useState(false);
   const preparingReviewRef = useRef(false);
@@ -800,6 +809,7 @@ function EditorWorkspace({ id }: { id: string }) {
 
   const workspaceHeight = "h-[calc(100dvh-16rem)] min-h-[26rem]";
   const paneVisible = (target: EditorPane) => pane === target;
+  const shareFile = draft.entry?.path === null ? (selected ?? undefined) : undefined;
   const selectedIsHtml = selectedFile ? isHtmlFile(selectedFile) : false;
   const draftRepairNotice =
     htmlCount === 0 ? (
@@ -1173,6 +1183,27 @@ function EditorWorkspace({ id }: { id: string }) {
           </div>
         </section>
       )}
+      {handoff && handoff.id === id && canvas?.currentVersionId === handoff.versionId && (
+        <div className="flex flex-wrap gap-3 items-center text-sm" role="status">
+          <span>Published</span>
+          {handoff.action === "copy" ? (
+            <CopyButton value={handoff.url} label="Copy link" />
+          ) : (
+            <Link
+              className="font-medium text-accent"
+              to="/canvases/$id/share"
+              params={{ id }}
+              hash="people"
+              search={handoff.file ? { file: handoff.file } : {}}
+            >
+              {handoff.action === "add" ? "Add a teammate" : "Check sharing"}
+            </Link>
+          )}
+          <Button size="sm" variant="ghost" onClick={() => setHandoff(null)}>
+            Dismiss
+          </Button>
+        </div>
+      )}
       <PublishBar
         dirty={draft.dirty}
         stale={draft.stale}
@@ -1273,7 +1304,24 @@ function EditorWorkspace({ id }: { id: string }) {
         </div>
       </Dialog>
       {reviewCanvasId === id && (
-        <PublishReviewDialog canvasId={id} onClose={() => setReviewCanvasId(null)} />
+        <PublishReviewDialog
+          canvasId={id}
+          selectedFile={shareFile}
+          onClose={() => setReviewCanvasId(null)}
+          onPublished={async (result) => {
+            if (!canvas || !result.versionId) return;
+            const state = await confirmedHandoff(
+              id,
+              canvas.url,
+              false,
+              canvas.access,
+              shareFile,
+              result.versionId,
+              canvas.hasPassword,
+            );
+            setHandoff({ ...state, id, file: shareFile, versionId: result.versionId });
+          }}
+        />
       )}
 
       <div

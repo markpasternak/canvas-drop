@@ -17,6 +17,7 @@ import { memberPrincipal, resolvePublicLinkEnabled } from "../canvas/authorizati
 import { isCloneEligibleForMember } from "../canvas/clone-eligibility.js";
 import type { CloneService } from "../canvas/clone-service.js";
 import { rotateDeployKey } from "../canvas/deploy-key.js";
+import { explainAccess } from "../canvas/explain-access.js";
 import {
   configuredLinkPreview,
   type LinkPreviewDefault,
@@ -75,6 +76,7 @@ import type { DeployEngine } from "../deploy/engine.js";
 import { fromFilesArray, fromZip } from "../deploy/ingest.js";
 import { currentVersionView } from "../deploy/publication.js";
 import type { DraftService } from "../draft/service.js";
+import { signedOutCard } from "../http/social-preview.js";
 import type { InviteService } from "../invites/service.js";
 import type { Logger } from "../log/logger.js";
 import { searchPersonSuggestions } from "../people/search.js";
@@ -98,6 +100,7 @@ import { type CanvasToolName, minRoleOf } from "./tool-roles.js";
 /** Preview hint (plan 004) — agent-native parity with the dashboard. Optional via
  *  PreviewHintDeps; omitted → `hasPreview` false / no `previewUrl`, like pipeline-off. */
 export interface McpToolDeps extends PreviewHintDeps {
+  allowedEmails?: import("../canvas/explain-access.js").ExplainDeps["allowedEmails"];
   config: Config;
   users: UsersRepository;
   /** Tenancy org store (plan 002 U7): `findById` for whoami names; `findByDomain` for the
@@ -1718,6 +1721,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
   // Every people-list tool wraps the SAME people service the management routes wrap.
 
   const people = peopleService({
+    versions: deps.versions,
     canvases: deps.canvases,
     users: deps.users,
     invitations: deps.invitations,
@@ -1747,7 +1751,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
 
   async function addCanvasPerson(
     gate: { canvas: Canvas; role: ManagementRole },
-    input: { email: string; role?: "viewer" | "editor"; mode: "add" | "invite" },
+    input: { email: string; file?: string; role?: "viewer" | "editor"; mode: "add" | "invite" },
   ) {
     const r = await people.addPerson(gate.canvas, await peopleActorNow(gate.role), input);
     if (!r.ok) return peopleFail(r);
@@ -1796,6 +1800,46 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
   );
 
   server.registerTool(
+    "get_link_card",
+    {
+      description:
+        "Check the signed-out link card for the live canvas. Returns the effective preview source and permitted metadata.",
+      inputSchema: { id: z.string() },
+    },
+    async ({ id }) => {
+      const gate = await requireRole("get_link_card", id);
+      if ("error" in gate) return gate.error;
+      return ok(await signedOutCard(gate.canvas, deps));
+    },
+  );
+  server.registerTool(
+    "explain_access",
+    {
+      description:
+        "Explain a current list_access entry and the effect of removing that grant. For a visible team, pass a memberId from its roster. Read only. No account search, invitation or impersonation.",
+      inputSchema: { id: z.string(), entryId: z.string(), memberId: z.string().optional() },
+    },
+    async ({ id, entryId, memberId }) => {
+      const gate = await requireRole("explain_access", id);
+      if ("error" in gate) return gate.error;
+      const answer = await explainAccess(
+        deps,
+        gate.canvas,
+        await people.list(gate.canvas),
+        {
+          id: caller.userId,
+          isAdmin: false,
+          orgIds: caller.orgIds,
+          tenancyActive: caller.tenancyActive,
+        },
+        entryId,
+        memberId,
+      );
+      return answer ? ok(answer) : fail("access entry not found");
+    },
+  );
+
+  server.registerTool(
     "list_access",
     {
       description:
@@ -1833,13 +1877,21 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
         id: z.string().describe("The canvas id."),
         email: z.string().email().optional().describe("The person's email (or pass teamId)."),
         teamId: z.string().optional().describe("A team to grant (or pass email)."),
+        file: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            "Published path to open in the courtesy email. Grants still cover the whole canvas.",
+          ),
         role: accessRoleSchema.optional().describe("'viewer' (default) or 'editor'."),
       },
     },
-    async ({ id, email, teamId, role }) => {
+    async ({ id, email, teamId, role, file }) => {
       if ((email ? 1 : 0) + (teamId ? 1 : 0) !== 1) {
         return fail("INVALID_REQUEST: pass exactly one of email or teamId");
       }
+      if (teamId && file) return fail("INVALID_REQUEST: a file may only accompany an email");
       const gate = await requireMutable("grant_access", id);
       if ("error" in gate) return gate.error;
       if (teamId) {
@@ -1850,7 +1902,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
         if (!r.ok) return peopleFail(r);
         return ok({ ok: true, status: r.status, role: r.role, from: r.from });
       }
-      return addCanvasPerson(gate, { email: email as string, role, mode: "add" });
+      return addCanvasPerson(gate, { email: email as string, role, mode: "add", file });
     },
   );
 

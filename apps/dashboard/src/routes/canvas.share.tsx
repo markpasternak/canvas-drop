@@ -1,11 +1,12 @@
 import { Buildings, Globe, LockKey } from "@phosphor-icons/react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/Button.js";
 import { CanvasAudience } from "../components/CanvasAudience.js";
 import { TabContentFrame } from "../components/CanvasDetail.js";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { Field } from "../components/Field.js";
+import { Handoff } from "../components/Handoff.js";
 import { PasswordField } from "../components/PasswordField.js";
 import { PendingChangesGuard } from "../components/PendingChangesGuard.js";
 import { PeopleAccessList } from "../components/PeopleAccessList.js";
@@ -26,7 +27,7 @@ import {
 import { relativeTime, toDatetimeLocal } from "../lib/format.js";
 import { useTransferCanvas, useUpdateSettings } from "../lib/mutations.js";
 import { generatePassword } from "../lib/password.js";
-import { useCanvas, useMe, useTeams } from "../lib/queries.js";
+import { useCanvas, useMe, usePublishedFiles, useTeams } from "../lib/queries.js";
 import { useSectionNav } from "../lib/use-section-nav.js";
 
 const BASE_SECTIONS = [
@@ -86,6 +87,28 @@ function ShareCanvas({ id }: { id: string }) {
   // hint ("only you" vs "you and the N above") and the legacy-guest AI section. `null` until
   // the list for THIS canvas has loaded (and after a failed load), so the copy below never
   // describes an empty list it has not actually seen (review #3).
+  const file = useRouterState({
+    select: (s) => new URLSearchParams(s.location.searchStr).get("file") ?? "",
+  });
+  const published = usePublishedFiles(
+    id,
+    canvas?.currentVersionId,
+    canvas?.currentVersionId ? canvas.url : undefined,
+  );
+  const fileRequired = published.data?.entry?.path === null;
+  const unknownDestination = published.isError || !published.data?.entry;
+  const missingTarget =
+    unknownDestination ||
+    ((fileRequired || !!file) && !published.data?.files.some((f) => f.path === file));
+  const navigate = useNavigate();
+  const setFile = (path: string) =>
+    void navigate({
+      to: "/canvases/$id/share",
+      params: { id },
+      search: path ? { file: path } : {},
+      replace: true,
+      resetScroll: false,
+    });
   const [people, setPeople] = useState<AllowlistEntry[] | null>(null);
   useEffect(() => {
     activeCanvasId.current = id;
@@ -330,14 +353,49 @@ function ShareCanvas({ id }: { id: string }) {
             </p>
           ) : null}
         </header>
-
+        <Handoff
+          key={`${canvas.id}-${!!fileRequired}`}
+          required={!!fileRequired}
+          canvas={canvas}
+          selected={file}
+          onSelect={setFile}
+        />
         <Section
           headingLevel={3}
           id="people"
           title="People and teams with direct access"
           description="Add a person or team, then choose whether they can view or edit."
         >
+          {unknownDestination ? (
+            published.isFetching ? (
+              <p role="status">Checking the published link…</p>
+            ) : (
+              <p role="alert">
+                Couldn’t verify the published link.{" "}
+                <Button variant="secondary" size="sm" onClick={() => void published.refetch()}>
+                  Retry link check
+                </Button>
+              </p>
+            )
+          ) : file && !fileRequired ? (
+            <Button size="sm" variant="secondary" onClick={() => setFile("")}>
+              Use home page
+            </Button>
+          ) : missingTarget ? (
+            <p role="alert" className="text-sm">
+              Choose a published file in Prepare a handoff before adding a person.
+            </p>
+          ) : (
+            file && (
+              <p className="text-sm break-all">
+                Any access email will link to <code>{file}</code>. The grant covers the whole
+                canvas.
+              </p>
+            )
+          )}
           <PeopleAccessList
+            file={file || undefined}
+            needsFile={!!missingTarget}
             canvasId={canvas.id}
             teams={shareableTeams}
             orgs={me?.orgs ?? []}

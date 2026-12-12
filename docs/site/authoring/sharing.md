@@ -26,6 +26,23 @@ Opening General access to **Whole org** or **Public link** on an unpublished or 
 
 > Admins have no back door into your content. For a canvas they do not own, an admin is an ordinary member: a Restricted canvas returns 404, a password prompts them too, and they cannot open the editor or change settings. Cross-owner admin power is moderation and offboarding only: the all-canvases list, disable / re-enable / restore, and reassigning the owner when someone leaves.
 
+## Check a recipient and prepare a message
+
+Open the actions menu for a person and choose **Check access**. For a team, choose one
+member from a roster you can see. Check the current access, password and expiry. The
+answer only covers grants visible to you. You can also see which access could remain
+before you remove a grant. Removing one grant leaves other grants intact. The check
+never contacts the person or signs in on their behalf.
+
+**Prepare a handoff** makes a message you can edit and copy. Send the password
+separately. Check the delivery status on the person's row after adding them.
+A pending grant activates when the invited address signs in. Copying a message
+doesn't change sharing or send email.
+
+The signed-out preview shows what the instance provides to link preview services.
+Gated links never use automatic screenshots. A public page can supply its own
+metadata, and an external sign-in gateway can prevent a preview.
+
 ## General access
 
 One choice per canvas, stored as `access` (default `private`). The people and teams on the list are admitted **at every choice**; General access only ever widens beyond them.
@@ -74,7 +91,7 @@ Every entry under **People and teams with direct access**, whether a person, a p
 
 Editors see the canvas in **Your canvases**, marked `editor · <owner>` on a card and `owned by <owner> · editor` on a row, and can filter with **Owned by me** / **Editing**. Edited canvases do not appear in Shared.
 
-- **Only org members and teams can be editors.** A guest (someone outside your org domains) is always a viewer (`GUEST_VIEWER_ONLY`, HTTP 400), and a pending email can carry the editor role only when it belongs to an org domain. When an org boundary is configured, an editor grant holds only while the person is *currently* a member, checked on every request: someone who leaves the org loses edit access on their next request, and their editor session and realtime sockets are dropped. Demoting an editor keeps them on the list as a viewer, so the canvas moves to **Shared** as view-only; removing them ends their access on the next request.
+- **Only org members and teams can be editors.** A guest (someone outside your org domains) is always a viewer (`GUEST_VIEWER_ONLY`, HTTP 400), and a pending email can carry the editor role only when it belongs to an org domain. When an org boundary is configured, an editor grant holds only while the person is *currently* a member, checked on every request: someone who leaves the org loses edit access on their next request, and their editor session and realtime sockets are dropped. Demoting an editor keeps them on the list as a viewer, so the canvas moves to **Shared** as view-only; removing them ends that grant on the next request. Another team grant or General access might still let them open the canvas.
 - **Entitlements follow the owner.** An editor can switch on **Public link** only when the *owner's* account may publish publicly (`PUBLIC_LINK_OWNER_GATED`, HTTP 403, otherwise). Usage and AI spend stay attributed to the canvas and its owner.
 
 Pick the role when you add someone (**Viewer** is the default) and change it any time from the row. A person promoted to editor gets a courtesy email when outbound email is on; when an editor makes someone else an editor, the owner is notified too. After you remove or demote an editor, the dashboard offers to **regenerate the deploy key**: a key they copied keeps working until you do.

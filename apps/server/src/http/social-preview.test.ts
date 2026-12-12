@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { SESSION_COOKIE } from "../auth/session.js";
 import type { LinkPreviewDefault } from "../canvas/link-preview.js";
 import type { CanvasesRepository } from "../db/repositories/canvases.js";
-import { htmlDeclaresSocialTags, socialPreview } from "./social-preview.js";
+import { htmlDeclaresSocialTags, signedOutCard, socialPreview } from "./social-preview.js";
 import type { AppEnv, Principal } from "./types.js";
 
 const oidc: Config = loadConfig({
@@ -16,6 +16,64 @@ const oidc: Config = loadConfig({
   CANVAS_DROP_OIDC_ISSUER: "https://accounts.google.com",
   CANVAS_DROP_OIDC_CLIENT_ID: "cid",
   CANVAS_DROP_OIDC_CLIENT_SECRET: "secret",
+});
+it("restricts the manager preview to the actual signed-out card", async () => {
+  const deps = {
+    config: oidc,
+    versions: {
+      findById: async () => ({
+        status: "ready",
+        manifest: { "index.html": { mime: "text/html" } },
+      }),
+    },
+    canvases: { isOwnerPublishEnabled: async () => true },
+    linkPreviewDefault: async () => "cover",
+    screenshotsEnabled: async () => true,
+    screenshots: { doneCanvasIds: async () => ["c1"] },
+  } as unknown as Parameters<typeof signedOutCard>[1];
+  const canvas = {
+    status: "active",
+    slug: "slug",
+    title: "Secret",
+    id: "c1",
+    access: "private",
+    previewMode: "auto",
+    linkPreviewMode: null,
+    passwordHash: null,
+    currentVersionId: "v1",
+    sharedExpiresAt: null,
+  } as Parameters<typeof signedOutCard>[0];
+  expect(await signedOutCard(canvas, deps)).toMatchObject({
+    source: "generic",
+    image: "brand",
+    title: "slug",
+  });
+  for (const protectedCanvas of [
+    { ...canvas, access: "whole_org" as const },
+    { ...canvas, linkPreviewMode: "on" as const },
+    {
+      ...canvas,
+      access: "public_link" as const,
+      passwordHash: "secret",
+      linkPreviewMode: "on" as const,
+    },
+  ]) {
+    expect(await signedOutCard(protectedCanvas, deps)).toMatchObject({
+      source: "gated",
+      image: "brand",
+      title: "Secret",
+    });
+    expect(await signedOutCard({ ...protectedCanvas, previewMode: "custom" }, deps)).toMatchObject({
+      source: "gated",
+      image: "custom",
+    });
+  }
+  expect(
+    await signedOutCard({ ...canvas, sharedExpiresAt: 1, linkPreviewMode: "on" }, deps),
+  ).toMatchObject({ source: "generic", image: "brand" });
+  expect(
+    await signedOutCard({ ...canvas, access: "public_link", passwordHash: "secret" }, deps),
+  ).toMatchObject({ source: "password", image: "none" });
 });
 const dev: Config = loadConfig({ CANVAS_DROP_AUTH_MODE: "dev" });
 

@@ -56,6 +56,13 @@ export interface TeamRoster {
   pending: Array<{ id: string; email: string; invitedAt: number }>;
 }
 
+/** Visibility without testing current membership. Personal members may
+ * additionally see the roster via their own live membership. */
+export function canSeeTeam(actor: Pick<TeamActor, "id" | "isAdmin" | "orgIds">, team: Team) {
+  if (actor.isAdmin) return true;
+  if (team.orgId === null) return team.createdBy === actor.id;
+  return actor.orgIds.has(team.orgId);
+}
 export function teamsService(deps: {
   teams: TeamsRepository;
   orgMembers: Pick<OrgMembersRepository, "isMember">;
@@ -72,11 +79,7 @@ export function teamsService(deps: {
    *  visible to its creator (and operators) — its membership is the boundary, so a stranger
    *  must not learn it exists. Cross-org/foreign personal teams read as not-found, never a
    *  403-vs-404 existence leak. */
-  function visible(actor: TeamActor, team: Team): boolean {
-    if (actor.isAdmin) return true;
-    if (team.orgId === null) return team.createdBy === actor.id;
-    return actor.orgIds.has(team.orgId);
-  }
+  const visible = canSeeTeam;
 
   /** Load a team + assert the actor may MANAGE it (creator or operator). */
   async function manageable(actor: TeamActor, teamId: string): Promise<TeamResult> {

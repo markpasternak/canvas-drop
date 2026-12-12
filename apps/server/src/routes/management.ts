@@ -25,6 +25,8 @@ import { memberPrincipal, resolvePublicLinkEnabled } from "../canvas/authorizati
 import { isCloneEligibleForMember } from "../canvas/clone-eligibility.js";
 import type { CloneService } from "../canvas/clone-service.js";
 import { rotateDeployKey } from "../canvas/deploy-key.js";
+import { type ExplainDeps, explainAccess } from "../canvas/explain-access.js";
+import type { LinkPreviewDefault } from "../canvas/link-preview.js";
 import { linkPreviewChoice } from "../canvas/link-preview.js";
 import { liveManifest, manifestFiles, rootEntry } from "../canvas/manifest.js";
 import {
@@ -79,6 +81,7 @@ import type { DeployEngine } from "../deploy/engine.js";
 import { DeployError } from "../deploy/errors.js";
 import { type DeployEntry, fromPasteHtml, fromZip } from "../deploy/ingest.js";
 import { requireSameOrigin } from "../http/same-origin.js";
+import { signedOutCard } from "../http/social-preview.js";
 import type { AppEnv } from "../http/types.js";
 import type { InviteService } from "../invites/service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
@@ -93,8 +96,10 @@ import type { StorageDriver } from "../storage/driver.js";
 import { resolveTeamGrant } from "../teams/sharing.js";
 import { resolveHomeOrg } from "../tenancy/home-org.js";
 import { blobBodyLimit, deployBodyLimit, deployResponse } from "./deploy-common.js";
-
 export interface ManagementDeps extends PreviewHintDeps {
+  allowedEmails?: ExplainDeps["allowedEmails"];
+  linkPreviewDefault?: () => Promise<LinkPreviewDefault>;
+  orgs?: ExplainDeps["orgs"];
   /** Teams store (plan 003 U4/U5) — the canvas→team grant flow on PATCH /:id/settings,
    *  the current-grants read on the owner canvas view, and Shared discovery. Optional:
    *  suites that don't exercise the team rung may omit it. */
@@ -107,6 +112,7 @@ export interface ManagementDeps extends PreviewHintDeps {
     | "isTeamMember"
     | "setCanvasTeams"
     | "listTeamIdsForCanvas"
+    | "listCanvasTeamGrantsForUser"
     | "listCanvasGrantsForUserTeams"
     | "teamMatch"
     | "listCanvasTeamGrants"
@@ -994,6 +1000,7 @@ export function managementRoutes(deps: ManagementDeps) {
   // service the MCP tools also wrap.
 
   const people = peopleService({
+    versions: deps.versions,
     canvases: deps.canvases,
     users: deps.users,
     invitations: deps.invitations,
@@ -1022,6 +1029,33 @@ export function managementRoutes(deps: ManagementDeps) {
       ? c.json({ error: "not_found" }, 404)
       : c.json({ code: err.code, message: err.message }, PEOPLE_ERROR_STATUS[err.code]);
 
+  app.get("/:id/link-card", async (c) => {
+    const cv = await managedCanvas(c);
+    if (!cv) return c.json({ error: "not_found" }, 404);
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await signedOutCard(cv, deps));
+  });
+  app.get("/:id/allowlist/explain", async (c) => {
+    const canvas = await managedCanvas(c);
+    if (!canvas) return c.json({ error: "not_found" }, 404);
+    const actor = {
+      id: c.get("user").id,
+      isAdmin: c.get("user").isAdmin,
+      orgIds: c.get("orgIds") ?? new Set<string>(),
+      tenancyActive: !!deps.config.org.name,
+    };
+    const result = await explainAccess(
+      deps,
+      canvas,
+      await people.list(canvas),
+      actor,
+      c.req.query("entryId") ?? "",
+      c.req.query("memberId"),
+    );
+    c.header("Cache-Control", "private, no-store");
+    return result ? c.json(result) : c.json({ error: "not_found" }, 404);
+  });
+
   /** The unified people list (owner, people, pending invitees, teams — with roles). */
   app.get("/:id/allowlist", async (c) => {
     const cv = await managedCanvas(c);
@@ -1044,6 +1078,7 @@ export function managementRoutes(deps: ManagementDeps) {
   const allowlistAddSchema = z
     .object({
       email: emailField.optional(),
+      file: z.string().min(1).optional(),
       teamId: z.string().min(1).optional(),
       role: accessRoleSchema.optional(),
     })
@@ -1081,7 +1116,7 @@ export function managementRoutes(deps: ManagementDeps) {
   async function addPerson(
     c: Context<AppEnv>,
     cv: Canvas,
-    input: { email: string; role?: "viewer" | "editor"; mode: "add" | "invite" },
+    input: { email: string; file?: string; role?: "viewer" | "editor"; mode: "add" | "invite" },
   ) {
     const r = await people.addPerson(cv, peopleActor(c), input);
     if (!r.ok) return peopleFailure(c, r);
@@ -1103,6 +1138,7 @@ export function managementRoutes(deps: ManagementDeps) {
     const body = allowlistAddSchema.safeParse(await c.req.json().catch(() => ({})));
     if (!body.success) return c.json({ error: "invalid_body" }, 400);
     if (body.data.teamId) {
+      if (body.data.file) return c.json({ error: "invalid_body" }, 400);
       const r = await people.addTeam(cv, peopleActor(c), {
         teamId: body.data.teamId,
         role: body.data.role,
@@ -1114,6 +1150,7 @@ export function managementRoutes(deps: ManagementDeps) {
       email: body.data.email as string,
       role: body.data.role,
       mode: "add",
+      file: body.data.file,
     });
   });
 
@@ -1445,6 +1482,7 @@ export function managementRoutes(deps: ManagementDeps) {
     const live = await liveManifest(deps.versions, cv.currentVersionId);
     return c.json({
       version: live?.number ?? null,
+      entry: live ? rootEntry(live.manifest) : undefined,
       files: live ? manifestFiles(live.manifest, canvasUrl(deps.config, cv.slug)) : [],
     });
   });
