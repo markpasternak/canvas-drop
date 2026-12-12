@@ -17,3 +17,9 @@ Use the selected revision in the source cache key. A path-only hit can pair yest
 Use a server search page for saved source and overlay only the current unsaved buffer locally. A request per asset can drain the management allowance needed for saving. The shared text module stays free of server imports. Search has a maximum of 100 files, 8 MiB and 100 lines per response. Resume by revision and offset, and refresh after a change. The same operation is available to agents through get_draft with a search argument.
 
 Only view preferences live in the account and canvas scoped tab memory. Never cache file bodies or test data there.
+
+## File previews
+
+Keep the source editor and file viewer separate from the site iframe. Flush before rendering an editable file and keep its save guard on failure. Use a hash-pinned, account-bound read for document bytes. Render Markdown tokens as inert React text and list archive metadata without extraction. Do not fetch a font, PDF engine, archive or waveform when opening a different type of file.
+
+PDF rendering observes the available width after switching panes. It cancels old work, bounds page pixels and handles one page at a time. A video frame chosen as a cover can be visible through link previews before the draft is published. Confirm on the actual captured frame and hold the confirmation lock from encoding through upload.

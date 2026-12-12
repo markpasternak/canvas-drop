@@ -925,6 +925,32 @@ function xhrUpload<T>(
   });
 }
 
+/** Account-bound, hash-pinned bytes. Never attach a workspace header to a
+ * remote path or follow a redirect from the session-authenticated endpoint. */
+export async function previewResponse(path: string, signal: AbortSignal) {
+  if (!/^\/api\/canvases\/[a-zA-Z0-9_-]+\/draft\/file\?/.test(path) || workspace?.locked())
+    throw new ApiError("account_changed", "Session changed", undefined, 409);
+  const scope = workspace;
+  const response = await fetch(path, {
+    signal,
+    credentials: "same-origin",
+    headers: sessionHeaders(path),
+    redirect: "error",
+    cache: "no-store",
+  });
+  if (response.status === 401) handleAuthExpiry();
+  if (!response.ok) {
+    const err = await parseError(response);
+    if (err.status === 409 && err.code === "account_changed") scope?.pause(true);
+    throw err;
+  }
+  if (scope !== workspace || scope?.locked()) {
+    await response.body?.cancel();
+    throw new ApiError("account_changed", "Session changed", undefined, 409);
+  }
+  return response;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const account = sessionHeaders(path, init?.method);
   let res: Response;

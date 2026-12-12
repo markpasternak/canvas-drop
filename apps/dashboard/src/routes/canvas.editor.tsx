@@ -9,7 +9,16 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useDropzone } from "react-dropzone";
 import { SessionRecovery } from "../components/AccountGuard.js";
 import { ActionMenu, ActionMenuItem } from "../components/ActionMenu.js";
@@ -36,6 +45,7 @@ import { PaneHeader, WorkspacePane } from "../components/Surface.js";
 import { useToast } from "../components/Toast.js";
 import { TransferStatus, useFileTransfer } from "../components/TransferStatus.js";
 import { ApiError, api, type DraftFile, type DraftView } from "../lib/api.js";
+import { textView } from "../lib/asset-preview.js";
 import { useClipboardCopy } from "../lib/clipboard.js";
 import { cn } from "../lib/cn.js";
 import { clearWorkspace, workspaceFor } from "../lib/editor-workspace.js";
@@ -120,6 +130,9 @@ export default function Editor() {
   return <EditorWorkspace key={id} id={id} />;
 }
 
+const TextAsset = lazy(() =>
+  import("../components/TextAsset.js").then((m) => ({ default: m.TextAsset })),
+);
 /** Route identity owns buffers and mutation callbacks, including delayed non-save writes. */
 function EditorWorkspace({ id }: { id: string }) {
   const { data: canvas } = useCanvas(id);
@@ -131,6 +144,7 @@ function EditorWorkspace({ id }: { id: string }) {
   const [split, setSplit] = useState(false);
   const wide = useMediaQuery("(min-width: 60rem)");
   const [selected, setSelected] = useState<string | null>(null);
+  const [sourcePath, setSourcePath] = useState<string>();
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   const [mediaRetryKey, setMediaRetryKey] = useState(0);
@@ -224,6 +238,13 @@ function EditorWorkspace({ id }: { id: string }) {
       : null;
   const fileIsLive = canvas?.publicationState === "published" && canvas.status === "active";
   const editable = selectedFile ? isEditableFile(selectedFile) : false;
+  const fileView = editable && selected ? textView(selected) : null;
+  const inspecting = fileView && sourcePath !== selected;
+  async function toggleView() {
+    if (!inspecting && !(await flush())) return;
+    setJump(undefined);
+    setSourcePath(inspecting && selected ? selected : undefined);
+  }
 
   // On-page editing is only offered for a single static HTML page (see singleHtmlFile).
   const htmlFiles = draft ? draft.files.filter(isHtmlFile) : [];
@@ -535,6 +556,7 @@ function EditorWorkspace({ id }: { id: string }) {
 
   const openFile = async (path: string, line?: number) => {
     if (path === selected && mode === "code") {
+      if (line) setSourcePath(path);
       setPane("code");
       setJump(line ? { path, line } : undefined);
       return true;
@@ -543,6 +565,7 @@ function EditorWorkspace({ id }: { id: string }) {
     // overwrite the buffer with the next file's content and lose it for good.
     if (!(await flush())) return false;
     setSelected(path);
+    setSourcePath(line ? path : undefined);
     setJump(line ? { path, line } : undefined);
     setPane("code");
     setMode("code");
@@ -912,6 +935,10 @@ function EditorWorkspace({ id }: { id: string }) {
           </Button>
         }
       />
+    ) : inspecting ? (
+      <Suspense fallback={<Skeleton className="h-full" label="Opening preview" />}>
+        <TextAsset key={selected} path={selected} text={content.data ?? ""} />
+      </Suspense>
     ) : (
       <CodeEditor
         key={`${selected}:${editorRevision}`}
@@ -1141,6 +1168,11 @@ function EditorWorkspace({ id }: { id: string }) {
           className="min-h-10! gap-1! px-2! py-1!"
           actions={
             <>
+              {fileView && (
+                <Button size="sm" variant="secondary" onClick={() => void toggleView()}>
+                  {inspecting ? "Edit source" : fileView}
+                </Button>
+              )}
               {selectedFile && mediaKind(selectedFile.path) && (
                 <IconButton label="Refresh media preview" onClick={() => void refreshMedia()}>
                   <ArrowClockwise size={15} weight="bold" aria-hidden />
@@ -1361,7 +1393,7 @@ function EditorWorkspace({ id }: { id: string }) {
         hasFiles={draft.files.length > 0}
         hasPublishedVersion={!!canvas?.currentVersionId}
         split={sideBySide}
-        editable={editable}
+        editable={editable && !inspecting}
         onSplit={async () => {
           if (mode === "onpage" && !(await flush())) return;
           setMode("code");

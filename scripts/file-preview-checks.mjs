@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+
+const dashboard = createRequire(new URL("../apps/dashboard/package.json", import.meta.url));
+const { zipSync } = dashboard("fflate");
+
+// Small two-page vector PDF. Keep the fixture local so this works with no
+// external fonts or document service.
+function documentData() {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>",
+    ...[5, 6].map(
+      (i) =>
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 220 160] /Resources << >> /Contents ${i} 0 R >>`,
+    ),
+    ...["0 0 1", "1 0 0"].map((fill) => {
+      const body = `${fill} rg 10 10 200 140 re f\n`;
+      return `<< /Length ${body.length} >>\nstream\n${body}endstream`;
+    }),
+  ];
+  let pdf = "%PDF-1.6\n";
+  let xref = "xref\n0 7\n0000000000 65535 f \n";
+  for (const [i, obj] of objects.entries()) {
+    xref += `${String(pdf.length).padStart(10, "0")} 00000 n \n`;
+    pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+  }
+  return Buffer.from(
+    `${pdf}${xref}trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`,
+  );
+}
+function tone() {
+  const bytes = Buffer.alloc(8044);
+  bytes.write("RIFF");
+  bytes.writeUInt32LE(8036, 4);
+  bytes.write("WAVEfmt ", 8);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(8000, 24);
+  bytes.writeUInt32LE(8000, 28);
+  bytes.writeUInt16LE(1, 32);
+  bytes.writeUInt16LE(8, 34);
+  bytes.write("data", 36);
+  bytes.writeUInt32LE(8000, 40);
+  for (let i = 44; i < 8044; i++) bytes[i] = Math.round(128 + Math.sin(i * 0.3) * 90);
+  return bytes;
+}
+export async function filePreviewChecks(page, { server, dashboard: site }) {
+  const headers = { Origin: server };
+  const created = await page.request.post(`${server}/api/canvases`, {
+    headers,
+    data: { title: "Preview samples" },
+  });
+  assert.ok(created.ok());
+  const { id } = await created.json();
+  const base = `${server}/api/canvases/${id}`;
+  const put = async (path, data) => {
+    const response = await page.request.put(`${base}/draft/file?path=${encodeURIComponent(path)}`, {
+      headers,
+      data,
+    });
+    assert.ok(response.ok(), `${path} upload ${response.status()}`);
+  };
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const tree = page.getByRole("list", { name: "Draft files" });
+  const select = async (path) => {
+    if (!(await tree.isVisible()))
+      await page
+        .getByRole("group", { name: "Editor panes" })
+        .getByRole("button", { name: "Files", exact: true })
+        .click();
+    await tree.getByText(path, { exact: true }).click();
+  };
+  await put("index.html", "<h1>Test</h1>");
+  await put(
+    "readme.md",
+    "# Field notes\n\n![skip](https://external.invalid/file.png)\n\n<script>window.exposed=true</script>",
+  );
+  await put("config.json", '{"sites":["Pinewood"]}');
+  await put("cities.csv", "City,Count\nPortland,42\nOslo,2");
+  await put("brief.pdf", documentData());
+  await put("samples.zip", Buffer.from(zipSync({ "samples/file.txt": Buffer.from("plain file") })));
+  await put(
+    "type.woff2",
+    await readFile(
+      dashboard.resolve("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2"),
+    ),
+  );
+  await put("tone.wav", tone());
+  await page.setViewportSize({ width: 1240, height: 800 });
+  await page.goto(`${site}/canvases/${id}/editor`);
+  await tree.waitFor();
+  await select("readme.md");
+  await page.getByRole("heading", { name: "Field notes" }).waitFor();
+  assert.equal(await page.locator("article img,article script").count(), 0);
+  await button("Edit source").click();
+  await page
+    .locator(".cm-content")
+    .getByText(/Field notes/)
+    .first()
+    .waitFor();
+  await select("cities.csv");
+  await button("Count").click();
+  assert.equal(await page.locator("tbody td").first().textContent(), "Oslo");
+  await select("config.json");
+  await page.getByRole("button", { name: /sites/ }).click();
+  await page.getByText('"Pinewood"').waitFor();
+  await select("samples.zip");
+  await page.getByText("samples/file.txt").waitFor();
+  await select("type.woff2");
+  await page.getByRole("textbox", { name: "Specimen text" }).fill("Local font");
+  await page.getByText("Local font", { exact: true }).waitFor();
+  await select("tone.wav");
+  await button("Show waveform").click();
+  await page.getByRole("slider", { name: "Seek waveform" }).waitFor();
+  await select("brief.pdf");
+  await page.locator('[aria-label="PDF page 1"] canvas').waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('[aria-label="PDF page 1"] canvas');
+    return canvas && canvas.clientWidth > 180 && canvas.clientWidth < 390;
+  });
+  await button("Next").click();
+  await page.locator('[aria-label="PDF page 2"] canvas').waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  console.log("Local Markdown, source, table, JSON, ZIP, font, waveform and two PDF pages passed");
+}
