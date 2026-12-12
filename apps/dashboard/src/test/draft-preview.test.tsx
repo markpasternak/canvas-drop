@@ -78,6 +78,39 @@ describe("DraftPreview script-aware rendering", () => {
       read.mockRestore();
     }
   });
+  it("checks a sole nested home page at its served root and preserves its file name in the warning", async () => {
+    const read = vi
+      .spyOn(api, "getDraftFile")
+      .mockResolvedValue('<script src="bundle.js"></script>');
+    try {
+      render(
+        <DraftPreview
+          canvasId="c1"
+          refreshKey={1}
+          fullscreen={false}
+          onToggleFullscreen={noop}
+          onRefresh={noop}
+          usesScripts
+          draft={
+            {
+              entry: { path: "dist/index.html" },
+              files: [
+                { path: "dist/index.html", size: 65 },
+                { path: "dist/bundle.js", size: 10 },
+              ],
+            } as DraftView
+          }
+        />,
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Check links" }));
+      expect(
+        await screen.findByText(/Couldn’t find bundle.js referenced by dist\/index.html/),
+      ).toBeVisible();
+      expect(screen.queryByTitle("Draft preview")).toBeNull();
+    } finally {
+      read.mockRestore();
+    }
+  });
   it("renders the sandboxed iframe for a static draft (usesScripts false)", () => {
     render(
       <DraftPreview

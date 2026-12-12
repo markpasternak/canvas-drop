@@ -1044,7 +1044,7 @@ function EditorWorkspace({ id }: { id: string }) {
       <section
         className={cn(
           "min-h-0 h-full min-w-0",
-          paneVisible("preview") ? "block" : "hidden",
+          previewFullscreen || paneVisible("preview") ? "block" : "hidden",
           paneVisible("preview") ? "@[44rem]/editor:block" : "@[68rem]/editor:block",
         )}
       >
@@ -1052,8 +1052,8 @@ function EditorWorkspace({ id }: { id: string }) {
           canvasId={id}
           refreshKey={refreshKey}
           onRefresh={() => setRefreshKey((k) => k + 1)}
-          fullscreen={false}
-          onToggleFullscreen={() => setPreviewFullscreen(true)}
+          fullscreen={previewFullscreen && blocker.status !== "blocked"}
+          onToggleFullscreen={() => setPreviewFullscreen((value) => !value)}
           onHide={() => {
             setPreviewVisible(false);
             setPane("code");
@@ -1354,20 +1354,6 @@ function EditorWorkspace({ id }: { id: string }) {
 
       {/* IDE-style status footer — revealed only by the workshop/canvas skins (CSS-gated). */}
       <EditorStatusBar path={selected} fileCount={draft.files.length} />
-
-      {/* Full-screen preview overlay */}
-      {previewFullscreen && blocker.status !== "blocked" && (
-        <DraftPreview
-          canvasId={id}
-          refreshKey={refreshKey}
-          onRefresh={() => setRefreshKey((k) => k + 1)}
-          fullscreen
-          draft={draft}
-          pathMode={pathMode}
-          usesScripts={usesScripts}
-          onToggleFullscreen={() => setPreviewFullscreen(false)}
-        />
-      )}
 
       {/* Add file */}
       <Dialog open={addOpen} onClose={() => setAddOpen(false)} title="Add a file">

@@ -4,11 +4,13 @@ import { pino } from "pino";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAuditLog } from "../audit/audit-log.js";
 import { resolveSettingsUpdate } from "../canvas/settings-update.js";
-import { canvasBlobPrefix } from "../canvas/storage-keys.js";
+import { blobKey, canvasBlobPrefix } from "../canvas/storage-keys.js";
 import type { DbClient } from "../db/factory.js";
 import { auditRepository } from "../db/repositories/audit.js";
 import { canvasesRepository } from "../db/repositories/canvases.js";
 import { draftsRepository } from "../db/repositories/drafts.js";
+import { orgMembersRepository } from "../db/repositories/org-members.js";
+import { orgsRepository } from "../db/repositories/orgs.js";
 import { usersRepository } from "../db/repositories/users.js";
 import { versionsRepository } from "../db/repositories/versions.js";
 import { DIALECTS, makeTestDb } from "../db/testing.js";
@@ -180,6 +182,139 @@ describe.each(DIALECTS)("draftService (%s)", (dialect) => {
     expect(v2?.source).toBe("editor");
   });
 
+  it("restores one file against the expected hash without moving the live URL or overwriting siblings", async () => {
+    const { svc, engine, versions, canvas, owner, reload } = await setup();
+    await engine.deploy(
+      canvas,
+      "folder",
+      folder({ "index.html": "124", "absent.txt": "old" }),
+      owner.id,
+    );
+    const v = await versions.findReadyByNumber(canvas.id, 1);
+    if (!v) throw new Error("Missing version");
+    const path = "index.html";
+    const draft = await svc.writeFile(await reload(), path, enc("140"));
+    await svc.deleteFile(await reload(), "absent.txt");
+    await svc.publish(await reload(), owner.id);
+    const live = await reload();
+    await svc.writeFile(live, "layout.css", enc("a{}"));
+    const expectedHash = (draft.manifest as Record<string, { hash: string }>)[path]?.hash ?? "";
+    const input = { version: 1, versionId: v.id, path, expectedHash };
+    const restore = (change: Partial<typeof input> = {}) =>
+      svc.restoreFile(live, owner.id, new Set(), { ...input, ...change });
+    await expect(restore({ expectedHash: "none" })).rejects.toMatchObject({
+      code: "DRAFT_CONFLICT",
+    });
+    await expect(restore({ versionId: "reused" })).rejects.toMatchObject({
+      code: "VERSION_UNAVAILABLE",
+    });
+    await restore();
+    expect(await svc.readFile(live, path)).toEqual(enc("124"));
+    expect(await svc.readFile(live, "layout.css")).toEqual(enc("a{}"));
+    await restore({ path: "absent.txt", expectedHash: "none" });
+    expect(await svc.readFile(live, "absent.txt")).toEqual(enc("old"));
+    expect((await reload()).currentVersionId).toBe(live.currentVersionId);
+    await expect(restore()).rejects.toMatchObject({ code: "DRAFT_CONFLICT" });
+    await versions.deleteReadyNonCurrentById(canvas.id, v.id);
+    await engine.collectGarbage(canvas.id);
+    expect(await svc.readFile(live, path)).toEqual(enc("124"));
+    await expect(restore()).rejects.toMatchObject({ code: "VERSION_UNAVAILABLE" });
+  });
+  it("leaves the draft alone when the selected historical object is truncated", async () => {
+    const { svc, engine, storage, versions, canvas, owner, reload } = await setup();
+    await engine.deploy(canvas, "folder", folder({ "index.html": "124" }), owner.id);
+    const v = await versions.findReadyByNumber(canvas.id, 1);
+    if (!v) throw new Error("Missing version");
+    const path = "index.html";
+    const live = await reload();
+    const draft = await svc.writeFile(live, path, enc("140"));
+    const hash = (draft.manifest as Manifest)[path]?.hash;
+    const source = (v.manifest as Manifest)[path]?.hash;
+    if (!hash || !source) throw new Error("Missing file");
+    await storage.put(blobKey(canvas.id, source), enc("1"));
+    await expect(
+      svc.restoreFile(live, owner.id, new Set(), {
+        version: 1,
+        versionId: v.id,
+        path,
+        expectedHash: hash,
+      }),
+    ).rejects.toMatchObject({ code: "VERSION_UNAVAILABLE" });
+    expect(await svc.readFile(live, path)).toEqual(enc("140"));
+  });
+  it("rechecks release and editor authorization in the attachment statement", async () => {
+    const { svc, engine, canvases, versions, canvas, owner, reload } = await setup();
+    const editor = await usersRepository(client).upsert({
+      providerSub: "editor",
+      email: "ed@example.test",
+      name: "E",
+      isAdmin: false,
+    });
+    const grant = await canvases.addAllowlistEntry({
+      canvasId: canvas.id,
+      principalKind: "member",
+      userId: editor.id,
+      role: "editor",
+    });
+    await engine.deploy(canvas, "folder", folder({ "index.html": "124" }), owner.id);
+    const v = await versions.findReadyByNumber(canvas.id, 1);
+    if (!v) throw new Error("Missing version");
+    await svc.writeFile(await reload(), "index.html", enc("140"));
+    await svc.publish(await reload(), owner.id);
+    const live = await reload();
+    const before = await svc.getOrCreate(live);
+    const hash = (before.manifest as Record<string, { hash: string }>)["index.html"]?.hash;
+    const input = { version: 1, versionId: v.id, path: "index.html", expectedHash: hash ?? "" };
+    const real = canvases.attachHistoricalFile;
+    const users = usersRepository(client);
+    canvases.attachHistoricalFile = async (args) => {
+      await users.setBlocked(editor.id, true);
+      return real(args);
+    };
+    await expect(svc.restoreFile(live, editor.id, new Set(), input)).rejects.toMatchObject({
+      code: "VERSION_UNAVAILABLE",
+    });
+    await users.setBlocked(editor.id, false);
+    const org = await orgsRepository(client).ensureOrg({
+      name: "Room",
+      slug: "room",
+      domains: ["example.test"],
+    });
+    const members = orgMembersRepository(client);
+    await members.upsertDomainMember(org.id, editor.id);
+    canvases.attachHistoricalFile = async (args) => {
+      await users.upsert({ ...editor, email: "changed@other.test" });
+      return real(args);
+    };
+    await expect(svc.restoreFile(live, editor.id, new Set([org.id]), input)).rejects.toMatchObject({
+      code: "VERSION_UNAVAILABLE",
+    });
+    expect(await members.isMember(org.id, editor.id)).toBe(true);
+    await users.upsert(editor);
+    canvases.attachHistoricalFile = async (args) => {
+      await members.remove(org.id, editor.id);
+      return real(args);
+    };
+    await expect(svc.restoreFile(live, editor.id, new Set([org.id]), input)).rejects.toMatchObject({
+      code: "VERSION_UNAVAILABLE",
+    });
+    canvases.attachHistoricalFile = async (args) => {
+      await canvases.removeAllowlistEntry(canvas.id, grant.id);
+      return real(args);
+    };
+    await expect(svc.restoreFile(live, editor.id, new Set(), input)).rejects.toMatchObject({
+      code: "VERSION_UNAVAILABLE",
+    });
+    canvases.attachHistoricalFile = async (args) => {
+      await versions.deleteReadyNonCurrentById(canvas.id, v.id);
+      return real(args);
+    };
+    await expect(svc.restoreFile(live, owner.id, new Set(), input)).rejects.toMatchObject({
+      code: "VERSION_UNAVAILABLE",
+    });
+    expect((await svc.getOrCreate(live)).updatedAt).toBe(before.updatedAt);
+    expect(await svc.readFile(live, "index.html")).toEqual(enc("140"));
+  });
   it("restore an old version into the draft, then publish → new version from old content; old stays immutable (AE3)", async () => {
     const { svc, engine, versions, canvas, owner, reload } = await setup();
     await engine.deploy(canvas, "folder", folder({ "index.html": "<h1>v1</h1>" }), owner.id);

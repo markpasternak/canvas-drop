@@ -98,7 +98,13 @@ export function DraftPreview({
       void api.getDraftFile(canvasId, path).then(
         (text) =>
           finish(
-            checkLocalReferences(path, text, new Set(draft.files.map((f) => f.path)), pathMode),
+            checkLocalReferences(
+              path,
+              text,
+              new Set(draft.files.map((f) => f.path)),
+              pathMode,
+              "index.html",
+            ),
           ),
         () => finish(["Couldn’t load the saved home page. Close this check and try again."]),
       );
@@ -163,7 +169,7 @@ export function DraftPreview({
           </IconButton>
         </>
       )}
-      {hideButton}
+      {!fullscreen && hideButton}
     </div>
   );
 
@@ -189,11 +195,6 @@ export function DraftPreview({
             Draft
           </span>
         </span>
-      }
-      description={
-        ranScripted
-          ? "Scripts and forms on · No signed-in access"
-          : "Scripts and forms off · No signed-in access"
       }
       actions={controls}
     />
@@ -276,6 +277,11 @@ export function DraftPreview({
 
   const options = (
     <div className="flex flex-wrap shrink-0 items-center gap-x-3 gap-y-1 px-3 py-1.5 border-b border-border text-xs text-muted">
+      <p className="w-full text-xs text-muted">
+        {ranScripted
+          ? "Scripts and forms on · No signed-in access"
+          : "Scripts and forms off · No signed-in access"}
+      </p>
       {showFrame && (
         <NativeSelect
           aria-label="Preview width"
@@ -312,7 +318,13 @@ export function DraftPreview({
         </button>
       )}
       {checking && (
-        <div role="status" className="max-h-28 w-full overflow-auto break-words py-1">
+        <section
+          aria-label="Local link checks"
+          aria-live="polite"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling in the bounded results region
+          tabIndex={0}
+          className="max-h-28 w-full overflow-auto break-words py-1"
+        >
           <p>Checks local references in the saved home page without running code.</p>
           {diagnosis?.revision !== revision ? (
             <p>Checking…</p>
@@ -325,7 +337,7 @@ export function DraftPreview({
           ) : (
             <p>No missing local references found.</p>
           )}
-        </div>
+        </section>
       )}
     </div>
   );
@@ -339,32 +351,36 @@ export function DraftPreview({
     <div className="h-full overflow-auto">{scriptsNotice}</div>
   );
 
-  if (fullscreen) {
-    return (
-      <div
-        ref={overlayRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Draft preview (full screen)"
-        tabIndex={-1}
-        className="fixed inset-0 z-50 flex flex-col bg-canvas/95 p-4 outline-none backdrop-blur-sm"
-      >
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-[var(--shadow-popover)]">
-          {header}
-          {options}
-          <div className="min-h-0 flex-1">{body}</div>
-          {draftRibbon}
-        </div>
-      </div>
-    );
-  }
-
+  // Keep the frame mounted during a layout change. A second frame would run
+  // a second copy, and remounting would lose the visitor's work in the preview.
   return (
-    <WorkspacePane className={cn("flex h-full min-w-0 flex-col")}>
-      {header}
-      {options}
-      <div className="min-h-0 flex-1">{body}</div>
-      {draftRibbon}
-    </WorkspacePane>
+    <div
+      ref={overlayRef}
+      {...(fullscreen
+        ? {
+            role: "dialog",
+            "aria-modal": true,
+            "aria-label": "Draft preview (full screen)",
+            tabIndex: -1,
+          }
+        : {})}
+      className={
+        fullscreen
+          ? "fixed inset-0 z-50 flex flex-col bg-canvas/95 p-4 outline-none backdrop-blur-sm"
+          : "h-full min-w-0"
+      }
+    >
+      <WorkspacePane
+        className={cn(
+          "flex h-full min-w-0 flex-col",
+          fullscreen && "rounded-xl shadow-[var(--shadow-popover)]",
+        )}
+      >
+        {header}
+        {options}
+        <div className="min-h-0 flex-1">{body}</div>
+        {draftRibbon}
+      </WorkspacePane>
+    </div>
   );
 }

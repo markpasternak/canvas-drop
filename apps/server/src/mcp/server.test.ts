@@ -3542,6 +3542,13 @@ describe.each(DIALECTS)(
       delete_draft_file: ({ id }) => ({ id, path: "zz.txt" }),
       rename_draft_file: ({ id }) => ({ id, from: "zz.txt", to: "yy.txt" }),
       publish_draft: ({ id }) => ({ id }),
+      restore_draft_file: ({ id }) => ({
+        id,
+        version: 1,
+        versionId: "v1",
+        path: "index.html",
+        expectedHash: "none",
+      }),
       restore_draft: ({ id }) => ({ id, version: 99 }),
       delete_canvas: ({ id }) => ({ id }),
       transfer_canvas: ({ id, viewerId }) => ({ id, toUserId: viewerId }),

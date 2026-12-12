@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
   computeSearchText,
+  domainOfEmail,
   PolicyConflictError,
   runtimePolicySchema,
   searchTextPatterns,
@@ -14,7 +15,9 @@ import {
   type CanvasDiscoverability,
   type CanvasSlugAlias,
   type CanvasStatus,
+  type Draft,
   type Json,
+  type Manifest,
   type PreviewMode,
   pgSchema,
   RESTRICTED_RUNGS,
@@ -1089,6 +1092,99 @@ export function canvasesRepository(client: DbClient) {
       });
     },
 
+    /** Conditional attachment of a single historical blob. Pin the source row
+     * until the draft references it. A concurrent delete must either wait for
+     * this statement and sweep the new draft, or win and invalidate the source.
+     * SQLite serializes writers. Postgres needs the explicit shared row lock. */
+    async attachHistoricalFile(input: {
+      canvasId: string;
+      actor: string;
+      scope: EditorScope;
+      versionId: string;
+      version: number;
+      draftId: string;
+      revision: number;
+      manifest: Manifest;
+    }): Promise<Draft | null> {
+      const drafts = client.dialect === "sqlite" ? sqliteSchema.drafts : pgSchema.drafts;
+      const source = db
+        .select({ one: sql`1` })
+        .from(versionsT)
+        .where(
+          and(
+            eq(versionsT.id, input.versionId),
+            eq(versionsT.number, input.version),
+            eq(versionsT.canvasId, input.canvasId),
+            eq(versionsT.status, "ready"),
+          ),
+        );
+      const members = client.dialect === "sqlite" ? sqliteSchema.orgMembers : pgSchema.orgMembers;
+      // org_members is only a roster. Match the current verified email and
+      // operator domain mapping as well, just as the live resolver does.
+      const domains = client.dialect === "sqlite" ? sqliteSchema.orgDomains : pgSchema.orgDomains;
+      const [actor] = await db
+        .select({ email: usersT.email })
+        .from(usersT)
+        .where(eq(usersT.id, input.actor))
+        .limit(1);
+      if (!actor) return null;
+      const domain = domainOfEmail(actor.email);
+      const activeActor = db
+        .select({ one: sql`1` })
+        .from(usersT)
+        .where(
+          and(
+            eq(usersT.id, input.actor),
+            eq(usersT.email, actor.email),
+            eq(usersT.isBlocked, false),
+          ),
+        );
+      // Only accept grants under the request's original scope. If any membership
+      // used to resolve it has since disappeared, require a fresh request.
+      const unchangedMemberships = [...input.scope.viewerOrgIds].map((orgId) =>
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(members)
+            .innerJoin(domains, eq(domains.orgId, members.orgId))
+            .where(
+              and(
+                eq(members.userId, input.actor),
+                eq(members.orgId, orgId),
+                domain ? eq(domains.domain, domain) : sql`false`,
+              ),
+            ),
+        ),
+      );
+      const writable = db
+        .select({ one: sql`1` })
+        .from(t)
+        .where(
+          and(
+            eq(t.id, input.canvasId),
+            eq(t.status, "active"),
+            exists(activeActor),
+            or(
+              eq(t.ownerId, input.actor),
+              and(editedByPredicate(input.actor, input.scope), ...unchangedMemberships),
+            ),
+          ),
+        );
+      const rows = await db
+        .update(drafts)
+        .set({ manifest: input.manifest, updatedAt: Math.max(input.revision + 1, Date.now()) })
+        .where(
+          and(
+            eq(drafts.id, input.draftId),
+            eq(drafts.canvasId, input.canvasId),
+            eq(drafts.updatedAt, input.revision),
+            exists(writable),
+            exists(client.dialect === "sqlite" ? source : source.for("share")),
+          ),
+        )
+        .returning();
+      return (rows[0] as Draft | undefined) ?? null;
+    },
     async findById(id: string): Promise<Canvas | null> {
       const rows = await db.select().from(t).where(eq(t.id, id)).limit(1);
       return (rows[0] as Canvas | undefined) ?? null;

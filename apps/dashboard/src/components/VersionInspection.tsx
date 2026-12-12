@@ -7,6 +7,7 @@ import { Button } from "./Button.js";
 import { CodeEditor } from "./CodeEditor.js";
 import { NativeSelect } from "./NativeSelect.js";
 import { ReadError } from "./ReadError.js";
+import { RestoreFile } from "./RestoreFile.js";
 
 function useVersionSource(
   id: string,
@@ -29,16 +30,18 @@ function useVersionSource(
     refetchOnWindowFocus: false,
   });
 }
-/** Protected exports only. Inspection never restores a version or moves either pointer. */
+/** Viewing a release never writes. A separate confirmation restores a single file. */
 export function VersionInspection({
   canvasId,
   version,
   current,
+  canRestore,
   onClose,
 }: {
   canvasId: string;
   version: VersionInfo;
   current?: VersionInfo;
+  canRestore?: boolean;
   onClose: () => void;
 }) {
   const fileSelectId = useId();
@@ -101,7 +104,7 @@ export function VersionInspection({
         <div>
           <h2 className="font-display text-h2 text-fg">Inspect v{version.number}</h2>
           <p className="mt-1 text-sm text-muted">
-            Read-only source. Your working draft and current version stay unchanged.
+            While you inspect, your working draft and current version stay unchanged.
           </p>
         </div>
         <Button variant="secondary" size="sm" onClick={onClose}>
@@ -152,6 +155,15 @@ export function VersionInspection({
               </Button>
             )}
           </div>
+          {canRestore && file && version.versionId && !left.isError && !left.isFetching && (
+            <RestoreFile
+              key={file.path}
+              canvasId={canvasId}
+              version={version}
+              file={file}
+              source={source}
+            />
+          )}
           {compare && live.isPending && (
             <p role="status" className="text-sm text-muted">
               Loading current version for comparison…

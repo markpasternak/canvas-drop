@@ -243,15 +243,118 @@ async function previewCheck(page) {
   await button("Run scripts").click();
   await button("Stop scripts").waitFor();
   assert.equal(await frame.getAttribute("sandbox"), "allow-scripts allow-forms");
+  await frame.evaluate((f) => {
+    f.dataset.previewIdentity = "same";
+  });
+  await button("Full screen preview").click();
+  await button("Exit full screen preview").waitFor();
+  assert.equal(await page.locator('iframe[title="Draft preview"]').count(), 1);
+  assert.equal(await control.inputValue(), "1280");
+  assert.equal(await frame.getAttribute("data-preview-identity"), "same");
+  assert.equal(await frame.getAttribute("sandbox"), "allow-scripts allow-forms");
+  assert.ok(
+    await page
+      .getByRole("dialog", { name: "Draft preview (full screen)" })
+      .evaluate((el) => el.clientHeight === innerHeight && el.clientWidth === innerWidth),
+  );
   await button("Stop scripts").click();
   await button("Run scripts").waitFor();
   assert.equal(await frame.getAttribute("sandbox"), "");
-  await button("Full screen preview").click();
-  await button("Exit full screen preview").waitFor();
   await page.keyboard.press("Escape");
   await button("Full screen preview").waitFor();
+  assert.equal(await frame.getAttribute("sandbox"), "");
 }
 
+async function historyCheck(page, run, example) {
+  const base = `${run.server}/api/canvases/${example.id}`,
+    live = `${run.server}/c/${example.slug}/`;
+  const headers = { Origin: run.server };
+  const put = async (path, data) => {
+    const res = await page.request.put(`${base}/draft/file?path=${encodeURIComponent(path)}`, {
+      headers,
+      data,
+    });
+    assert.ok(res.ok(), await res.text());
+  };
+  const checkLive = async (seats) => {
+    const res = await page.request.get(live);
+    assert.equal(res.status(), 200);
+    assert.ok((await res.text()).includes(`Capacity ${seats}`));
+  };
+  const publish = async (seats) => {
+    const res = await page.request.post(`${base}/publish`, { headers, data: {} });
+    assert.ok(res.ok(), await res.text());
+    await checkLive(seats);
+  };
+  const source = await (await page.request.get(`${base}/draft/file?path=index.html`)).text();
+  assert.ok(source.includes("Capacity 124"));
+  await put("other.bin", Buffer.alloc(1024 * 1024, 23));
+  await publish(124);
+  await put("index.html", source.replace("Capacity 124", "Capacity 140"));
+  await publish(140);
+  await put("notes.txt", "Not published yet");
+  const seen = [];
+  const observe = (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.includes("/versions/") || url.pathname.includes("other.bin")) seen.push(url);
+  };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${run.dashboard}/canvases/${example.id}/versions`);
+  page.on("request", observe);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  try {
+    await page
+      .getByRole("listitem")
+      .filter({ has: page.getByLabel("Select version 2", { exact: true }) })
+      .getByRole("button", { name: "Inspect", exact: true })
+      .click();
+    await button("Compare with current v3").click();
+    await button("Hide comparison").waitFor();
+    const select = page.getByLabel("Version file", { exact: true });
+    await select.selectOption("index.html");
+    await page.getByRole("heading", { name: "Changed lines" }).waitFor();
+    await page.getByText("Plain text changes", { exact: true }).click();
+    const changes = await page.locator("details[open] pre").first().textContent();
+    assert.match(changes, /Removed line .*Capacity 124/);
+    assert.match(changes, /Added line .*Capacity 140/);
+    for (const width of [320, 390, 768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        `history overflow at ${width}`,
+      );
+    }
+    assert.ok(seen.length >= 4);
+    assert.ok(
+      seen.every(
+        (url) =>
+          url.pathname.endsWith("/inspect") &&
+          [null, "index.html"].includes(url.searchParams.get("path")),
+      ),
+      seen.join(", "),
+    );
+    console.log("Compare", seen.length, "requests, no ZIP or unrelated assets");
+  } finally {
+    page.off("request", observe);
+  }
+  await button("Restore this file to draft").click();
+  await page.getByText("Changes to the saved draft").waitFor();
+  await button("Restore file").click();
+  await page
+    .getByText("File restored to draft. Live version unchanged.", { exact: true })
+    .first()
+    .waitFor();
+  await button("Restore this file to draft").click();
+  await page.getByText("The draft already has this file.").waitFor();
+  assert.ok(await button("Restore file").isDisabled());
+  await button("Cancel").click();
+  await checkLive(140);
+  assert.equal(
+    await (await page.request.get(`${base}/draft/file?path=notes.txt`)).text(),
+    "Not published yet",
+  );
+  await publish(124);
+}
 async function sharePublished(page) {
   const review = page.getByRole("button", { name: "Review and publish" });
   await review.focus();
@@ -467,6 +570,7 @@ try {
     await sharePublished(page);
     await editorWidths(page, run, example);
     await previewCheck(page);
+    await historyCheck(page, run, example);
     await page.goto(`${run.dashboard}/new?method=upload`);
     const file = "estimate #1 + 20%.csv";
     await page

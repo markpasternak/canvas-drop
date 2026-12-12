@@ -6,7 +6,7 @@ import { liveManifest } from "../canvas/manifest.js";
 import { isTextContentType, mimeFor } from "../canvas/mime.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { DraftConflictError } from "../deploy/errors.js";
-import type { DraftService } from "../draft/service.js";
+import { type DraftService, restoreFileShape } from "../draft/service.js";
 import { draftImportRequest } from "../upload/draft-import.js";
 import type { UploadService } from "../upload/service.js";
 import type { McpCaller, RequireMutable, RequireRole } from "./server.js";
@@ -260,6 +260,28 @@ export function registerDraftTools(
     },
   );
 
+  server.registerTool(
+    "restore_draft_file",
+    {
+      description:
+        "Copy one file into the draft. Pass the version number and its immutable id as versionId from list_versions, plus path and expectedHash from get_draft (none if absent). Does not publish or change data.",
+      inputSchema: { id: z.string(), ...restoreFileShape },
+    },
+    async ({ id, ...input }) => {
+      const gate = await requireMutable("restore_draft_file", id);
+      if ("error" in gate) return gate.error;
+      try {
+        return ok(
+          await draftViewFor(
+            gate.canvas,
+            await deps.drafts.restoreFile(gate.canvas, caller.userId, caller.orgIds, input),
+          ),
+        );
+      } catch (e) {
+        return failConflictOrDeploy(e);
+      }
+    },
+  );
   server.registerTool(
     "restore_draft",
     {

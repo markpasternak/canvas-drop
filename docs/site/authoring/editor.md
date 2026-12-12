@@ -162,13 +162,19 @@ is not blocked by these, but a canvas with no root page returns 404 at its URL.
 
 ## Preview
 
-The **Preview** pane renders the whole draft site from its root page, not the selected
-file, so what you see is what publishing would ship. Refresh, full screen (Escape
-exits), hide, and **Open full preview** in a new tab sit in the pane header.
+On phones, use **Details** for canvas settings and navigation. Choose **Code** or
+**Page text** as the editing mode. The buttons below it switch between files,
+your editing surface and **Preview**. The preview starts at the saved home page.
+Choose **Fit pane**, **Phone** (390 px) or **Laptop** (1,280 px) to check the layout.
+Scroll within the pane if the selected width is larger than your screen.
 
-The inline pane runs the draft in a sandboxed frame (`allow-scripts allow-forms`, no
-`allow-same-origin`), which keeps draft code away from your dashboard session. Static
-HTML, CSS, and images render faithfully there. ES modules, signed-in SDK calls
+**Check links** compares local references in the saved home page (up to 256 KiB)
+with the draft file list. This check runs no project code. It can miss links built
+by scripts and does not check remote services.
+
+The inline pane starts with scripts and forms off. Select **Run scripts** or **Run preview** to enable them
+for this draft revision in an isolated frame. Run only code you trust.
+The frame never has `allow-same-origin`. ES modules, signed-in SDK calls
 (`canvasdrop.me()`, `kv`, `files`, `ai`, `realtime`), and self-hosted fonts do not work
 inside the sandbox, so a draft that contains JavaScript files starts on the notice
 **This canvas runs JavaScript** with two options: **Run preview** (load it in the
@@ -210,12 +216,18 @@ The **Versions** tab lists them newest first with the source (`editor`, folder u
 ZIP, paste, the API, or `upload` for the staged upload API), who created it, when, file
 count, and total size. Per version:
 
-- **Inspect**: read a version’s source without changing the draft or live canvas.
-  **Compare with current** shows added, changed, removed and unchanged files with
-  read-only source side by side. Large or binary files can be downloaded instead.
+- **Inspect** starts with a file list. **Compare with current** shows added,
+  changed, removed and unchanged files. Choose a file to read its source and
+  changed lines. A plain text view labels additions and removals. For large changes
+  use the two sources. Text previews are limited to 128 KiB per file.
+- **Restore this file to draft** copies the selected file to its original path.
+  Review the incoming file and, for small editable text, the changes to the saved draft.
+  Confirm the replacement. If someone edited it or the source release
+  disappeared, check the latest draft and versions before trying again.
+  Other draft files, uploaded files, KV records and the live link stay as they are.
 - **Download ZIP**: every file in that version as one archive, named
   `{slug}-v{version}.zip`.
-- **Restore to draft**: load that version's files into the draft. Every restore asks
+- **Restore to draft**: load that version's files into the draft. A whole-draft restore asks
   you to **Replace draft**, because this discards any unpublished draft changes.
   The live canvas stays as it is. The editor opens so you can review before publishing.
 - **Make current**: point the canvas URL at that version, older or newer, for all
@@ -227,8 +239,8 @@ count, and total size. Per version:
 
 Restore changes only the draft; Make current changes only what visitors see. Use
 **Inspect** to review an older file before deciding whether to restore, or download
-the ZIP. Inspection uses the same protected version export and does not create a
-public URL for historical content.
+the ZIP. Inspection requests only the protected file list and selected text.
+Historical content has no public preview link.
 
 Storage is content-addressed: each file is stored once per canvas by content hash, so
 a version that changes one file writes one new blob, and blobs no version or the
@@ -242,12 +254,14 @@ needs the owner or editor role; a canvas you hold no role on reads 404.
 | Route | What it does |
 |---|---|
 | `GET /api/canvases/{id}/draft` | Draft view: `files[]` (path, size, mime, hash, last writer), `dirty`, `stale`, `baseVersionId`, `changes[]` (path and added/modified/deleted kind), and home-page `entry`. Creates the draft on first call. |
-| `GET /api/canvases/{id}/draft/file?path=` | Raw bytes of one draft file. |
+| `GET /api/canvases/{id}/draft/file?path=` | Raw bytes of one draft file. An optional `If-Draft-File-Hash` header restricts the read to the reviewed revision. A stale hash returns 404. |
 | `PUT /api/canvases/{id}/draft/file?path=` | Write or replace a file (raw body). `?mode=create` refuses an existing path. Send `If-Draft-File-Hash` with the hash you loaded (`none` for a new path) to get `409 DRAFT_CONFLICT` instead of overwriting. |
 | `DELETE /api/canvases/{id}/draft/file?path=` | Remove a file. Same precondition header. |
 | `POST /api/canvases/{id}/draft/rename` | `{from, to}`. Refuses an existing target (`PATH_EXISTS`). |
 | `POST /api/canvases/{id}/publish` | New version from the draft: `{version, versionId, fileCount, totalBytes}`. `EMPTY_DEPLOY` on an empty draft; `409 NOT_ACTIVE` when archived. |
 | `POST /api/canvases/{id}/restore` | `{version}`. Copies that version's files into the draft. |
+| `GET /api/canvases/{id}/versions/{number}/inspect` | Supply `versionId` and optionally `path` as query parameters for the file list or selected source. |
+| `POST /api/canvases/{id}/restore-file` | Send `version`, `versionId`, `path` and `expectedHash` (`"none"` if absent) to copy one file into the draft. |
 | `GET /api/canvases/{id}/preview/{path}` | The draft as a site (used by the Preview pane). |
 
 See also [Create & publish](/docs/authoring/create-and-publish) for the direct deploy

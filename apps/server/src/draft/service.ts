@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Config } from "@canvas-drop/shared";
 import type { Canvas, Draft, Manifest, Version } from "@canvas-drop/shared/db";
+import { z } from "zod";
 import type { AuditLog } from "../audit/audit-log.js";
 import { looksLikeApiKey } from "../canvas/api-key.js";
 import { collectGarbage } from "../canvas/blob-gc.js";
@@ -18,6 +19,14 @@ import { normalizeEntryPath } from "../deploy/validate.js";
 import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
 
+export const restoreFileShape = {
+  version: z.number().int().positive(),
+  versionId: z.string().min(1),
+  path: z.string().min(1),
+  expectedHash: z.union([z.literal("none"), z.string().regex(/^[a-f0-9]{64}$/)]),
+};
+export const restoreFileSchema = z.object(restoreFileShape);
+type RestoreFileInput = z.infer<typeof restoreFileSchema>;
 export interface DraftServiceDeps {
   config: Config;
   canvases: CanvasesRepository;
@@ -300,10 +309,17 @@ export function draftService(deps: DraftServiceDeps) {
       return { revision: saved.updatedAt, added };
     },
     /** Read a draft file's bytes, or null if the path isn't in the draft (R13 raw read). */
-    async readFile(canvas: Canvas, path: string): Promise<Uint8Array | null> {
+    async readFile(
+      canvas: Canvas,
+      path: string,
+      expectedHash?: string,
+    ): Promise<Uint8Array | null> {
       const draft = await deps.drafts.getByCanvas(canvas.id);
-      const entry = draft ? (draft.manifest as Manifest)[path] : undefined;
-      if (!entry) return null;
+      const entry =
+        draft && Object.hasOwn(draft.manifest as Manifest, path)
+          ? (draft.manifest as Manifest)[path]
+          : undefined;
+      if (!entry || (expectedHash !== undefined && entry.hash !== expectedHash)) return null;
       return deps.storage.get(blobKey(canvas.id, entry.hash));
     },
 
@@ -495,6 +511,93 @@ export function draftService(deps: DraftServiceDeps) {
       return { version: version.number, versionId: version.id, fileCount, totalBytes };
     },
 
+    /** Restore one path only. Read and validate metadata, never download a ZIP
+     * or duplicate the immutable object. Retry only disjoint draft changes. */
+    async restoreFile(
+      canvas: Canvas,
+      actor: string,
+      orgIds: Set<string>,
+      input: RestoreFileInput,
+    ): Promise<Draft> {
+      const { version, versionId, path, expectedHash } = input;
+      const scope = { tenancyActive: !!deps.config.org.name, viewerOrgIds: orgIds };
+      const missing = () =>
+        new DeployError(
+          "VERSION_UNAVAILABLE",
+          "The release, file or editor access is no longer available. Refresh version history.",
+        );
+      if (normalizeEntryPath(path) !== path)
+        throw new DeployError("INVALID_PATH", "Select a file from the version manifest.");
+      const source = await deps.versions.findReadyByNumber(canvas.id, version);
+      if (
+        !source?.manifest ||
+        typeof source.manifest !== "object" ||
+        source.id !== versionId ||
+        !Object.hasOwn(source.manifest, path)
+      )
+        throw missing();
+      const entry = (source.manifest as Manifest)[path];
+      if (!entry || (await deps.storage.size(blobKey(canvas.id, entry.hash))) !== entry.size)
+        throw missing();
+      if (entry.size > deps.config.deployLimits.maxFileBytes)
+        throw new DeployError(
+          "FILE_TOO_LARGE",
+          `The source exceeds the ${formatLimitBytes(deps.config.deployLimits.maxFileBytes)} file limit.`,
+          path,
+        );
+      for (let attempt = 0; attempt < MAX_COMMIT_ATTEMPTS; attempt++) {
+        const fresh = await deps.canvases.findById(canvas.id);
+        if (
+          fresh?.status !== "active" ||
+          (fresh.ownerId !== actor &&
+            !(await deps.canvases.isEffectiveEditor(canvas.id, actor, scope)))
+        )
+          throw missing();
+        const draft = await service.getOrCreate(fresh);
+        const current = draft.manifest as Manifest;
+        await assertFresh(path, Object.hasOwn(current, path) ? current[path] : undefined, {
+          expectedHash,
+          actor,
+        });
+        const next = { ...current, [path]: { ...entry, updatedBy: actor, updatedAt: Date.now() } };
+        const { fileCount, totalBytes } = manifestStats(next);
+        if (fileCount > deps.config.deployLimits.maxFiles)
+          throw new DeployError(
+            "TOO_MANY_FILES",
+            `The draft would exceed the limit of ${deps.config.deployLimits.maxFiles} files.`,
+          );
+        if (totalBytes > deps.config.deployLimits.maxCanvasBytes)
+          throw new DeployError(
+            "CANVAS_TOO_LARGE",
+            `The draft would exceed its ${formatLimitBytes(deps.config.deployLimits.maxCanvasBytes)} size limit.`,
+          );
+        const saved = await deps.canvases.attachHistoricalFile({
+          canvasId: canvas.id,
+          actor,
+          scope,
+          versionId,
+          version,
+          revision: draft.updatedAt,
+          draftId: draft.id,
+          manifest: next,
+        });
+        if (saved) {
+          deps.audit.recordAudit({
+            action: "draft_file_restore",
+            targetId: canvas.id,
+            actorId: actor,
+            meta: { path, version, versionId },
+          });
+          return saved;
+        }
+        if (
+          (await deps.drafts.getByCanvas(canvas.id))?.updatedAt === draft.updatedAt ||
+          (await deps.versions.findReadyByNumber(canvas.id, version))?.id !== versionId
+        )
+          throw missing();
+      }
+      throw new DeployError("DRAFT_BUSY", "The draft changed while restoring. Check it again.");
+    },
     /** Restore a published version's files into the draft (R14/AE3) — never edits the version. */
     async restore(canvas: Canvas, versionNumber: number, actor?: string): Promise<Draft> {
       const target = await deps.versions.findReadyByNumber(canvas.id, versionNumber);

@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/Toast.js";
 import { changedLines } from "../lib/history-diff.js";
+import { keys } from "../lib/queries.js";
 import { ThemeProvider } from "../lib/theme.js";
 import { routeTree } from "../router.js";
 
@@ -104,7 +105,7 @@ function renderVersions() {
       </QueryClientProvider>
     </ThemeProvider>,
   );
-  return { router, ...utils };
+  return { qc, router, ...utils };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -361,7 +362,7 @@ describe("Version cleanup selection", () => {
 
 it("bounds work on large changes and keeps exact line numbers for a small edit in a large file", () => {
   const prefix = "Same\n".repeat(8000);
-  expect(changedLines(prefix + "Capacity 124\nNext", prefix + "Capacity 140\nNext")).toEqual([
+  expect(changedLines(`${prefix}Capacity 124\nNext`, `${prefix}Capacity 140\nNext`)).toEqual([
     { number: 8001, symbol: "-", value: "Capacity 124" },
     { number: 8001, symbol: "+", value: "Capacity 140" },
   ]);
@@ -371,6 +372,29 @@ it("bounds work on large changes and keeps exact line numbers for a small edit i
 });
 
 describe("read-only historical inspection", () => {
+  it("resets comparison when the inspected version goes live and drops a pruned snapshot even after number reuse", async () => {
+    const old = { ...VERSION, number: 2, versionId: "v2", current: false };
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [old, VERSION] }),
+      "GET /api/canvases/c1/versions/2/inspect": () => json({ versionId: "v2", files: [] }),
+      "GET /api/canvases/c1/versions/1/inspect": () => json({ versionId: "v1", files: [] }),
+    });
+    const { qc } = renderVersions();
+    const row = (await screen.findByText("v2")).closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Inspect" }));
+    await userEvent.click(await screen.findByText("Compare with current v1"));
+    expect(await screen.findByText(/0 changed/)).toBeVisible();
+    qc.setQueryData(keys.versions("c1"), [
+      { ...old, current: true },
+      { ...VERSION, current: false },
+    ]);
+    await waitFor(() => expect(screen.queryByText(/0 changed/)).toBeNull());
+    expect(screen.queryByText("Hide comparison")).toBeNull();
+    qc.setQueryData(keys.versions("c1"), [VERSION, { ...old, versionId: "new" }]);
+    expect(await screen.findByText(/That version is no longer available/)).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Inspect version 2" })).toBeNull();
+  });
   it("compares protected version files without restoring or changing either pointer", async () => {
     const read = (id: string, text: string) => {
       let inspectCount = 0;
@@ -416,6 +440,95 @@ describe("read-only historical inspection", () => {
     expect(calls.some((call) => /\/draft|\/restore|\/rollback/.test(call.url))).toBe(false);
   });
 
+  it("makes a one-file restore conditional, with a way to recheck a later edit", async () => {
+    const hash = "a".repeat(64);
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [VERSION] }),
+      "GET /api/canvases/c1/versions/1/inspect": () =>
+        json({
+          versionId: "v1",
+          files: [{ path: "index.html", hash: "old", preview: "text", size: 3 }],
+          text: "124",
+          path: "index.html",
+        }),
+      "GET /api/canvases/c1/draft": () =>
+        json(draftView({ files: [{ path: "index.html", hash, size: 3 }] })),
+      "POST /api/canvases/c1/restore-file": () =>
+        json({ code: "DRAFT_CONFLICT", message: "later edit" }, 409),
+    });
+    renderVersions();
+    await userEvent.click(await screen.findByRole("button", { name: "Inspect" }));
+    await userEvent.selectOptions(
+      await screen.findByRole("combobox", { name: "Version file" }),
+      "index.html",
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Restore this file to draft" }),
+    );
+    const review = await screen.findByRole("dialog", { name: "Review file restore" });
+    await within(review).findByText(/Replace the saved/);
+    await userEvent.click(within(review).getByRole("button", { name: "Restore file" }));
+    expect(await within(review).findByText(/Someone changed this file/)).toBeVisible();
+    expect(calls.filter((c) => c.method === "POST").map((c) => JSON.parse(c.body ?? "{}"))).toEqual(
+      [{ version: 1, versionId: "v1", expectedHash: hash, path: "index.html" }],
+    );
+    await userEvent.click(within(review).getByRole("button", { name: "Check latest draft" }));
+    expect(await within(review).findByRole("button", { name: "Restore file" })).toBeEnabled();
+  });
+  it("drops pre-restore editor caches even if the successful response was lost", async () => {
+    let restored = false;
+    const saved = "a".repeat(64),
+      incoming = "b".repeat(64);
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [VERSION] }),
+      "GET /api/canvases/c1/versions/1/inspect": () =>
+        json({
+          versionId: "v1",
+          files: [{ path: "index.html", hash: incoming, preview: "text", size: 3 }],
+          text: "124",
+          path: "index.html",
+        }),
+      "GET /api/canvases/c1/draft": () =>
+        json(
+          draftView({
+            files: [
+              { path: "index.html", hash: restored ? incoming : saved, size: 3, mime: "text/html" },
+            ],
+          }),
+        ),
+      "GET /api/canvases/c1/draft/file": (init) => {
+        expect(new Headers(init?.headers).get("If-Draft-File-Hash")).toBe(saved);
+        return new Response("140");
+      },
+      "POST /api/canvases/c1/restore-file": () => {
+        restored = true;
+        throw new TypeError("connection lost");
+      },
+    });
+    const { qc } = renderVersions();
+    qc.setQueryData(keys.draft("c1"), draftView());
+    qc.setQueryData(keys.draftFile("c1", "index.html"), "140");
+    await userEvent.click(await screen.findByRole("button", { name: "Inspect" }));
+    await userEvent.selectOptions(
+      await screen.findByRole("combobox", { name: "Version file" }),
+      "index.html",
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Restore this file to draft" }),
+    );
+    const review = await screen.findByRole("dialog", { name: "Review file restore" });
+    expect(await within(review).findByText(/Remove line 1.*140/)).toBeVisible();
+    await userEvent.click(within(review).getByRole("button", { name: "Restore file" }));
+    await userEvent.click(
+      await within(review).findByRole("button", { name: "Check latest draft" }),
+    );
+    expect(await within(review).findByText("The draft already has this file.")).toBeVisible();
+    expect(within(review).getByRole("button", { name: "Restore file" })).toBeDisabled();
+    expect(qc.getQueryData(keys.draftFile("c1", "index.html"))).toBeUndefined();
+    expect(qc.getQueryData(keys.draft("c1"))).toBeUndefined();
+  });
   it("does not expose source after a denied export and offers Retry", async () => {
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),

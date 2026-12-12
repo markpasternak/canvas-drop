@@ -19,6 +19,7 @@ import type { VersionsRepository } from "../db/repositories/versions.js";
 import { DeployError, DraftConflictError } from "../deploy/errors.js";
 import { injectOnPageEditor } from "../draft/onpage.js";
 import type { DraftService } from "../draft/service.js";
+import { restoreFileSchema } from "../draft/service.js";
 import { requireSameOrigin } from "../http/same-origin.js";
 import { canvasFrameAncestors } from "../http/security-headers.js";
 import type { AppEnv } from "../http/types.js";
@@ -151,7 +152,7 @@ export function draftApiRoutes(deps: DraftApiDeps) {
     if (!cv) return c.json({ error: "not_found" }, 404);
     const path = c.req.query("path");
     if (!path) return c.json({ code: "INVALID_PATH", message: "path required" }, 400);
-    const bytes = await deps.drafts.readFile(cv, path);
+    const bytes = await deps.drafts.readFile(cv, path, c.req.header("If-Draft-File-Hash"));
     if (!bytes) return c.json({ error: "not_found" }, 404);
     return new Response(new Uint8Array(bytes), {
       status: 200,
@@ -300,6 +301,27 @@ export function draftApiRoutes(deps: DraftApiDeps) {
   app.get("/:id/preview", servePreview);
   app.get("/:id/preview/*", servePreview);
 
+  app.post("/:id/restore-file", sameOrigin, async (c) => {
+    const cv = await mutableCanvas(c);
+    if (cv instanceof Response) return cv;
+    const body = restoreFileSchema.safeParse(await c.req.json().catch(() => ({})));
+    if (!body.success)
+      return c.json(
+        { code: "INVALID_PATH", message: "Select a release, a path and an expected draft hash." },
+        400,
+      );
+    try {
+      const draft = await deps.drafts.restoreFile(
+        cv,
+        c.get("user").id,
+        c.get("orgIds") ?? new Set<string>(),
+        body.data,
+      );
+      return viewOf(c, cv, draft);
+    } catch (err) {
+      return deployErr(c, err);
+    }
+  });
   // Restore a published version into the draft (R14).
   app.post("/:id/restore", sameOrigin, async (c) => {
     const cv = await mutableCanvas(c);

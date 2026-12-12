@@ -67,6 +67,7 @@ export const TOOL_MIN_ROLE = {
   delete_draft_file: "editor",
   rename_draft_file: "editor",
   publish_draft: "editor",
+  restore_draft_file: "editor",
   restore_draft: "editor",
 
   delete_canvas: "owner",

@@ -1812,9 +1812,15 @@ export const api = {
    * narrowed to 401 / a redirect to login — NOT the generic "2xx non-JSON" rule,
    * which would misread every successful file load as a session expiry.
    */
-  getDraftFile: async (id: string, path: string, signal?: AbortSignal): Promise<string> => {
+  getDraftFile: async (
+    id: string,
+    path: string,
+    signal?: AbortSignal,
+    expectedHash?: string,
+  ): Promise<string> => {
     const res = await fetch(`/api/canvases/${id}/draft/file?path=${encodeURIComponent(path)}`, {
       credentials: "include",
+      headers: expectedHash ? { "If-Draft-File-Hash": expectedHash } : undefined,
       signal,
     });
     if (res.status === 401 || res.redirected) {
@@ -1888,6 +1894,17 @@ export const api = {
   publishDraft: (id: string) =>
     request<PublishResult>(`/api/canvases/${id}/publish`, { method: "POST" }),
 
+  restoreDraftFile: (
+    id: string,
+    version: number,
+    versionId: string,
+    path: string,
+    expectedHash: string,
+  ) =>
+    request<DraftView>(
+      `/api/canvases/${id}/restore-file`,
+      jsonBody({ version, versionId, path, expectedHash }),
+    ),
   restoreToDraft: (id: string, version: number) =>
     request<DraftView>(`/api/canvases/${id}/restore`, jsonBody({ version })),
 
