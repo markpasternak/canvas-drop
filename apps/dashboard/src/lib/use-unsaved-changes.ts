@@ -6,6 +6,7 @@ import { useCallback, useLayoutEffect, useRef } from "react";
  * No content or credentials are persisted by this hook. */
 export function useUnsavedChanges(options: {
   dirty: boolean;
+  retainOnSamePath?: boolean;
   saveBeforeLeave?: () => Promise<boolean>;
 }) {
   const latest = useRef(options);
@@ -22,16 +23,21 @@ export function useUnsavedChanges(options: {
       mounted.current = false;
     };
   }, []);
-  const shouldBlockFn = useCallback(async () => {
-    if (!mounted.current || !latest.current.dirty) return false;
-    if (!latest.current.saveBeforeLeave) return true;
-    try {
-      return !(await latest.current.saveBeforeLeave());
-    } catch {
-      // A rejected save is not permission to leave the only recoverable copy.
-      return true;
-    }
-  }, []);
+  const shouldBlockFn = useCallback(
+    async (change: { current: { pathname: string }; next: { pathname: string } }) => {
+      if (latest.current.retainOnSamePath && change.current.pathname === change.next.pathname)
+        return false;
+      if (!mounted.current || !latest.current.dirty) return false;
+      if (!latest.current.saveBeforeLeave) return true;
+      try {
+        return !(await latest.current.saveBeforeLeave());
+      } catch {
+        // A rejected save is not permission to leave the only recoverable copy.
+        return true;
+      }
+    },
+    [],
+  );
   const enableBeforeUnload = useCallback(() => mounted.current && latest.current.dirty, []);
   return useBlocker({ shouldBlockFn, enableBeforeUnload, withResolver: true });
 }

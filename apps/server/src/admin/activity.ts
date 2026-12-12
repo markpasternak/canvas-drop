@@ -24,6 +24,7 @@ export const activityQuerySchema = z
   .object({
     q: z.string().trim().max(200).optional(),
     actor: z.string().trim().max(200).optional(),
+    connectionId: z.string().trim().min(1).max(100).optional(),
     canvasId: z.string().trim().max(100).optional(),
     action: z.enum(ADMIN_ACTIVITY_ACTIONS).optional(),
     since: z.coerce.number().int().nonnegative().optional(),
@@ -85,6 +86,7 @@ const safeSchemas: Record<string, z.ZodType> = {
     key: identifier,
     revokedCanvasCount: z.number().optional(),
   }),
+  connection_public_policy_update: z.object({ connectionId: identifier, key: identifier }),
   connection_grant_attach: z.object({ connectionId: identifier, key: identifier }),
   connection_grant_detach: z.object({ connectionId: identifier, key: identifier }),
   password_change: z.object({ cleared: z.boolean().optional() }),

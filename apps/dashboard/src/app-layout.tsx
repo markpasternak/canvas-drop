@@ -1,14 +1,19 @@
 import type { Icon } from "@phosphor-icons/react";
 import {
+  ArrowLeft,
   ArrowSquareOut,
   BookOpen,
+  ClockCounterClockwise,
   Compass,
+  Layout,
   List,
   MagnifyingGlass,
+  Plugs,
   Plus,
   ShareNetwork,
   ShieldCheck,
   SidebarSimple,
+  SlidersHorizontal,
   SquaresFour,
   UsersThree,
   X,
@@ -30,13 +35,32 @@ import { useMe } from "./lib/queries.js";
  *  the server-resolved me.isAdmin (UX only — the admin API 404s non-admins).
  *  Icons match the preview's left-rail nav (icon + label per item). These are the
  *  REAL routes — no fake Templates/Trash entries the preview used as filler. */
-const SECTION_LINKS: ReadonlyArray<{
-  to: "/" | "/admin" | "/gallery" | "/shared" | "/teams";
+type SectionLink = {
+  to:
+    | "/"
+    | "/admin"
+    | "/admin/canvases"
+    | "/admin/users"
+    | "/admin/activity"
+    | "/admin/connections"
+    | "/admin/settings"
+    | "/gallery"
+    | "/shared"
+    | "/teams";
   label: string;
   icon: Icon;
   exact?: boolean;
   adminOnly?: boolean;
-}> = [
+};
+const ADMIN_LINKS: readonly SectionLink[] = [
+  { to: "/admin", label: "Overview", icon: Layout, exact: true },
+  { to: "/admin/canvases", label: "Canvases", icon: SquaresFour },
+  { to: "/admin/users", label: "People", icon: UsersThree },
+  { to: "/admin/activity", label: "Activity", icon: ClockCounterClockwise },
+  { to: "/admin/connections", label: "Connections", icon: Plugs },
+  { to: "/admin/settings", label: "Configuration", icon: SlidersHorizontal },
+];
+const SECTION_LINKS: readonly SectionLink[] = [
   { to: "/", label: "Canvases", icon: SquaresFour, exact: true },
   { to: "/shared", label: "Shared", icon: ShareNetwork },
   { to: "/gallery", label: "Gallery", icon: Compass },
@@ -264,7 +288,8 @@ export function AppLayout() {
     };
   }, [menuOpen]);
 
-  const links = SECTION_LINKS.filter((l) => !l.adminOnly || me.data?.isAdmin);
+  const admin = me.data?.isAdmin && (pathname === "/admin" || pathname.startsWith("/admin/"));
+  const links = admin ? ADMIN_LINKS : SECTION_LINKS.filter((l) => !l.adminOnly || me.data?.isAdmin);
   // Vertical nav item: icon + label, active item lifted to accent-subtle/accent
   // (matches the preview's `.nav a.active`).
   const navLinkClass =
@@ -350,7 +375,19 @@ export function AppLayout() {
             <SidebarSimple size={18} weight="regular" aria-hidden />
           </button>
         </div>
-        <CreateCanvasButton collapsed={collapsed} />
+        {admin ? (
+          <Link
+            to="/"
+            title="Back to workspace"
+            aria-label="Back to workspace"
+            className={cn(navLinkClass, collapsed && "justify-center px-0")}
+          >
+            <ArrowLeft size={17} aria-hidden />
+            {!collapsed && "Back to workspace"}
+          </Link>
+        ) : (
+          <CreateCanvasButton collapsed={collapsed} />
+        )}
         <button
           type="button"
           onClick={openCommandPalette}
@@ -370,7 +407,13 @@ export function AppLayout() {
           )}
         </button>
         {/* Primary section nav: the first "Sections" landmark in the shell. */}
-        <nav className="flex flex-col gap-0.5" aria-label="Sections">
+        <nav
+          className="flex min-h-0 flex-col gap-0.5 overflow-y-auto"
+          aria-label={admin ? "Admin sections" : "Sections"}
+        >
+          {admin && !collapsed && (
+            <span className="px-3 pb-2 text-sm font-semibold text-fg">Administration</span>
+          )}
           {links.map((l) => renderLink(l, undefined, collapsed))}
         </nav>
         {/* Footer, pinned to the bottom of the rail: a Docs row above a full-width
@@ -420,7 +463,11 @@ export function AppLayout() {
               <Brand compact />
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <CreateCanvasButton compact className="max-[380px]:w-9 max-[380px]:px-0" />
+              {admin ? (
+                <span className="text-sm font-semibold text-fg">Admin</span>
+              ) : (
+                <CreateCanvasButton compact className="max-[380px]:w-9 max-[380px]:px-0" />
+              )}
               {me.data && <UserMenu me={me.data} />}
             </div>
           </div>
@@ -440,9 +487,15 @@ export function AppLayout() {
               />
               <nav
                 ref={menuRef}
-                className="relative z-30 flex flex-col gap-0.5 border-border border-t bg-surface px-5 py-3"
-                aria-label="Sections"
+                className="relative z-30 flex max-h-[calc(100dvh-4rem)] flex-col gap-0.5 overflow-y-auto border-border border-t bg-surface px-5 py-3"
+                aria-label={admin ? "Administration menu" : "Sections"}
               >
+                {admin && (
+                  <Link to="/" onClick={() => setMenuOpen(false)} className={navLinkClass}>
+                    <ArrowLeft size={18} aria-hidden />
+                    Back to workspace
+                  </Link>
+                )}
                 {links.map((l) => renderLink(l, () => setMenuOpen(false)))}
                 <button
                   type="button"

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/Toast.js";
@@ -125,6 +125,27 @@ describe("admin connections", () => {
     },
   );
 
+  it("preserves a credential field while inspecting and guards navigation away", async () => {
+    mockFetch({
+      "GET /api/me": () => json(ME),
+      "GET /api/admin/connections": () => json({ connections: [PROFILE] }),
+      "GET /api/admin/connections/health": () => json({ sinceMs: 1, profiles: [] }),
+      "GET /api/admin/canvases": () => json({ canvases: [], total: 0 }),
+      "GET /api/admin/connections/p1/canvases": () => json({ canvases: [] }),
+      "GET /api/admin/connections/p1/events": () => json({ events: [], limit: 25, offset: 0 }),
+    });
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "New connection" }));
+    await user.click(screen.getByRole("button", { name: "Add header" }));
+    await user.type(screen.getByLabelText("Header 1 value"), "example");
+    await user.click(await screen.findByRole("button", { name: "Manage" }));
+    await user.click(await screen.findByRole("button", { name: "Close details" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Manage" })).toHaveFocus());
+    expect(screen.getByLabelText("Header 1 value")).toHaveValue("example");
+    await user.click(screen.getByRole("link", { name: "Activity" }));
+    expect(await screen.findByText("Leave with unsaved changes?")).toBeInTheDocument();
+  });
   it("does not present failed grants as empty and retries before allowing changes", async () => {
     let failed = true;
     mockFetch({
@@ -199,6 +220,10 @@ describe("admin connections", () => {
     await user.click(screen.getByRole("button", { name: "Configure public access" }));
     expect(calls.filter((call) => call.method === "PUT")).toHaveLength(0);
     await user.type(screen.getByLabelText("Public endpoint paths"), "/quote");
+    await user.click(screen.getByRole("button", { name: "Close details" }));
+    expect(await screen.findByText("Leave with unsaved changes?")).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText("Public endpoint paths")).toHaveValue("/quote");
     await user.clear(screen.getByLabelText("Public requests per day"));
     await user.type(screen.getByLabelText("Public requests per day"), "2000");
     await user.click(screen.getByRole("button", { name: "Enable public access" }));
@@ -255,6 +280,10 @@ describe("admin connections", () => {
     expect(await screen.findByText("Failures observed")).toBeInTheDocument();
     expect(screen.getByText("80 ms")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Manage" }));
+    expect(await screen.findByRole("link", { name: "View activity" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("connectionId=p1"),
+    );
     expect(await screen.findByRole("link", { name: "Market board" })).toHaveAttribute(
       "href",
       expect.stringContaining("inspect=c1"),

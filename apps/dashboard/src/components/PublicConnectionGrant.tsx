@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   type AdminConnection,
   type AdminConnectionCanvas,
@@ -14,7 +14,9 @@ import { useToast } from "./Toast.js";
 export function PublicConnectionGrant({
   profile,
   canvas,
+  onDirtyChange,
 }: {
+  onDirtyChange?: (key: string, dirty: boolean) => void;
   profile: AdminConnection;
   canvas: AdminConnectionCanvas;
 }) {
@@ -23,6 +25,16 @@ export function PublicConnectionGrant({
   const [paths, setPaths] = useState(current?.paths.join("\n") ?? "");
   const [methods, setMethods] = useState(current?.methods ?? profile.allowedMethods.slice(0, 1));
   const [limit, setLimit] = useState(String(current?.requestsPerDay ?? 500));
+  const dirty =
+    editing &&
+    (paths !== (current?.paths.join("\n") ?? "") ||
+      limit !== String(current?.requestsPerDay ?? 500) ||
+      methods.join() !== (current?.methods ?? profile.allowedMethods.slice(0, 1)).join());
+  useEffect(() => {
+    const key = `grant-${canvas.id}`;
+    onDirtyChange?.(key, dirty);
+    return () => onDirtyChange?.(key, false);
+  }, [onDirtyChange, dirty, canvas.id]);
   const [error, setError] = useState("");
   const mutation = usePublicConnectionPolicy();
   const toast = useToast();
@@ -57,12 +69,18 @@ export function PublicConnectionGrant({
             </p>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
             variant="secondary"
             disabled={mutation.isPending}
-            onClick={() => setEditing(!editing)}
+            onClick={() => {
+              setError("");
+              setLimit(String(current?.requestsPerDay ?? 500));
+              setPaths(current?.paths.join("\n") ?? "");
+              setMethods(current?.methods ?? profile.allowedMethods.slice(0, 1));
+              setEditing(!editing);
+            }}
           >
             {editing ? "Cancel" : current ? "Edit public access" : "Configure public access"}
           </Button>

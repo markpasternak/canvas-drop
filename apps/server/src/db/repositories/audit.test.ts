@@ -87,6 +87,56 @@ describe.each(DIALECTS)("auditRepository [%s]", (dialect) => {
     expect(rows.map((r) => r.action)).toEqual(["new.event"]);
   });
 
+  it("limits connection history to exact profiles and their grants before pagination", async () => {
+    client = await makeTestDb(dialect);
+    const repo = auditRepository(client);
+    for (const id of ["one", "one-more"]) {
+      await repo.append({
+        action: "connection_profile_update",
+        targetType: "connection_profile",
+        targetId: id,
+      });
+      await repo.append({
+        action: "connection_grant_attach",
+        targetType: "canvas",
+        targetId: "board",
+        meta: { connectionId: id },
+      });
+    }
+    await repo.append({
+      action: "deploy",
+      targetType: "canvas",
+      targetId: "one",
+      meta: { connectionId: "one" },
+    });
+    await repo.append({
+      action: "connection_public_policy_update",
+      targetType: "canvas",
+      targetId: "board",
+      meta: { connectionId: "one", key: "prices", publicPolicy: { paths: ["/private"] } },
+    });
+    const query = {
+      actions: [
+        "connection_public_policy_update",
+        "connection_profile_update",
+        "connection_grant_attach",
+        "deploy",
+      ],
+      connectionId: "one",
+      offset: 0,
+      limit: 1,
+    };
+    const result = await repo.listFiltered(query);
+    expect(result.total).toBe(3);
+    expect(result.items).toHaveLength(1);
+    expect((await repo.listFiltered({ ...query, canvasId: "board" })).total).toBe(2);
+    const { listAdminActivity } = await import("../../admin/activity.js");
+    const page = await listAdminActivity(repo, { connectionId: "one", limit: 10, offset: 0 });
+    expect(
+      page.events.find((e) => e.action === "connection_public_policy_update")?.details,
+    ).toEqual({ connectionId: "one", key: "prices" });
+  });
+
   it("filters administrative history before stable pagination and counts", async () => {
     client = await makeTestDb(dialect);
     const repo = auditRepository(client);
