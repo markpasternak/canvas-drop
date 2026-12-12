@@ -197,7 +197,62 @@ function setup(root) {
   update();
 }
 
+// The only state is in this example. No fetch, navigation, storage or account.
+function setupWorkshop(root) {
+  const live = root.querySelector("[data-live]");
+  const draft = root.querySelector("[data-draft]");
+  const feedback = root.querySelector("[data-feedback]");
+  const step = root.querySelector("[data-step]");
+  const advance = root.querySelector("[data-advance]");
+  const reset = root.querySelector("[data-reset]");
+  if (!live || !draft || !feedback || !step || !advance || !reset) return;
+  const states = [
+    [124, 140, "The draft adds 16 seats. Alex still sees 124 at the same link.", "Review change"],
+    [124, 140, "Capacity will change from 124 to 140. Only Alex has access.", "Publish demo"],
+    [
+      140,
+      140,
+      "Alex now sees 140 seats. The link still works. Try restoring the previous file.",
+      "Restore to draft",
+    ],
+    [
+      140,
+      124,
+      "Your draft is back to 124. Alex still sees 140 until you publish.",
+      "Publish restored draft",
+    ],
+    [
+      124,
+      124,
+      "Alex sees 124 again at /c/workshop. The link and access stayed the same.",
+      "Try 140 seats",
+    ],
+  ];
+  let index = 0;
+  function render(next) {
+    index = next;
+    const [a, b, message, label] = states[index];
+    for (const [el, seats] of [
+      [live, a],
+      [draft, b],
+    ]) {
+      el.textContent = String(seats);
+      el.closest(".capacity")
+        .parentElement.querySelectorAll(".seating i")
+        .forEach((seat, i) => {
+          seat.classList.toggle("vacant", i >= seats);
+        });
+    }
+    feedback.textContent = message;
+    advance.textContent = label;
+  }
+  advance.addEventListener("click", () => render((index + 1) % states.length));
+  reset.addEventListener("click", () => render(0));
+  step.hidden = false;
+}
+
 function init() {
+  document.querySelectorAll("[data-workshop]").forEach(setupWorkshop);
   document.querySelectorAll("[data-embla]").forEach(setup);
 }
 

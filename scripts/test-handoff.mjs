@@ -114,6 +114,89 @@ async function instance(kind, db, seed, check) {
   }
 }
 
+async function landingStory(browser, run) {
+  const path = `${run.server}/welcome`;
+  for (const script of [false, true]) {
+    const context = await browser.newContext({
+      javaScriptEnabled: script,
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+    });
+    try {
+      const page = await context.newPage();
+      const writes = [];
+      page.on("request", (r) => {
+        if (r.method() !== "GET") writes.push(r.method());
+      });
+      await page.goto(path, { waitUntil: "networkidle" });
+      const demo = page.getByRole("region", { name: "Workshop planner" });
+      const advance = demo.locator("[data-advance]");
+      const status = async (a, b) => {
+        assert.equal(await demo.locator("[data-live]").textContent(), String(a));
+        assert.equal(await demo.locator("[data-draft]").textContent(), String(b));
+        assert.equal(await demo.locator("code").textContent(), "/c/workshop");
+      };
+      await status(124, 140);
+      assert.equal(await advance.isVisible(), script);
+      if (!script) {
+        assert.ok(await demo.getByText(/Publishing would update/).isVisible());
+        continue;
+      }
+      for (const skin of ["editorial", "studio", "workshop", "canvas"]) {
+        await page.evaluate((s) => {
+          if (s === "editorial") document.documentElement.removeAttribute("data-skin");
+          else document.documentElement.dataset.skin = s;
+        }, skin);
+        for (const width of [320, 390, 768, 1024, 1280, 1440]) {
+          await page.setViewportSize({ width, height: 844 });
+          await page.emulateMedia({ colorScheme: width % 3 === 0 ? "dark" : "light" });
+          await page.evaluate(() => document.fonts.ready);
+          assert.ok(
+            await demo.evaluate(
+              (el) =>
+                el.scrollWidth <= el.clientWidth + 1 &&
+                document.documentElement.scrollWidth <= innerWidth,
+            ),
+            `landing overflow at ${skin} ${width}`,
+          );
+        }
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await demo.scrollIntoViewIfNeeded();
+      await page.waitForLoadState("networkidle");
+      await advance.focus();
+      await page.evaluate(() => document.fonts.ready);
+      const attempts = [];
+      page.on("request", (request) => attempts.push(new URL(request.url()).pathname));
+      for (const offline of [false, true]) {
+        await context.setOffline(offline);
+        for (const [label, a, b] of [
+          ["Review change", 124, 140],
+          ["Publish demo", 140, 140],
+          ["Restore to draft", 140, 124],
+          ["Publish restored draft", 124, 124],
+          ["Try 140 seats", 124, 140],
+        ]) {
+          assert.equal(await advance.textContent(), label);
+          if (offline) await advance.tap();
+          else await page.keyboard.press("Enter");
+          await status(a, b);
+        }
+      }
+      await demo.getByRole("button", { name: "Reset" }).click();
+      await status(124, 140);
+      await page.evaluate(
+        () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+      );
+      assert.deepEqual(attempts, []);
+      assert.deepEqual(writes, []);
+      console.log("Landing demo: 4 skins, 6 widths, static and interactive, 0 action requests");
+    } finally {
+      await context.close();
+    }
+  }
+}
 async function samples(page, { dashboard, server }) {
   const response = await page.goto(dashboard);
   assert.equal(response.status(), 200);
@@ -670,6 +753,9 @@ try {
   await instance("dev", "starter", true, async (run) => {
     assert.match(run.output, /already populated/);
     assert.equal((await (await fetch(`${run.server}/api/canvases`)).json()).total, 2);
+  });
+  await instance("built", "public", false, async (run) => {
+    await landingStory(browser, run);
   });
   await instance("built", "starter", false, async (run) => {
     await samples(page, run);

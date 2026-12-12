@@ -177,7 +177,11 @@ describe("landing page — rendered content", () => {
     ])
       expect(html).toContain(`/docs/assets/${view}.webp`);
     expect(html).not.toContain('href="/gallery"');
-    expect(html).not.toContain("data-canvas-demo");
+    expect(html).toContain("data-workshop");
+    expect(html).toContain("<b data-live>124</b>");
+    expect(html).toContain("<b data-draft>140</b>");
+    expect(html).toContain("<noscript><p>Publishing would update");
+    expect(html).toContain("hidden data-step");
     expect(html).not.toContain("Dashboards, calculators, roadmaps, and the next useful idea.");
     expect(html).toContain("Make it with AI.");
     expect(html).toContain("Each canvas is a live web page or app");
