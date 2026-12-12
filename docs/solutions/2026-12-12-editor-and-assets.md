@@ -23,3 +23,9 @@ Only view preferences live in the account and canvas scoped tab memory. Never ca
 Keep the source editor and file viewer separate from the site iframe. Flush before rendering an editable file and keep its save guard on failure. Use a hash-pinned, account-bound read for document bytes. Render Markdown tokens as inert React text and list archive metadata without extraction. Do not fetch a font, PDF engine, archive or waveform when opening a different type of file.
 
 PDF rendering observes the available width after switching panes. It cancels old work, bounds page pixels and handles one page at a time. A video frame chosen as a cover can be visible through link previews before the draft is published. Confirm on the actual captured frame and hold the confirmation lock from encoding through upload.
+
+## Image inspection
+
+Resolve literal static references against the containing file and label partial text matches separately. Open HTML through its encoded draft preview route. The published comparison requires a current manifest path and hash plus editor access. Treat expired canvases as offline. Display SVG only through an image element and bound both sides of the comparison before requesting any bytes.
+
+Drawing a native animated image to a canvas shows the first frame. Use a single decoder cursor for playback, pause and seeking where supported. Test distinct pixels in both directions. In other browsers explicitly offer the first frame.

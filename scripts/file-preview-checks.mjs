@@ -126,4 +126,61 @@ export async function filePreviewChecks(page, { server, dashboard: site }) {
   await page.locator('[aria-label="PDF page 2"] canvas').waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   console.log("Local Markdown, source, table, JSON, ZIP, font, waveform and two PDF pages passed");
+  // Two revisions, an animated GIF and an SVG with authored script. Nothing
+  // should execute on the editor origin when images appear in the gallery.
+  const svg = (color) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><circle cx="320" cy="180" r="165" fill="${color}"/><script>window.parent.postMessage("svg-executed","*")</script></svg>`;
+  await put("graphic.svg", svg("teal"));
+  await put("info.html", '<h1>Page</h1>\n<img src="./graphic.svg">');
+  const publish = await page.request.post(`${base}/publish`, { headers, data: {} });
+  assert.ok(publish.ok());
+  await put("graphic.svg", svg("red"));
+  const sharp = dashboard("sharp");
+  const frames = Buffer.alloc(64 * 64 * 3 * 2);
+  frames.fill(185, 0, 64 * 64 * 3);
+  const gif = await sharp(frames, { raw: { width: 64, height: 128, channels: 3, pageHeight: 64 } })
+    .gif({ delay: [120, 120], loop: 0 })
+    .toBuffer();
+  await put("sample.gif", gif);
+  await page.setViewportSize({ width: 1180, height: 800 });
+  await page.reload();
+  await page.evaluate(() =>
+    window.addEventListener("message", (e) => {
+      if (e.data === "svg-executed") window.svgExecuted = true;
+    }),
+  );
+  await button("Images (2)").click();
+  await button("graphic.svg").click();
+  await button("Compare live").click();
+  await page.getByRole("slider", { name: "Live and draft divider" }).fill("33");
+  await page.getByRole("img", { name: "Live version" }).evaluate((el) => el.decode());
+  await button("Dark background").click();
+  await page.getByLabel("Image zoom").selectOption("2");
+  await button("Find references").click();
+  await page.getByRole("button", { name: /info.html · Line 2/ }).click();
+  await page.locator(".cm-focused").waitFor();
+  await select("sample.gif");
+  await page.getByRole("img", { name: "sample.gif" }).evaluate((el) => el.decode());
+  if (await page.evaluate(() => "ImageDecoder" in window)) {
+    await button("Pause GIF").click();
+    const color = () =>
+      page
+        .getByLabel("GIF frame")
+        .evaluate((c) => c.getContext("2d").getImageData(1, 1, 1, 1).data[0]);
+    const paused = await color();
+    await button("Next frame").click();
+    await page.getByText(paused > 90 ? "2 / 2" : "1 / 2", { exact: true }).waitFor();
+    assert.notEqual(await color(), paused);
+    await button("Previous frame").click();
+    await page.getByText(paused > 90 ? "1 / 2" : "2 / 2", { exact: true }).waitFor();
+    assert.equal(await color(), paused);
+  } else await button("Show first frame").click();
+  await button("Play GIF").click();
+  await select("graphic.svg");
+  await button("Edit source").click();
+  await page.locator(".cm-content").waitFor();
+  assert.ok(!(await page.evaluate(() => window.svgExecuted)));
+  console.log(
+    "Image gallery, isolated SVG, published comparison, references and GIF controls passed",
+  );
 }

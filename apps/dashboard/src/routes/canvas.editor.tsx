@@ -33,6 +33,7 @@ import { DraftPreview } from "../components/DraftPreview.js";
 import { EmptyState } from "../components/EmptyState.js";
 import { Field } from "../components/Field.js";
 import { FileTree } from "../components/FileTree.js";
+import { Gallery, imageFile } from "../components/Gallery.js";
 import { IconButton } from "../components/IconButton.js";
 import { NonEditableFileView } from "../components/NonEditableFileView.js";
 import { OnPageEditor } from "../components/OnPageEditor.js";
@@ -130,12 +131,15 @@ export default function Editor() {
   return <EditorWorkspace key={id} id={id} />;
 }
 
+const ImageInspector = lazy(() =>
+  import("../components/ImageInspector.js").then((m) => ({ default: m.ImageInspector })),
+);
 const TextAsset = lazy(() =>
   import("../components/TextAsset.js").then((m) => ({ default: m.TextAsset })),
 );
 /** Route identity owns buffers and mutation callbacks, including delayed non-save writes. */
 function EditorWorkspace({ id }: { id: string }) {
-  const { data: canvas } = useCanvas(id);
+  const { data: canvas, refetch: refreshCanvas } = useCanvas(id);
   const { data: draft, isLoading, isError, refetch: refetchDraft } = useDraft(id);
   const account = useMe().data?.id;
   const workspace = useMemo(() => workspaceFor(account, id), [account, id]);
@@ -144,6 +148,7 @@ function EditorWorkspace({ id }: { id: string }) {
   const [split, setSplit] = useState(false);
   const wide = useMediaQuery("(min-width: 60rem)");
   const [selected, setSelected] = useState<string | null>(null);
+  const [gallery, setGallery] = useState(false);
   const [sourcePath, setSourcePath] = useState<string>();
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
@@ -564,6 +569,7 @@ function EditorWorkspace({ id }: { id: string }) {
     // A failed flush keeps the unsaved edit in the buffer; switching files would
     // overwrite the buffer with the next file's content and lose it for good.
     if (!(await flush())) return false;
+    if (line || !draft?.files.some((f) => f.path === path && imageFile(f))) setGallery(false);
     setSelected(path);
     setSourcePath(line ? path : undefined);
     setJump(line ? { path, line } : undefined);
@@ -660,7 +666,8 @@ function EditorWorkspace({ id }: { id: string }) {
         dirtyRef.current = false;
         uncertainWriteRef.current = false;
         setLocalDirty("clean");
-        if (replacement && isEditableFile(replacement)) await content.refetch();
+        if (replacement && isEditableFile(replacement) && sourceHash === replacement.hash)
+          await content.refetch();
       }
       setRefreshKey((k) => k + 1);
       toast("File replaced");
@@ -907,9 +914,49 @@ function EditorWorkspace({ id }: { id: string }) {
     else setMediaRetryKey((key) => key + 1);
   }
 
+  const pictures = draft.files.filter(imageFile);
+  const showingImage = !!selectedFile && imageFile(selectedFile) && (!editable || inspecting);
   const body =
     selected === null || !selectedFile ? (
       <EmptyState title="No file selected" description="Pick a file, or add one to start." />
+    ) : showingImage ? (
+      <div className="flex h-full flex-col">
+        <div className="min-h-0 flex-1">
+          <Suspense fallback={<Skeleton label="Opening image" className="h-full" />}>
+            <ImageInspector
+              key={JSON.stringify([selectedFile.path, selectedFile.hash, publishedFile?.hash])}
+              file={selectedFile}
+              id={id}
+              live={!fileIsLive || publishedFiles.isError ? undefined : publishedFile}
+              refreshLive={async () => {
+                await refreshCanvas();
+                await publishedFiles.refetch();
+              }}
+              revision={draft.updatedAt}
+              openFile={(path, line) => void openFile(path, line)}
+              canReplace={canvas?.status === "active" && !upload.isPending && !lockedOut}
+              replace={(f) => void onReplaceChosen(f)}
+            />
+          </Suspense>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-1.5">
+          <a
+            className="py-2 text-sm font-medium text-accent hover:underline"
+            href={draftAssetUrl(id, selectedFile, refreshKey)}
+            download={baseName(selected)}
+          >
+            Download file
+          </a>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={canvas?.status !== "active" || upload.isPending || !!lockedOut}
+            onClick={() => replaceInputRef.current?.click()}
+          >
+            Replace file
+          </Button>
+        </div>
+      </div>
     ) : !editable ? (
       <NonEditableFileView
         canvasId={id}
@@ -1070,7 +1117,33 @@ function EditorWorkspace({ id }: { id: string }) {
             Drop files to upload
           </p>
         ) : (
-          <FileTree files={draft.files} selected={selected} onSelect={selectFile} />
+          <>
+            {pictures.length > 0 && (
+              <div className="mb-1 flex gap-1">
+                <Button
+                  size="sm"
+                  variant={gallery ? "ghost" : "secondary"}
+                  aria-pressed={!gallery}
+                  onClick={() => setGallery(false)}
+                >
+                  All
+                </Button>
+                <Button
+                  size="sm"
+                  variant={gallery ? "secondary" : "ghost"}
+                  aria-pressed={gallery}
+                  onClick={() => setGallery(true)}
+                >
+                  Images ({pictures.length})
+                </Button>
+              </div>
+            )}
+            {gallery && pictures.length ? (
+              <Gallery id={id} files={draft.files} selected={selected} pick={selectFile} />
+            ) : (
+              <FileTree files={draft.files} selected={selected} onSelect={selectFile} />
+            )}
+          </>
         )}
       </div>
       <input
