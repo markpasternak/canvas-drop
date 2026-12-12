@@ -62,6 +62,15 @@ describe("loadConfig", () => {
     expect(() => loadConfig(devEnv({ CANVAS_DROP_DESIGN_SKIN: "neon" }))).toThrow(ConfigError);
   });
 
+  it.each(["CANVAS_DROP_BASE_URL", "CANVAS_DROP_API_BASE_URL"])(
+    "keeps credentials out of %s and its validation error",
+    (key) => {
+      const read = () =>
+        loadConfig(devEnv({ [key]: "https://member:example-pass@host.example.com" }));
+      expect(read).toThrowError(new RegExp(`${key}.*credentials`));
+      expect(read).not.toThrowError(/example-pass/);
+    },
+  );
   it("apiBaseUrl defaults to baseUrl, and is overridable for a dedicated API host", () => {
     const def = loadConfig(devEnv({ CANVAS_DROP_BASE_URL: "https://canvas.example.com" }));
     expect(def.apiBaseUrl).toBe("https://canvas.example.com");

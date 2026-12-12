@@ -111,11 +111,18 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   const [transfer, setTransfer] = useState<ImportProgress | null>(null);
   const markerRef = useRef(resume);
   const activeHandle = useRef<string | null>(null);
-  const initial =
-    search.method === "folder" || search.method === "zip"
+  const requestedMethod =
+    search.method === "workshop" || search.method === "folder" || search.method === "zip"
       ? "upload"
-      : (METHODS.find((m) => m.id === search.method)?.id ?? "paste");
-  const [method, setMethod] = useState<Method>(resume ? "upload" : (recovered?.method ?? initial));
+      : METHODS.find((m) => m.id === search.method)?.id;
+  const returningToWork = !!(recovered?.html || recovered?.upload || recovered?.pending);
+  const [method, setMethod] = useState<Method>(
+    resume
+      ? "upload"
+      : requestedMethod && !returningToWork
+        ? requestedMethod
+        : (recovered?.method ?? "paste"),
+  );
   const [title, setTitle] = useState(recovered?.title ?? "");
   const [titleEdited, setTitleEdited] = useState(recovered?.titleEdited ?? false);
   // Optional custom slug (plan 004). `slug` is the cosmetic-normalized value; `status`
@@ -284,6 +291,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   });
 
   function discardInput() {
+    if (search.method === "workshop") setMethod("upload");
     const handle = activeHandle.current;
     if (handle && pendingRef.current)
       void api
@@ -300,6 +308,8 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     setTitle("");
     setTitleEdited(false);
     setHtml("");
+    exampleRequest.current?.abort();
+    setLoadingExample(false);
     setUpload(null);
     setFolder("");
     setTarget("");
@@ -548,8 +558,41 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     navigate({ to: "/canvases/$id", params: { id }, search: deployed ? { live: true } : {} });
   }
 
+  const [loadingExample, setLoadingExample] = useState(false);
+  const exampleRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => exampleRequest.current?.abort(), []);
+  async function loadWorkshop() {
+    if (!accountId || upload || html || pendingRef.current || busyRef.current || loadingExample)
+      return;
+    const controller = new AbortController();
+    exampleRequest.current = controller;
+    setLoadingExample(true);
+    try {
+      const response = await fetch("/examples/workshop-planner.zip", {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+        redirect: "error",
+      });
+      if (!response.ok || !response.headers.get("content-type")?.startsWith("application/zip"))
+        throw new Error("Missing sample");
+      const data = await response.blob();
+      if (controller.signal.aborted || busyRef.current) return;
+      exampleRequest.current = null;
+      selectFiles([new File([data], "workshop-planner.zip", { type: "application/zip" })]);
+      if (!title && !resume) {
+        setTitle("Workshop planner");
+        setTitleEdited(true);
+      }
+    } catch {
+      if (!controller.signal.aborted)
+        setError("Couldn’t load the example. Try again or choose your own files.");
+    } finally {
+      if (!controller.signal.aborted) setLoadingExample(false);
+    }
+  }
   function selectFiles(files: File[]) {
     if (busyRef.current) return;
+    exampleRequest.current?.abort();
+    setLoadingExample(false);
     setUpload(null);
     setFolder("");
     setTarget("");
@@ -592,7 +635,11 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           title="Your canvas is ready for the API"
           description="Save your key, then publish your first version."
         />
-        <ApiSnippet result={apiResult} onDone={() => finish(apiResult.id, false)} />
+        <ApiSnippet
+          apiBaseUrl={me?.apiBaseUrl}
+          result={apiResult}
+          onDone={() => finish(apiResult.id, false)}
+        />
       </div>
     );
 
@@ -743,6 +790,17 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           )}
         </InlineNotice>
       )}
+      {search.method === "workshop" &&
+        returningToWork &&
+        (html || upload) &&
+        formKey === 0 &&
+        !resume &&
+        !pendingRef.current && (
+          <p className="text-sm text-muted" role="status">
+            You have an unfinished project here. Save it as a draft before trying the workshop, or
+            choose Discard preparation below to start over.
+          </p>
+        )}
       {resume && !pendingRef.current && (
         <section
           aria-label="Interrupted import"
@@ -807,9 +865,9 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
         </Button>
       )}
       <fieldset
-        disabled={busy || !!pendingRef.current}
+        disabled={loadingExample || busy || !!pendingRef.current}
         className="min-w-0 space-y-7 border-0 p-0"
-        aria-busy={busy}
+        aria-busy={busy || loadingExample}
       >
         <section aria-label="Creation method" className="space-y-5">
           <div className="flex flex-wrap gap-1 border-b border-border pb-2">
@@ -819,7 +877,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                 <button
                   key={m.id}
                   type="button"
-                  disabled={!!resume && m.id !== "upload"}
+                  disabled={loadingExample || (!!resume && m.id !== "upload")}
                   aria-pressed={method === m.id}
                   onClick={() => {
                     setMethod(m.id);
@@ -868,6 +926,25 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               <p className="text-sm text-muted">
                 Review your files, then publish when you’re ready. Relative paths are preserved.
               </p>
+              {search.method === "workshop" && !pendingRef.current && !upload && !html && (
+                <div className="space-y-2 border-l-2 border-accent pl-4">
+                  <h2 className="font-medium">Workshop planner</h2>
+                  <p className="text-sm text-muted">
+                    {resume
+                      ? "If you started with this example, load it again. The files must match the interrupted upload."
+                      : "Load three example files for a seat calculator. Review the files and choose Create draft to save a Restricted copy. Nothing is published."}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={!accountId || busy || loadingExample}
+                    loading={loadingExample}
+                    onClick={() => void loadWorkshop()}
+                  >
+                    Load workshop files
+                  </Button>
+                </div>
+              )}
               <FileDropOrProgress
                 draft
                 busy={busy}
@@ -982,12 +1059,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               )}
             </div>
           )}
-          {method === "api" && (
-            <ApiPathIntro
-              me={me ? { urlMode: me.urlMode, baseUrl: me.baseUrl } : undefined}
-              slug={slug.slug}
-            />
-          )}
+          {method === "api" && <ApiPathIntro apiBaseUrl={me?.apiBaseUrl} />}
         </section>
         {!resume && (
           <>
@@ -1299,20 +1371,9 @@ function CreateAudience({
   );
 }
 
-/** The "Use the API" path, surfaced as a distinct agent/script flow. Before the
- *  canvas exists we can't show a real key, so we preview the deploy shape (a
- *  placeholder id/key against the instance origin) so an agent/script author can
- *  see exactly what they'll get; creating then reveals the real one-time key. */
-function ApiPathIntro({
-  me,
-  slug,
-}: {
-  me?: { urlMode: "path" | "subdomain"; baseUrl: string };
-  slug: string;
-}) {
-  const origin = me ? new URL(me.baseUrl).origin : "https://your-instance.example";
-  const previewUrl = `${origin}/c/${slug || "<id>"}`;
-  const preview = deployCurl({ url: previewUrl, id: "<canvas-id>", apiKey: "<secret-key>" });
+/** A separate API host can serve deploys even in path mode. */
+function ApiPathIntro({ apiBaseUrl }: { apiBaseUrl?: string }) {
+  const preview = deployCurl({ apiBaseUrl, id: "$CANVAS_ID" });
   return (
     <div className="space-y-4 rounded-xl border border-border bg-surface-sunken p-4">
       <div className="space-y-1">
@@ -1332,7 +1393,8 @@ function ApiPathIntro({
         </div>
         <CodeBox value={preview} variant="block" />
         <p className="text-xs text-muted">
-          Your real canvas id and one-time key are filled in after you create the key below.
+          Creating the canvas fills in its ID. Save the one-time key separately as a CANVAS_KEY
+          secret.
         </p>
       </div>
     </div>
@@ -1340,13 +1402,15 @@ function ApiPathIntro({
 }
 
 function ApiSnippet({
+  apiBaseUrl,
   result,
   onDone,
 }: {
+  apiBaseUrl?: string;
   result: { id: string; apiKey: string; url: string };
   onDone: () => void;
 }) {
-  const snippet = deployCurl({ url: result.url, id: result.id, apiKey: result.apiKey });
+  const snippet = deployCurl({ apiBaseUrl, id: result.id });
   return (
     <div className="space-y-5">
       {/* The key is shown once, here. Navigating away forfeits it (regenerate to recover). */}
@@ -1354,7 +1418,8 @@ function ApiSnippet({
         <p className="text-sm font-semibold text-fg">Your secret key (shown once)</p>
         <CodeBox value={result.apiKey} copy copyToast="Key copied" />
         <p className="text-xs text-muted">
-          Store it now. It cannot be shown again. Lost it? Regenerate in canvas settings.
+          Store it as a CANVAS_KEY secret now. The command below uses that variable. If you lose the
+          key, regenerate it in settings.
         </p>
       </div>
       <div className="space-y-2">

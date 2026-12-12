@@ -50,7 +50,7 @@ export function registerDraftTools(
         `DRAFT_CONFLICT: ${e.message} (path=${c.path} currentHash=${c.currentHash} ` +
           `updatedBy=${c.updatedBy ?? "-"} updatedByName=${c.updatedByName ?? "-"} ` +
           `updatedAt=${c.updatedAt ?? "-"}). Re-read with get_draft / read_draft_file and ` +
-          "retry with expectedHash set to currentHash.",
+          "review the new content before retrying with its matching hash.",
       );
     }
     return failDeploy(e);
@@ -122,21 +122,23 @@ export function registerDraftTools(
       const gate = await requireRole("read_draft_file", id);
       if ("error" in gate) return gate.error;
       const cv = gate.canvas;
-      const bytes = await deps.drafts.readFile(cv, path);
-      if (!bytes) return fail(`no draft file at "${path}"`);
+      const snapshot = await deps.drafts.readFileSnapshot(cv, path);
+      if (!snapshot) return fail(`no draft file at "${path}"`);
+      const { draft, bytes } = snapshot;
       const text = isTextContentType(mimeFor(path).contentType);
       // The entry's hash + last writer ride along so a following write can carry the
       // precondition (editor-roles plan, KTD8).
-      const view = await draftViewFor(cv, await deps.drafts.getOrCreate(cv));
+      const view = await draftViewFor(cv, draft);
       const entry = view.files.find((f) => f.path === path);
+      if (!entry) return fail(`no draft file at "${path}"`);
       return ok({
         path,
         encoding: text ? "utf8" : "base64",
         content: Buffer.from(bytes).toString(text ? "utf8" : "base64"),
-        hash: entry?.hash ?? null,
-        updatedBy: entry?.updatedBy ?? null,
-        updatedByName: entry?.updatedByName ?? null,
-        updatedAt: entry?.updatedAt ?? null,
+        hash: entry.hash,
+        updatedBy: entry.updatedBy,
+        updatedByName: entry.updatedByName,
+        updatedAt: entry.updatedAt,
       });
     },
   );

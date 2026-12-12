@@ -20,6 +20,7 @@ const ME = {
   authMode: "dev",
   urlMode: "path",
   baseUrl: "http://localhost:3000",
+  apiBaseUrl: "https://deploy.example.test/team",
   orgs: [{ id: "org1", name: "Acme" }],
 };
 const CANVAS = {
@@ -134,6 +135,16 @@ afterEach(() => {
 });
 
 describe("draft-first creation and recovery", () => {
+  it("uses a new quickstart choice after leaving a blank example", async () => {
+    mockFetch();
+    const { router } = renderNew("/new?method=workshop");
+    await screen.findByRole("button", { name: "Load workshop files" });
+    await act(async () => {
+      await router.navigate({ to: "/onboarding" });
+    });
+    await userEvent.click(await screen.findByRole("button", { name: /Paste HTML/i }));
+    expect(await screen.findByLabelText("HTML")).toBeVisible();
+  });
   it("reviews the planned audience, publishes Restricted, then applies sharing", async () => {
     const calls = mockFetch();
     renderNew();
@@ -306,6 +317,33 @@ describe("draft-first creation and recovery", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create draft" }));
     await screen.findByRole("heading", { name: "Your draft is ready" });
     expect(save.mock.calls.map((c) => c[1])).toEqual(["index.html", "app.js"]);
+  });
+  it("keeps current work separate from the workshop example and makes a failed load retryable", async () => {
+    const calls = mockFetch();
+    const { router } = renderNew("/new?method=workshop");
+    const load = await screen.findByRole("button", { name: "Load workshop files" });
+    await userEvent.click(load);
+    expect(await screen.findByText(/Couldn’t load the example/)).toBeVisible();
+    expect(load).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: /Paste HTML/i }));
+    fireEvent.change(await screen.findByLabelText("HTML"), {
+      target: { value: "<h1>Keep this draft</h1>" },
+    });
+    expect(screen.queryByText("Load workshop files")).toBeNull();
+    void router.navigate({ to: "/teams" });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Keep preparation and leave" }),
+    );
+    await waitFor(() => expect(screen.queryByLabelText("HTML")).toBeNull());
+    await waitFor(() => expect(router.state.isLoading).toBe(false));
+    void router.navigate({ to: "/new", search: { method: "workshop" } });
+    expect(await screen.findByText(/You have an unfinished project/)).toBeVisible();
+    expect(await screen.findByLabelText("HTML")).toHaveValue("<h1>Keep this draft</h1>");
+    expect(screen.queryByText("Load workshop files")).toBeNull();
+    expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Discard preparation" }));
+    expect(await screen.findByRole("button", { name: "Load workshop files" })).toBeEnabled();
+    expect(router.state.location.search.method).toBe("workshop");
   });
   it("preserves folder paths and never calls live deployment endpoints", async () => {
     const calls = mockFetch();
@@ -509,5 +547,10 @@ describe("draft-first creation and recovery", () => {
       await screen.findByRole("heading", { name: "Your canvas is ready for the API" }),
     ).toBeVisible();
     expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    const cmd = screen.getByText(/curl -fsS/).textContent;
+    expect(cmd).toContain("https://deploy.example.test/team/v1/canvases/c1/deploy");
+    expect(cmd).toContain("Bearer $CANVAS_KEY");
+    expect(cmd).not.toContain(CANVAS.apiKey);
+    expect(screen.getByText(CANVAS.apiKey)).toBeVisible();
   });
 });

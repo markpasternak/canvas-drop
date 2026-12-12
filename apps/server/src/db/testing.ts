@@ -36,10 +36,14 @@ export const DIALECTS: readonly Dialect[] =
  * (each test paid a flat ~1.4s). See `makeFreshPgTestDb` for the rare test
  * that genuinely needs a virgin database.
  */
-export async function makeTestDb(dialect: Dialect): Promise<DbClient> {
+export async function makeTestDb(
+  dialect: Dialect,
+  beforeMigrate?: (db: Database.Database) => void,
+): Promise<DbClient> {
   if (dialect === "sqlite") {
     const sqlite = new Database(":memory:");
     sqlite.pragma("foreign_keys = ON");
+    beforeMigrate?.(sqlite);
     const db = drizzleSqlite(sqlite, { schema: sqliteSchema });
     const client: DbClient = {
       dialect: "sqlite",

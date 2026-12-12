@@ -114,6 +114,135 @@ async function instance(kind, db, seed, check) {
   }
 }
 
+async function landingStory(browser, run) {
+  const path = `${run.server}/welcome`;
+  for (const script of [false, true]) {
+    const context = await browser.newContext({
+      javaScriptEnabled: script,
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+    });
+    try {
+      const page = await context.newPage();
+      const writes = [];
+      page.on("request", (r) => {
+        if (r.method() !== "GET") writes.push(r.method());
+      });
+      await page.goto(path, { waitUntil: "networkidle" });
+      const demo = page.getByRole("region", { name: "Workshop planner" });
+      const advance = demo.locator("[data-advance]");
+      const status = async (a, b) => {
+        assert.equal(await demo.locator("[data-live]").textContent(), String(a));
+        assert.equal(await demo.locator("[data-draft]").textContent(), String(b));
+        assert.equal(await demo.locator("code").textContent(), "/c/workshop");
+      };
+      await status(124, 140);
+      assert.equal(await advance.isVisible(), script);
+      if (!script) {
+        assert.ok(await demo.getByText(/Publishing would update/).isVisible());
+        continue;
+      }
+      for (const skin of ["editorial", "studio", "workshop", "canvas"]) {
+        await page.evaluate((s) => {
+          if (s === "editorial") document.documentElement.removeAttribute("data-skin");
+          else document.documentElement.dataset.skin = s;
+        }, skin);
+        for (const width of [320, 390, 768, 1024, 1280, 1440]) {
+          await page.setViewportSize({ width, height: 844 });
+          await page.emulateMedia({ colorScheme: width % 3 === 0 ? "dark" : "light" });
+          await page.evaluate(() => document.fonts.ready);
+          assert.ok(
+            await demo.evaluate(
+              (el) =>
+                el.scrollWidth <= el.clientWidth + 1 &&
+                document.documentElement.scrollWidth <= innerWidth,
+            ),
+            `landing overflow at ${skin} ${width}`,
+          );
+        }
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await demo.scrollIntoViewIfNeeded();
+      await page.waitForLoadState("networkidle");
+      await advance.focus();
+      await page.evaluate(() => document.fonts.ready);
+      const attempts = [];
+      page.on("request", (request) => attempts.push(new URL(request.url()).pathname));
+      for (const offline of [false, true]) {
+        await context.setOffline(offline);
+        for (const [label, a, b] of [
+          ["Review change", 124, 140],
+          ["Publish demo", 140, 140],
+          ["Restore to draft", 140, 124],
+          ["Publish restored draft", 124, 124],
+          ["Try 140 seats", 124, 140],
+        ]) {
+          assert.equal(await advance.textContent(), label);
+          if (offline) await advance.tap();
+          else await page.keyboard.press("Enter");
+          await status(a, b);
+        }
+      }
+      await demo.getByRole("button", { name: "Reset" }).click();
+      await status(124, 140);
+      await page.evaluate(
+        () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+      );
+      assert.deepEqual(attempts, []);
+      assert.deepEqual(writes, []);
+      console.log("Landing demo: 4 skins, 6 widths, static and interactive, 0 action requests");
+    } finally {
+      await context.close();
+    }
+  }
+}
+async function importExample(page, run) {
+  const list = async () => await (await page.request.get(`${run.server}/api/canvases`)).json();
+  const initial = (await list()).total;
+  const zip = await page.request.get(`${run.server}/examples/workshop-planner.zip`);
+  assert.ok(zip.ok());
+  assert.equal(zip.headers()["content-type"], "application/zip");
+  await page.goto(`${run.dashboard}/welcome`);
+  await page.getByRole("link", { name: /Open the example in Create/ }).click();
+  const load = page.getByRole("button", { name: "Load workshop files" });
+  const title = page.getByRole("textbox", { name: /^Title/ });
+  await title.fill("Our room");
+  await load.click();
+  await page.getByRole("button", { name: "Clear selection" }).click();
+  await load.click();
+  assert.equal(await title.inputValue(), "Our room");
+  const create = page.getByRole("button", { name: "Create draft", exact: true });
+  await create.waitFor();
+  assert.equal((await list()).total, initial);
+  const upload = "**/draft/import";
+  await page.route(upload, (request) => request.abort(), { times: 1 });
+  await create.click();
+  await page.getByRole("button", { name: "Retry draft upload" }).waitFor();
+  await page.reload();
+  await page.getByText(/If you started with this example/).waitFor();
+  await load.click();
+  await page.getByRole("button", { name: "Resume draft import" }).click();
+  await page.getByRole("heading", { name: "Your draft is ready" }).waitFor();
+  const canvas = (await list()).canvases.find((c) => c.title === "Our room");
+  assert.ok(canvas);
+  const base = `${run.server}/api/canvases/${canvas.id}`;
+  const saved = await (await page.request.get(base)).json();
+  assert.equal(saved.access, "private");
+  assert.equal(saved.currentVersionId, null);
+  const draft = await (await page.request.get(`${base}/draft`)).json();
+  assert.deepEqual(draft.files.map((f) => f.path).sort(), [
+    "index.html",
+    "planner.js",
+    "workshop.css",
+  ]);
+  await page.getByRole("button", { name: "Run preview" }).click();
+  const preview = page.frameLocator('iframe[title="Draft preview"]');
+  await preview.getByLabel("Expected guests").fill("128");
+  await preview.getByText("4 over capacity").waitFor();
+  assert.equal((await list()).total, initial + 1);
+}
+
 async function samples(page, { dashboard, server }) {
   const response = await page.goto(dashboard);
   assert.equal(response.status(), 200);
@@ -596,7 +725,11 @@ async function discovery(page, run, browser) {
     const pins = other.getByRole("region", { name: "Private pins" });
     await pins.getByRole("button", { name: `Move ${second} up` }).press("Enter");
     await pins.getByRole("listitem").first().getByText(second, { exact: true }).waitFor();
-    await pins.getByRole("button", { name: `Unpin ${first}` }).press("Enter");
+    // The new order can be visible while the server refresh is
+    // pending. Keyboard press, unlike click, doesn't wait for an enabled button.
+    const unpin = pins.getByRole("button", { name: `Unpin ${first}` });
+    await unpin.and(other.locator('[aria-disabled="false"]')).waitFor();
+    await unpin.press("Enter");
     await pins.getByText(first, { exact: true }).waitFor({ state: "detached" });
   } finally {
     await other.close();
@@ -662,6 +795,29 @@ try {
   await instance("dev", "empty", false, async ({ dashboard }) => {
     await page.goto(dashboard);
     await page.getByText("Ship your first canvas").waitFor();
+    const resource = await page.request.get(
+      `${dashboard}/.well-known/oauth-protected-resource/mcp`,
+    );
+    assert.ok(resource.ok());
+    assert.match((await resource.json()).resource, /\/mcp$/);
+    await page.goto(`${dashboard}/onboarding`);
+    await page.getByRole("button", { name: "Check route" }).waitFor();
+    for (const width of [320, 390, 768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate(() => document.fonts.ready);
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        `Quickstart overflow at ${width}`,
+      );
+    }
+    await page.getByRole("button", { name: "Check route" }).click();
+    await page.getByText(/instance advertises this endpoint/).waitFor();
+    assert.equal(
+      (await page.request.get(`${dashboard}/examples/workshop-planner.zip`)).headers()[
+        "content-type"
+      ],
+      "application/zip",
+    );
   });
   await instance("dev", "starter", true, async (run) => {
     assert.match(run.output, /Seeded 3 working examples/);
@@ -670,6 +826,10 @@ try {
   await instance("dev", "starter", true, async (run) => {
     assert.match(run.output, /already populated/);
     assert.equal((await (await fetch(`${run.server}/api/canvases`)).json()).total, 2);
+  });
+  await instance("built", "public", false, async (run) => {
+    await landingStory(browser, run);
+    await importExample(page, run);
   });
   await instance("built", "starter", false, async (run) => {
     await samples(page, run);

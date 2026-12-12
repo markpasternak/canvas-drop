@@ -239,9 +239,16 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
   it("whoami returns the connected account", async () => {
     client = await makeTestDb(dialect);
     const userId = await seedUser(client, "owner@example.com");
-    const mcp = await connect(client, { userId });
+    const mcp = await connect(client, { userId }, false, {
+      ...config,
+      baseUrl: "https://ignored:unused@tools.example.com:8443/path",
+    });
     const res = await mcp.callTool({ name: "whoami", arguments: {} });
-    expect(payload(res)).toMatchObject({ id: userId, email: "owner@example.com" });
+    expect(payload(res)).toMatchObject({
+      id: userId,
+      email: "owner@example.com",
+      mcpEndpoint: "https://tools.example.com:8443/mcp",
+    });
   });
 
   it("list_canvas_connections mirrors the sanitized manager projection", async () => {
@@ -3394,6 +3401,43 @@ describe.each(DIALECTS)("MCP — draft preconditions (editor-roles plan U10) [%s
     await client?.close();
   });
 
+  it("read_draft_file keeps the reviewed hash when another editor saves during a blob read", async () => {
+    client = await makeTestDb(dialect);
+    const owner = await seedUser(client, "owner@example.com");
+    const editor = await seedUser(client, "editor@example.com");
+    const repo = canvasesRepository(client);
+    const { id } = await repo.create({ ownerId: owner, slug: "draft-ready", apiKeyHash: "k" });
+    await repo.addAllowlistEntry({
+      canvasId: id,
+      principalKind: "member",
+      userId: editor,
+      role: "editor",
+    });
+    const storage = memStorage();
+    const maker = await connect(client, { userId: owner }, false, config, storage);
+    const teammate = await connect(client, { userId: editor }, false, config, storage);
+    const path = "index.html";
+    const read = () => maker.callTool({ name: "read_draft_file", arguments: { id, path } });
+    const write = (as: Client, content: string, expectedHash: string) =>
+      as.callTool({ name: "write_draft_file", arguments: { id, path, content, expectedHash } });
+    try {
+      const saved = payload(await write(maker, "first", "none"));
+      const hash = saved.files[0].hash;
+      const get = storage.get.bind(storage);
+      vi.spyOn(storage, "get").mockImplementationOnce(async (key) => {
+        const bytes = await get(key);
+        expect(isError(await write(teammate, "second", hash))).toBe(false);
+        return bytes;
+      });
+      const reviewed = payload(await read());
+      expect(reviewed).toMatchObject({ content: "first", hash, updatedBy: owner });
+      expect(text(await write(maker, "stale", reviewed.hash))).toMatch(/^DRAFT_CONFLICT/);
+      expect(payload(await read())).toMatchObject({ content: "second", updatedBy: editor });
+    } finally {
+      await maker.close();
+      await teammate.close();
+    }
+  });
   it("unconditioned write after your own write is fine; after another user's write it is DRAFT_CONFLICT with the fields; the correct expectedHash lands; get_draft / read_draft_file return hashes", async () => {
     client = await makeTestDb(dialect);
     const owner = await seedUser(client, "owner@example.com");

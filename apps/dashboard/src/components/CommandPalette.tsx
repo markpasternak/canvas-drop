@@ -228,6 +228,13 @@ function AccountCommands({ me }: { me: ReturnType<typeof useMe> }) {
       });
     }
     list.push({
+      id: "nav-start",
+      label: "Get started",
+      keywords: "MCP agent setup quickstart",
+      icon: BookOpen,
+      run: () => void navigate({ to: "/onboarding" }),
+    });
+    list.push({
       id: "nav-docs",
       label: "Open Docs",
       keywords: "documentation help docs",

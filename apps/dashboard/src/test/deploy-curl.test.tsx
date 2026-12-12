@@ -2,48 +2,31 @@ import { describe, expect, it } from "vitest";
 import { deployCurl } from "../lib/deploy-curl.js";
 
 describe("deployCurl", () => {
-  it("targets the canvas's /v1 deploy endpoint at the URL origin (path-mode URL)", () => {
-    const snippet = deployCurl({
-      url: "https://canvas-drop.example.com/c/my-slug/",
-      id: "cnv_123",
-      apiKey: "$CANVAS_DROP_KEY",
-    });
-    // Only the origin is used — the slug path is dropped.
+  it("uses the supplied API host and path prefix and uploads a zip", () => {
+    const snippet = deployCurl({ apiBaseUrl: "https://ship.example.org:444/team/", id: "cnv_abc" });
     expect(snippet).toContain(
-      'curl -X PUT "https://canvas-drop.example.com/v1/canvases/cnv_123/deploy"',
+      'curl -fsS -X PUT "https://ship.example.org:444/team/v1/canvases/cnv_abc/deploy"',
     );
-    expect(snippet).not.toContain("/c/my-slug");
-  });
-
-  it("derives the origin from a subdomain-mode URL", () => {
-    const snippet = deployCurl({
-      url: "https://my-slug.canvas-drop.example.com/",
-      id: "cnv_abc",
-      apiKey: "$CANVAS_DROP_KEY",
-    });
-    expect(snippet).toContain(
-      'curl -X PUT "https://my-slug.canvas-drop.example.com/v1/canvases/cnv_abc/deploy"',
-    );
-  });
-
-  it("embeds the API key in the Authorization header", () => {
-    const withReal = deployCurl({
-      url: "https://x.example.com/",
-      id: "cnv_1",
-      apiKey: "cdk_live_secret",
-    });
-    expect(withReal).toContain('-H "Authorization: Bearer cdk_live_secret"');
-
-    const withPlaceholder = deployCurl({
-      url: "https://x.example.com/",
-      id: "cnv_1",
-      apiKey: "$CANVAS_DROP_KEY",
-    });
-    expect(withPlaceholder).toContain('-H "Authorization: Bearer $CANVAS_DROP_KEY"');
-  });
-
-  it("uploads the zip via --data-binary", () => {
-    const snippet = deployCurl({ url: "https://x.example.com/", id: "cnv_1", apiKey: "k" });
     expect(snippet).toContain("--data-binary @site.zip");
+    expect(snippet).toContain("Bearer $CANVAS_KEY");
+  });
+  it("keeps the existing settings variable", () => {
+    expect(
+      deployCurl({
+        apiBaseUrl: "https://deploy.example.org",
+        id: "a",
+        keyVariable: "CANVAS_DROP_KEY",
+      }),
+    ).toContain("Bearer $CANVAS_DROP_KEY");
+  });
+  it("leaves an explicit API variable if the server doesn't report the destination", () => {
+    const snippet = deployCurl({ id: "one" });
+    expect(snippet).toContain("Set CANVAS_API");
+    expect(snippet).toContain("$CANVAS_API/v1/canvases/one/deploy");
+  });
+  it("escapes a literal dollar in the configured prefix", () => {
+    expect(deployCurl({ apiBaseUrl: "https://deploy.example.org/$team", id: "one" })).toContain(
+      "/\\$team/v1/",
+    );
   });
 });

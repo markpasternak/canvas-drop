@@ -27,7 +27,7 @@ const SITE = {
   headline: "Make it with AI. Share it as a canvas.",
   /** Sub-headline beneath the H1. */
   subhead:
-    "Give your report, prototype, or app a stable link your team can open through your organization’s sign-in. Each canvas is a live web page or app, with named viewers and editors and a history of published versions.",
+    "Each canvas is a live web page or app for named viewers and editors. Publish updates at the same link.",
   /** Open-source project URL. */
   githubUrl: "https://github.com/markpasternak/canvas-drop",
   /** SEO/meta description (plain text, ≤ ~160 chars). */
@@ -143,14 +143,14 @@ const TOUR: ReadonlyArray<{ img: string; label: string; title: string; caption: 
     label: "Your workspace",
     title: "Keep your canvases within reach.",
     caption:
-      "Find the canvases you own or help edit. Open a published tool, continue a draft, or start your next canvas from HTML or uploaded files.",
+      "Search your canvases, Shared and Gallery together. Pin the tools you use most to keep them handy across devices.",
   },
   {
     img: "tour-editor",
     label: "Edit & publish",
     title: "Improve the canvas. Keep its link.",
     caption:
-      "Edit an autosaved draft while the published canvas stays available. Preview your changes, review what will go live, and publish when ready.",
+      "Edit a draft, check local links and preview it at phone or desktop widths. Compare published versions and restore one file to the draft.",
   },
   {
     img: "tour-sharing",
@@ -164,7 +164,7 @@ const TOUR: ReadonlyArray<{ img: string; label: string; title: string; caption: 
     label: "People & editors",
     title: "Invite colleagues to improve the canvas.",
     caption:
-      "Give named people and teams viewer or editor access. Editors can change files and publish updates; the owner controls ownership and deletion.",
+      "Give a person or team viewer or editor access. Check how a teammate gets access and whether another grant would still apply if you remove one.",
   },
   {
     img: "tour-capabilities",
@@ -385,6 +385,29 @@ function capabilityCard(p: (typeof BACKEND_CAPABILITIES)[number]): string {
 }
 
 /** Render the full landing page HTML. `origin` is `config.baseUrl` (for absolute OG URLs). */
+/** A local example. The fallback shows the same two states without script. */
+function workshopDemo() {
+  const seats = (capacity: number) =>
+    `<span class="seating" aria-hidden="true">${Array.from({ length: 140 }, (_, i) => `<i${i < capacity ? "" : ' class="vacant"'}></i>`).join("")}</span>`;
+  return `<section class="workshop" aria-labelledby="sample-title" data-workshop>
+   <div class="workshop-top"><h2 id="sample-title">Workshop planner</h2><span>Interactive demo</span></div>
+   <div class="workshop-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" width="17" height="17" aria-hidden="true"><path d="M10 14l4-4M7 10l-2 2a5 5 0 0 0 7 7l2-2M17 14l2-2a5 5 0 0 0-7-7l-2 2"/></svg><span class="sr-only">Example address</span><code>/c/workshop</code></div>
+   <div class="auditorium">
+    <div><h3>Alex sees</h3><span class="capacity"><b data-live>124</b> seats</span>${seats(124)}</div>
+    <div><h3>Your draft</h3><span class="capacity"><b data-draft>140</b> seats</span>${seats(140)}</div>
+   </div>
+   <div class="workshop-footer">
+    <p role="status" data-feedback>The draft adds 16 seats. Alex still sees 124 at the same link.</p>
+    <div class="demo-actions" hidden data-step>
+     <button class="btn btn-primary" type="button" data-advance>Review change</button>
+     <button type="button" class="btn btn-ghost" data-reset>Reset</button>
+    </div>
+    <noscript><p>Publishing would update Alex’s link to 140 seats. Restoring the previous file and publishing again would bring it back to 124.</p></noscript>
+    <p class="demo-note">A simulation in this tab. No sign-in or upload.</p>
+   </div>
+ </section>`;
+}
+
 export function renderLandingPage(
   origin = "",
   authMode: Config["auth"]["mode"] = "oidc",
@@ -423,14 +446,20 @@ ${siteHeader({ action: { href: cta.href, label: cta.short } })}
     <div class="wrap hero-inner">
       <div class="hero-copy">
         <h1>Make it with AI.<br><span class="accent">Share it as a canvas.</span></h1>
-      </div>
       <div class="hero-description">
         <p class="lede">${escapeHtml(SITE.subhead)}</p>
         <div class="cta-row"><a class="btn btn-primary" href="${cta.href}">${cta.label} ${arrow}</a><a class="btn btn-ghost" href="/docs/self-hosting/install">Set up your instance</a></div>
         <p class="cue">Self-hosted and MIT licensed. <a href="/docs/agents/mcp">Connect your AI agent.</a></p>
       </div>
+      </div>
+      ${workshopDemo()}
     </div>
   </section>
+  <nav class="wrap start-paths" aria-label="Get started">
+    <div><h2>Make a canvas</h2><p>Sign in and try the planner as a Restricted draft.</p><a href="/new?method=workshop">Open the example in Create ${arrow}</a></div>
+    <div><h2>Evaluate Canvas Drop</h2><p>Run a local instance and bring a working project.</p><a href="/docs/self-hosting/install">Install guide ${arrow}</a> <a href="/examples/workshop-planner.zip" download>Download the example ZIP</a></div>
+    <div><h2>Use an agent</h2><p>Connect once and check your account before sharing a draft.</p><a href="/docs/agents/mcp">Connect with MCP ${arrow}</a></div>
+  </nav>
   <section class="tour wrap" aria-label="Product walkthrough">
     <div class="carousel" data-embla aria-roledescription="carousel" aria-label="Product tour">
       <div class="tour-heading">

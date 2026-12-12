@@ -12,9 +12,18 @@ There are three ways in. Pick by what you hold.
 
 | You hold | Use | Reach |
 |---|---|---|
-| A per-canvas secret key (`cd_...`) | Deploy API at `{base}/v1/canvases/{id}/...` | that one canvas: deploy, read back, roll back, unpublish |
+| A per-canvas secret key (`cd_...`) | Deploy API at `{deploy-base}/v1/canvases/{id}/...` | that one canvas: deploy, read back, roll back, unpublish |
 | An MCP-capable host | MCP at `{base}/mcp` (OAuth 2.1, no key to paste) | every canvas the signed-in account owns or edits; full management tool surface |
 | Code running inside a canvas page | Browser SDK at `{base}/sdk/v1.js`, global `canvasdrop` | the six fixed primitives for that canvas: KV, files, AI, identity, realtime, Connections |
+
+For a **key-only client**, use the configured Deploy API base as `{deploy-base}`.
+Verify the target with `GET {deploy-base}/v1/canvases/{id}`. Send the key only
+to the trusted Deploy API. A key publishes directly and cannot edit drafts.
+
+After connecting **over MCP**, call `whoami` with `{}` and verify the account and
+`mcpEndpoint` before operating on a canvas. In draft-only work use the hash
+from `read_draft_file` as `expectedHash` in `write_draft_file`. Stop before
+publishing, deploying or sharing.
 
 Two verbs recur below. **Publish** turns the editor draft into an immutable
 version. **Deploy** (the Deploy API, `deploy_canvas`, the staged upload) publishes
@@ -26,10 +35,11 @@ directly with no draft step. Both create a new version at the same URL; the last
 1. Get a canvas and its key. A person creates the canvas on the dashboard's
    Create page with **Use the API**, or you call `create_canvas` over MCP. Either
    mints the canvas plus a one-time secret key, shown once.
-2. PUT a ZIP with `index.html` at its root:
+2. Set `CANVAS_API` to the verified Deploy API base without a trailing slash.
+   Use the `PUT` URL in `deploy.zipUpload` or Settings. The ZIP needs `index.html` at its root.
 
 ```bash
-curl -fsS -X PUT "{base}/v1/canvases/{id}/deploy" \
+curl -fsS -X PUT "$CANVAS_API/v1/canvases/{id}/deploy" \
   -H "Authorization: Bearer $CANVAS_KEY" \
   --data-binary @site.zip
 # 200 {"outcome":"published","url":"...","version":7,"versionId":"01J…","releaseId":null,"publicationToken":"9f2c…","fileCount":12,"totalBytes":348201,"warnings":[]}
@@ -38,9 +48,9 @@ curl -fsS -X PUT "{base}/v1/canvases/{id}/deploy" \
 3. Verify through the server, not the URL:
 
 ```bash
-curl -fsS "{base}/v1/canvases/{id}/files" -H "Authorization: Bearer $CANVAS_KEY"
+curl -fsS "$CANVAS_API/v1/canvases/{id}/files" -H "Authorization: Bearer $CANVAS_KEY"
 # 200 {"version":7,"fileCount":12,"files":[{"path":"index.html","size":1204,"mime":"text/html","hash":"..."}]}
-curl -fsS "{base}/v1/canvases/{id}/files?path=index.html" \
+curl -fsS "$CANVAS_API/v1/canvases/{id}/files?path=index.html" \
   -H "Authorization: Bearer $CANVAS_KEY" | sha256sum
 # the live file's raw bytes; compare the hash with what you shipped
 ```
@@ -110,7 +120,7 @@ per minute per account and request bodies to 110 MiB. An instance with
 A first session, as tool calls:
 
 ```
-whoami           {}                             -> { id, email, name, orgs, teams, isGuest }
+whoami           {}                             -> { id, email, name, mcpEndpoint, orgs, teams, isGuest }
 create_canvas    { "title": "Retro board" }     -> { id, slug, url, apiKey, deploy, ... }   apiKey is returned once
 deploy_canvas    { "id": "<id>", "files": [{ "path": "index.html", "content": "<h1>Hi</h1>" }] }
                                                 -> { outcome: "published", url, version: 1, versionId, releaseId: null, publicationToken, fileCount: 1, totalBytes, warnings: [] }

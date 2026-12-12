@@ -104,6 +104,9 @@ describe("UserMenu", () => {
   it("links to the public welcome page via 'About canvas-drop'", () => {
     renderMenu(<UserMenu me={makeMe()} />);
     fireEvent.click(screen.getByRole("button", { name: /account/i }));
+    const setup = screen.getByRole("menuitem", { name: "Get started" });
+    expect(setup).toHaveAttribute("href", "/onboarding");
+    expect(setup).toHaveAttribute("target", "_blank");
     const about = screen.getByRole("menuitem", { name: /about canvas-drop/i });
     // Real navigation to the server-rendered landing — not an SPA route.
     expect(about).toHaveAttribute("href", "/welcome");
@@ -231,7 +234,7 @@ describe("UserMenu", () => {
     expect(localStorage.getItem("canvas-drop-theme")).toBe("dark");
   });
 
-  it("orders the menu: identity header → Theme → About → Sign out", () => {
+  it("orders the menu: identity header → Theme → Get started → About → Sign out", () => {
     renderMenu(<UserMenu me={makeMe()} />);
     fireEvent.click(screen.getByRole("button", { name: /account/i }));
     const menu = screen.getByRole("menu");
@@ -239,6 +242,7 @@ describe("UserMenu", () => {
     const order = [
       text.indexOf("Mark Pasternak"), // identity header
       text.indexOf("Theme"),
+      text.indexOf("Get started"),
       text.indexOf("About canvas-drop"),
       text.indexOf("Sign out"),
     ];

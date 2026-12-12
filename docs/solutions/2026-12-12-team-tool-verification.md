@@ -131,3 +131,61 @@ Shared. Tests cover a late search, an account switch, a blocked account
 and a late mutation. A document whose identity changes stays paused.
 Only the original editor with fresh access can copy an unsaved text buffer.
 The buffer lives in memory and will not survive a full reload.
+
+## U6 · A working example from first visit through recovery
+
+The landing example simulates two versions of the same URL. Its initial
+state works without JavaScript. After page load, keyboard and touch publish,
+restore and reset made zero requests both online and offline. The checks
+cover the four skins and 320, 390, 768, 1024, 1280 and 1440 px layouts.
+The real download contains three static files. Loading it in Create does
+not save a canvas. In a separate authenticated flow we interrupted the
+upload, reloaded, selected the sample again and finished one Restricted
+draft with the chosen title, no live pointer and a working seat calculator.
+
+Run `pnpm build`, then `pnpm test:handoff`. The latter also invokes
+`pnpm test:journey`, which can be repeated independently after building.
+Use the repo's Playwright Chromium or Chrome fallback. No instance credentials
+are required. The drill uses three separate browser contexts with local
+test identities, in-memory MCP clients, captured mail, isolated storage
+and a loopback server. A new SQLite database and a populated pre-0050
+database upgraded through the normal migrations each run the drill.
+The full suite also checks the migrations on Postgres. This browser drill
+does not exercise a production sign-in provider or external gateway.
+
+- Morgan loads the planner. In the first run the browser publishes and
+  grants Alex access. The upgraded run uses MCP to publish and share.
+  Riley cannot discover the Restricted canvas or read even its title.
+- Alex finds the result in Shared, pins it and uses the calculator. Draft
+  content remains inaccessible. An MCP edit, comparison and single-file
+  restore show 124 → 140 → 124 seats at the original address. Saving to the
+  draft alone never updates Alex's page. After revocation, the link, search
+  and pins no longer expose the item.
+- The script checks the 12 README documentation links and uses the docs
+  search, `/llms.txt` and `/skill.zip`. It compares the skill table with all
+  59 registered tools. The README vote and the packaged poll run against
+  the browser SDK, including a viewer vote, owner totals and withdrawal.
+  The old search index discarded text beyond 2,000 characters, hiding
+  real tool names. Build it from the full page strings on demand.
+
+Review found three subtle interactions. A new menu choice has priority over
+an empty preparation, while real unsaved content takes priority over an
+example. The visible pin order can change before the server refresh finishes.
+Wait for the unpin action to become available before sending Enter. A test
+with a 600 ms delay confirmed this. Most importantly, read draft bytes and
+writer metadata from one immutable manifest snapshot. A test on both
+dialects interleaves a teammate save during a blob read. The original
+hash stays bound to the reviewed text, so a stale write fails.
+
+The setup check tests same-origin discovery and an authorization challenge
+without a credential or redirect. Verify the signed-in client separately
+with `whoami`. A keyed client uses the configured Deploy API address, which
+can differ from the dashboard and tenant origins. Keep one-time keys out of
+copied shell commands. Remove embedded credentials from the two public
+base URL settings before upgrading.
+
+For tour refreshes, use an isolated local instance with only synthetic
+examples. Follow the seeding steps in `scripts/screenshots.mjs`, wait for
+the 12 example covers and run `pnpm landing:screenshots --run-demo` to opt
+into the seeded calculator's sandboxed script. The eight refreshed stills
+and the 11-frame tour use actual browser output.

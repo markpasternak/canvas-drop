@@ -45,9 +45,16 @@ cp .env.example .env
 pnpm dev
 ```
 
-Open **[localhost:5173](http://localhost:5173)**. You're signed in as a local development user, with three example canvases. Open **Pricing Calculator** and move the seats slider to check your setup. SQLite and local file storage are included; no accounts or external services are needed. Keep the terminal running while you use the app.
+Open the dashboard address printed by `pnpm dev` (normally **[localhost:5173](http://localhost:5173)**). You're signed in as a local development user, with three example canvases. Open **Pricing Calculator** and move the seats slider to check your setup. SQLite and local file storage are included; no accounts or external services are needed. Keep the terminal running while you use the app.
 
-To publish your first canvas:
+Try the **Workshop planner** at [the local welcome page](http://localhost:5173/welcome).
+Review a change from 124 to 140 seats, publish it in the simulation and restore
+it. This works entirely in the page. Select **Open the example in Create**,
+then **Load workshop files** to inspect the real project before saving a
+Restricted draft. You can also [download the ZIP](http://localhost:3000/examples/workshop-planner.zip)
+on the default local instance.
+
+### Publish your first canvas
 
 1. Select **Create canvas**, then choose **Paste HTML** or **Upload files** for a folder or ZIP containing `index.html` and its assets.
 2. Review the content, set the title, workspace and audience, then select **Create draft**.
@@ -75,7 +82,10 @@ Run `docker compose down` to stop the demo while keeping its data.
 
 ## Publish from your agent or workflow
 
-Connect an MCP-compatible agent to **`https://your-instance/mcp`** and sign in with your normal account. The agent can create and publish canvases, edit drafts, manage sharing, inspect usage, and recover versions with the same role checks as the dashboard. See the [MCP setup guide](https://canvas-drop.com/docs/agents/mcp).
+Choose **Get started** in the account menu. Copy its configured MCP endpoint and
+sign in from your MCP client. Ask it to call only `whoami` with `{}`. Verify
+the account and `mcpEndpoint` before choosing a project. Use the draft-only
+prompt to review an edit before it goes live. The agent can create and publish canvases, edit drafts, manage sharing, inspect usage, and recover versions with the same role checks as the dashboard. See the [MCP setup guide](https://canvas-drop.com/docs/agents/mcp).
 
 Your instance also provides an [installable agent skill](https://canvas-drop.com/docs/agents/skill) at `/skill.zip` and an agent-readable reference at `/llms.txt`.
 

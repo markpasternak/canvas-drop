@@ -1,9 +1,12 @@
 import { type Config, loadConfig } from "@canvas-drop/shared";
+import { strFromU8, unzipSync } from "fflate";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { SESSION_COOKIE } from "../auth/session.js";
+import { normalizeEntryPath } from "../deploy/validate.js";
 import { landingGate, landingResponse, renderLandingPage } from "./landing-page.js";
 import type { AppEnv } from "./types.js";
+import { workshopDownload, workshopFiles } from "./workshop.js";
 
 const oidc: Config = loadConfig({
   CANVAS_DROP_AUTH_MODE: "oidc",
@@ -25,6 +28,21 @@ const proxy: Config = loadConfig({
   CANVAS_DROP_TRUSTED_PROXY_IPS: "10.0.0.1",
 });
 
+it("provides an isolated workshop download with an explicit authenticated import path", async () => {
+  const html = renderLandingPage("https://x.com", "oidc", false);
+  expect(html).toContain('href="/new?method=workshop"');
+  expect(html).toContain('href="/examples/workshop-planner.zip"');
+  const res = workshopDownload();
+  expect(res.headers.get("content-disposition")).toContain("attachment");
+  const files = unzipSync(new Uint8Array(await res.arrayBuffer()));
+  expect(Object.keys(files).sort()).toEqual(["index.html", "planner.js", "workshop.css"]);
+  for (const [path, data] of Object.entries(files)) {
+    expect(normalizeEntryPath(path)).toBe(path);
+    const text = strFromU8(data);
+    expect(text).toBe(workshopFiles[path as keyof typeof workshopFiles]);
+    expect(text).not.toMatch(/https?:|fetch\(|localStorage|document\.cookie|cd_secret/i);
+  }
+});
 describe("landing page design skin", () => {
   it("omits data-skin for the default editorial skin (matches the SPA's attribute-free default)", () => {
     const html = renderLandingPage("https://x.com", "oidc", false);
@@ -177,7 +195,11 @@ describe("landing page — rendered content", () => {
     ])
       expect(html).toContain(`/docs/assets/${view}.webp`);
     expect(html).not.toContain('href="/gallery"');
-    expect(html).not.toContain("data-canvas-demo");
+    expect(html).toContain("data-workshop");
+    expect(html).toContain("<b data-live>124</b>");
+    expect(html).toContain("<b data-draft>140</b>");
+    expect(html).toContain("<noscript><p>Publishing would update");
+    expect(html).toContain("hidden data-step");
     expect(html).not.toContain("Dashboards, calculators, roadmaps, and the next useful idea.");
     expect(html).toContain("Make it with AI.");
     expect(html).toContain("Each canvas is a live web page or app");

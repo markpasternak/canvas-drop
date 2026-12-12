@@ -75,6 +75,7 @@ import { securityHeadersMiddleware } from "./http/security-headers.js";
 import { smallFormLimit } from "./http/small-form.js";
 import { publishedSocialHtml, socialPreview } from "./http/social-preview.js";
 import type { AppEnv } from "./http/types.js";
+import { workshopDownload } from "./http/workshop.js";
 import { inviteService } from "./invites/service.js";
 import type { Logger } from "./log/logger.js";
 import { requestLogger } from "./log/middleware.js";
@@ -363,6 +364,7 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
   const platform = new Hono<AppEnv>();
   platform.route("/", brandAssetRoutes());
   platform.route("/", legalRoutes(deps.config, { skin: () => settingsSvc.effectiveDesignSkin() }));
+  platform.get("/examples/workshop-planner.zip", () => workshopDownload());
   // `/welcome`: unlike `/` (session-branched by `landingGate`) this ALWAYS renders
   // the landing, so the in-app "About" link + the post-logout redirect can reach it.
   platform.get("/welcome", async (c) =>
@@ -686,6 +688,8 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
   app.route(
     "/api/me",
     meRoutes({
+      apiBaseUrl: deps.config.apiBaseUrl,
+      mcpEnabled: deps.config.mcp.enabled,
       authMode: deps.config.auth.mode,
       urlMode: deps.config.urlMode,
       baseUrl: deps.config.baseUrl,

@@ -1,17 +1,32 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/Toast.js";
 import { ThemeProvider } from "../lib/theme.js";
 import { routeTree } from "../router.js";
 
-function renderOnboarding() {
+function renderOnboarding(endpoint?: string | null, resource?: string, routed = true) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response("{}", { status: 200, headers: { "content-type": "application/json" } }),
+    vi.fn(async (path: string) =>
+      path === "/mcp" && routed
+        ? new Response("", {
+            status: 401,
+            headers: {
+              "www-authenticate":
+                'Bearer resource_metadata="https://tools.example.test/.well-known/oauth-protected-resource/mcp"',
+            },
+          })
+        : new Response(
+            JSON.stringify(
+              path.startsWith("/.well-known/")
+                ? { resource }
+                : { id: "account", mcpEndpoint: endpoint },
+            ),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
     ),
   );
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -50,6 +65,56 @@ describe("onboarding — on-brand structure (U20)", () => {
     expect(paths.className).toMatch(/bg-surface/);
   });
 
+  it("reports a missing route even when metadata exists", async () => {
+    const url = "https://tools.example.test/mcp";
+    renderOnboarding(url, url, false);
+    await userEvent.click(await screen.findByText("Check route"));
+    expect(await screen.findByText(/Couldn’t verify this route/)).toBeVisible();
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.some(
+          ([path, options]) =>
+            path === "/mcp" && options?.credentials === "omit" && options?.redirect === "error",
+        ),
+    ).toBe(true);
+  });
+  it("distinguishes an instance with MCP disabled", async () => {
+    renderOnboarding(null);
+    expect(await screen.findByText(/MCP is turned off/)).toBeVisible();
+    expect(screen.queryByText("Copy endpoint")).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "Member quickstart" }).querySelectorAll("li"),
+    ).toHaveLength(3);
+  });
+  it.each([true, false])(
+    "verifies the configured endpoint against advertised metadata (matches %s)",
+    async (matches) => {
+      const url = "https://tools.example.test/mcp";
+      renderOnboarding(url, matches ? url : "https://other.invalid/mcp");
+      await userEvent.click(await screen.findByText("Check route"));
+      expect(
+        await screen.findByText(matches ? /instance advertises/ : /Couldn’t verify this route/),
+      ).toBeVisible();
+      expect(screen.getByText(url)).toBeVisible();
+      expect(screen.getByText(/Call only whoami/)).toBeVisible();
+      expect(
+        vi
+          .mocked(fetch)
+          .mock.calls.some(
+            ([path, options]) =>
+              path === "/.well-known/oauth-protected-resource/mcp" &&
+              options?.credentials === "omit",
+          ),
+      ).toBe(true);
+      await userEvent.click(screen.getByText("Review a draft-only prompt"));
+      const prompt = screen.getByText(/Call whoami first/).textContent;
+      expect(prompt).toContain("expectedHash");
+      expect(prompt).toContain("exact hash returned with the content I reviewed");
+      expect(prompt).not.toContain("cd_secret");
+      expect(prompt).not.toContain(url);
+    },
+  );
   it("offers agent connection, paste and upload with optional API details", async () => {
     renderOnboarding();
     expect(await screen.findByRole("button", { name: /paste/i })).toBeInTheDocument();
@@ -58,6 +123,13 @@ describe("onboarding — on-brand structure (U20)", () => {
       "href",
       "/docs/agents/mcp",
     );
-    expect(screen.getByText(/Deploy from a script or CI/)).toBeVisible();
+    await userEvent.click(screen.getByText(/Deploy from a script or CI/));
+    expect(screen.getByRole("link", { name: "Deploy API address" })).toHaveAttribute(
+      "href",
+      "/docs/api/deploy-api",
+    );
+    const snippet = screen.getByText(/curl -fsS/).textContent;
+    expect(snippet).toContain("$CANVAS_API/v1/canvases/$CANVAS_ID/deploy");
+    expect(snippet).toContain("Bearer $CANVAS_KEY");
   });
 });

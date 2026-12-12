@@ -1,22 +1,18 @@
-/** The canonical "deploy with the API" curl command, shared by the create flow
- *  (which has the real secret key, shown once) and the canvas settings view
- *  (which can never re-show the key, so it passes a placeholder). Keeping a single
- *  builder means the two surfaces can't drift. */
+/** Public Deploy API from /api/me. A canvas URL can be on a tenant host.
+ * For older servers keep the API variable explicit. Never copy a key as code. */
 export function deployCurl({
-  url,
+  apiBaseUrl,
   id,
-  apiKey,
+  keyVariable = "CANVAS_KEY",
 }: {
-  /** Any canvas URL — only its origin is used for the API endpoint. */
-  url: string;
+  apiBaseUrl?: string;
   id: string;
-  /** The live key in the create flow; a placeholder like `$CANVAS_DROP_KEY` in settings. */
-  apiKey: string;
+  keyVariable?: "CANVAS_KEY" | "CANVAS_DROP_KEY";
 }): string {
-  return `# Ships static files only. To use the browser SDK, first enable Backend +
-# the capabilities you need (kv, files, ai, realtime) in the canvas's Backend tab —
-# the deploy key can't toggle them.
-curl -X PUT "${new URL(url).origin}/v1/canvases/${id}/deploy" \\
-  -H "Authorization: Bearer ${apiKey}" \\
+  const base = apiBaseUrl?.replace(/\/$/, "").replace(/[`"$\\]/g, "\\$&") || "$CANVAS_API";
+  return `${apiBaseUrl ? "" : "# Set CANVAS_API to your Deploy API base URL first.\n"}# Publish static files from site.zip. Set ${keyVariable} from your secret store.
+# Configure any SDK capabilities separately in the Backend tab.
+curl -fsS -X PUT "${base}/v1/canvases/${id}/deploy" \\
+  -H "Authorization: Bearer $${keyVariable}" \\
   --data-binary @site.zip`;
 }

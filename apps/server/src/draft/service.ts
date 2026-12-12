@@ -308,19 +308,30 @@ export function draftService(deps: DraftServiceDeps) {
         });
       return { revision: saved.updatedAt, added };
     },
+    /** Keep the manifest that selected the immutable blob. Loading the draft
+     * again after storage.get could pair older bytes with a newer writer/hash. */
+    async readFileSnapshot(
+      canvas: Canvas,
+      path: string,
+      expectedHash?: string,
+    ): Promise<{ draft: Draft; bytes: Uint8Array } | null> {
+      const draft = await deps.drafts.getByCanvas(canvas.id);
+      const entry =
+        draft && Object.hasOwn(draft.manifest as Manifest, path)
+          ? (draft.manifest as Manifest)[path]
+          : undefined;
+      if (!draft || !entry || (expectedHash !== undefined && entry.hash !== expectedHash))
+        return null;
+      const bytes = await deps.storage.get(blobKey(canvas.id, entry.hash));
+      return bytes ? { draft, bytes } : null;
+    },
     /** Read a draft file's bytes, or null if the path isn't in the draft (R13 raw read). */
     async readFile(
       canvas: Canvas,
       path: string,
       expectedHash?: string,
     ): Promise<Uint8Array | null> {
-      const draft = await deps.drafts.getByCanvas(canvas.id);
-      const entry =
-        draft && Object.hasOwn(draft.manifest as Manifest, path)
-          ? (draft.manifest as Manifest)[path]
-          : undefined;
-      if (!entry || (expectedHash !== undefined && entry.hash !== expectedHash)) return null;
-      return deps.storage.get(blobKey(canvas.id, entry.hash));
+      return (await service.readFileSnapshot(canvas, path, expectedHash))?.bytes ?? null;
     },
 
     /**
