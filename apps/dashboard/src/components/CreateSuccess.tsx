@@ -33,14 +33,14 @@ export function CreateSuccess({
       <div className="space-y-4">
         <CodeBox value={result.url} copy copyLabel="Copy link" copyToast="Canvas link copied" />
         <div className="flex flex-wrap items-center gap-5 text-sm">
-          <Button onClick={onDone}>{result.shareFailed ? "Check sharing" : "Go to canvas"}</Button>
+          <Button onClick={onDone}>{result.shareFailed ? "Check sharing" : "Manage canvas"}</Button>
           <a
             href={result.url}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 font-medium text-accent hover:underline"
           >
-            Open canvas <ArrowSquareOut size={16} aria-label="in a new tab" />
+            Open live canvas <ArrowSquareOut size={16} aria-label="in a new tab" />
           </a>
           <a
             href={`/canvases/${result.id}/share`}

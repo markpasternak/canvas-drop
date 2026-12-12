@@ -149,12 +149,14 @@ export function FileDrop({
  * the progress bar. Both the create flow and the redeploy dialog use this, so
  * the busy↔idle swap lives in one place. */
 export function FileDropOrProgress({
+  draft = false,
   busy,
   pct,
   variant,
   label,
   onFiles,
 }: {
+  draft?: boolean;
   busy: boolean;
   pct: number | null;
   variant: "folder" | "zip";
@@ -162,7 +164,7 @@ export function FileDropOrProgress({
   onFiles: (files: File[]) => void;
 }) {
   return busy ? (
-    <DeployProgress pct={pct} />
+    <DeployProgress pct={pct} draft={draft} />
   ) : (
     <FileDrop label={label} variant={variant} busy={busy} onFiles={onFiles} />
   );
@@ -170,19 +172,26 @@ export function FileDropOrProgress({
 
 /** Deploy progress: a real upload bar (0–100% of bytes sent), then an
  * indeterminate "finishing" pulse while the server extracts/publishes. */
-export function DeployProgress({ pct }: { pct: number | null }) {
+export function DeployProgress({ pct, draft = false }: { pct: number | null; draft?: boolean }) {
   const uploading = pct !== null && pct < 100;
   return (
     <div className="space-y-3 py-3" aria-live="polite">
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium text-fg">
-          {uploading ? "Uploading files..." : "Finishing deploy..."}
+          {draft
+            ? uploading
+              ? "Saving draft files…"
+              : "Checking saved draft…"
+            : uploading
+              ? "Uploading files..."
+              : "Finishing deploy..."}
         </span>
         {uploading && <span className="font-mono text-xs text-muted">{pct}%</span>}
       </div>
       <div
         className="h-1.5 w-full overflow-hidden rounded-full bg-border"
         role="progressbar"
+        aria-label={draft ? "Draft upload" : "Deployment"}
         aria-valuenow={uploading ? (pct ?? 0) : undefined}
         aria-valuemin={0}
         aria-valuemax={100}
@@ -196,9 +205,11 @@ export function DeployProgress({ pct }: { pct: number | null }) {
         />
       </div>
       <p className="text-xs text-muted">
-        {uploading
-          ? "Sending your files to the server."
-          : "Extracting and publishing your canvas. Almost there."}
+        {draft
+          ? "Your draft stays unpublished until you review and publish it."
+          : uploading
+            ? "Sending your files to the server."
+            : "Extracting and publishing your canvas. Almost there."}
       </p>
     </div>
   );

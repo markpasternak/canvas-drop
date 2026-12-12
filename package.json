@@ -20,11 +20,12 @@
   },
   "scripts": {
     "dev": "node --env-file-if-exists=.env scripts/dev.mjs",
-    "dev:fresh": "pnpm reset:data && pnpm seed:canvases && pnpm dev",
+    "dev:fresh": "pnpm reset:data && pnpm dev",
     "dev:stop": "node scripts/dev-stop.mjs",
     "dev:restart": "node scripts/dev-stop.mjs && node --env-file-if-exists=.env scripts/dev.mjs",
     "build": "pnpm -r build",
     "test": "node scripts/test-runner.mjs full",
+    "test:handoff": "node scripts/test-handoff.mjs",
     "test:watch": "vitest",
     "test:sqlite": "node scripts/test-runner.mjs root --dialect sqlite",
     "test:pg": "node scripts/test-runner.mjs root --dialect postgres",

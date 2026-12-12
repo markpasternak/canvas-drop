@@ -218,7 +218,7 @@ catch the subclass you care about.
 | `INVALID_BODY` | 400 | `CanvasdropError` | the request was not multipart, or the `file` field was missing or not a `File` |
 | `NOT_FOUND` | 404 | `NotFoundError` | `delete` with an id that is not a file of this canvas |
 | `CAPABILITY_DISABLED` | 403 | `CapabilityDisabledError` | the **File storage** toggle or the canvas backend is off |
-| `STATIC_ONLY` | 403 | `CanvasdropError` | the canvas is on the **Public link** rung and the caller is not the owner or an editor |
+| `STATIC_ONLY` | 403 | `CanvasdropError` | the caller relies on **Public link** access alone |
 | `RATE_LIMITED` | 429 | `CanvasdropError` | the per-viewer runtime rate limit was hit; the response carries `Retry-After` |
 
 Notes:
@@ -228,8 +228,7 @@ Notes:
   conflict, not the 429 that `QUOTA_EXCEEDED` means for AI spend.
 - `CapabilityDisabledError` exposes the server's repair hint as `err.hint`, and
   `err.message` is that hint when the server sends one.
-- On a **Public link** canvas every primitive is refused for non-owners; only
-  the owner and the canvas's editors reach `canvasdrop.files` there.
+- Files requires more than a public link. [Direct and team access](/docs/authoring/sharing#public-links) still applies.
 
 ```js
 try {

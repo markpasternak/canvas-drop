@@ -228,7 +228,7 @@ Every method rejects with a `CanvasdropError` subclass; branch on `err.code`
 | `set(key, null)` or a non-finite `by` | `INVALID_BODY` | 400 | `CanvasdropError` |
 | Too many calls this minute | `RATE_LIMITED` | 429 | `CanvasdropError` |
 | KV toggle off, or the canvas backend off | `CAPABILITY_DISABLED` | 403 | `CapabilityDisabledError`; `err.message` carries the server's hint |
-| Public link canvas, caller is not the owner or an editor | `STATIC_ONLY` | 403 | `CanvasdropError`; public canvases are static-only and every primitive is refused |
+| Caller relies on Public link access alone | `STATIC_ONLY` | 403 | `CanvasdropError`. Public visitors cannot use KV. |
 | Password-protected canvas, gate not passed | `PASSWORD_REQUIRED` | 403 | `CanvasdropError`; the owner and editors never see it |
 | Viewer's session has ended | `NOT_AUTHENTICATED` | 401 | `NotAuthenticatedError` in `dev` and `proxy` auth modes; in `oidc` mode the gateway redirects to sign-in instead. Either way, reload the page |
 

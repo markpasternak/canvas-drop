@@ -77,10 +77,8 @@ function CanvasCapabilities({ id }: { id: string }) {
     toast(err instanceof ApiError ? err.hint : "Couldn't save", "error");
 
   const backendOn = canvas.backendEnabled;
-  // A public_link canvas serves static files only — every primitive is refused for
-  // public visitors (R17). Backend may still be on (it works for the owner/admins),
-  // so warn rather than block: the combination is valid but surprising.
-  const publicBackendInert = canvas.access === "public_link" && backendOn;
+  // A direct or team grant can still admit an interactive viewer.
+  const publicLinkWithBackend = canvas.access === "public_link" && backendOn;
 
   if (!backendOn && !policyDirty)
     return (
@@ -142,12 +140,11 @@ function CanvasCapabilities({ id }: { id: string }) {
           </a>{" "}
           for the client API.
         </div>
-        {publicBackendInert && (
+        {publicLinkWithBackend && (
           <InlineNotice tone="warning" className="py-2 text-xs">
-            This canvas is shared as a public link, which serves static files only. The backend
-            primitives below run only for the canvas owner and editors. Public-link viewers have
-            static access, except for a Connection grant explicitly opened to public visitors by an
-            administrator.
+            Public-link viewers have static access by default. An admin can also grant public access
+            to a specific Connection. People and teams on your access list keep their own
+            permissions.
           </InlineNotice>
         )}
         <Toggle

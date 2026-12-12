@@ -322,10 +322,12 @@ describe("capabilities tab", () => {
     expect(await screen.findByText("Always on")).toBeInTheDocument();
   });
 
-  it("warns that backend is inert when a public_link canvas has backend enabled", async () => {
+  it("distinguishes public access from people and teams with grants", async () => {
     mockFetch({ "GET /api/canvases/c1": () => json({ ...ON, access: "public_link" }) });
     renderCapabilities();
-    expect(await screen.findByText(/Public-link viewers have static access/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Public-link viewers have static access/i)).toHaveTextContent(
+      /People and teams on your access list keep their own permissions/i,
+    );
   });
 
   it("does NOT show the public-backend warning on a non-public canvas", async () => {

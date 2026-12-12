@@ -34,7 +34,7 @@ One choice per canvas, stored as `access` (default `private`). The people and te
 | --- | --- | --- |
 | **Restricted** (`private`) | Nobody beyond the owner, the editors, and the people and teams on the list. With nobody added, that is just you. | Full (whatever the Backend tab enables), for everyone admitted. |
 | **Whole org** (`whole_org`) | Any signed-in member with the link. | Full, for members. |
-| **Public link** (`public_link`) | Anyone with the URL, no sign-in, while the instance switch is on and the owner's account may publish publicly. | **None** for the public: static files only. People on the list keep full access. |
+| **Public link** (`public_link`) | Anyone with the URL, no sign-in, while the instance switch is on and the owner's account may publish publicly. | Only explicitly approved [public Connections](/docs/sdk/connections#public-connections-opt-in) for public visitors. The list still applies. |
 
 Two legacy values, `specific_people` and `team`, are still accepted and stored by the API for compatibility. They are aliases of `private`: the dashboard shows them as **Restricted**, and the server treats all three identically. Nothing you set through the dashboard writes them.
 
@@ -132,14 +132,16 @@ Members find a team-shared canvas under **Shared** right away (or through `list_
 
 Both live under **Protection** and apply on top of any General-access choice:
 
-- **Password**: non-owners who can open the canvas are prompted before it loads, the people and teams on the list included. The password is stored as an argon2id hash and cannot be shown again; **Generate** produces one you can copy. Owners and editors are never prompted; a non-owner admin is.
-- **Share expiry**: set a timestamp and access auto-revokes when it passes. The tab shows a countdown, then an expired notice; non-owners get a 404 until you clear or extend it.
+- **Password**: viewers with access are prompted before it loads, the people and teams on the list included. The password is stored as an argon2id hash and cannot be shown again; **Generate** produces one you can copy. Owners and editors are never prompted. Admin status alone gives no exemption.
+- **Share expiry**: set a timestamp and access auto-revokes when it passes. The tab shows a countdown, then an expired notice; viewers get a 404 until you clear or extend it.
 
 A canvas with a password cannot be listed in the gallery. Setting a password always un-lists the canvas, turns off its template setting, and clears its tags, whether or not it was listed at the time.
 
 ## Public links
 
-**Public link** lets anyone with the URL view the canvas with no sign-in, **static-only**: the page and its files serve, while every backend primitive (KV, files, AI, identity, realtime, Connections) is refused for public visitors, so the open internet never touches your org's spend, stored data, or granted outbound authority. Signed-in members hitting a public-link canvas are static-only too; only the owner and editors get full content.
+Visitors relying on **Public link** can view the page and its assets. Signing in alone gives them the same access. An administrator can explicitly approve [public Connections](/docs/sdk/connections#public-connections-opt-in) for this canvas. Other backend features, including identity, stay closed to public visitors.
+
+Owners, editors and people with direct or team access keep their own permissions. The canvas’s enabled features and resource policies still apply.
 
 Two switches govern it:
 

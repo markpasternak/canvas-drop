@@ -139,9 +139,11 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   const [error, setError] = useState<string | null>(
     recovered?.pending ? "Your upload is unfinished. Retry to continue the saved draft." : null,
   );
-  // Upload progress: null = not uploading; 0-100 = % of bytes sent (100 = sent,
-  // server now extracting/publishing).
+  // Draft progress counts acknowledged files. A completed upload is still private.
   const [progress, setProgress] = useState<number | null>(null);
+  const [resumeTime, setResumeTime] = useState<Date | null>(null);
+  const uploadController = useRef<AbortController | null>(null);
+  useEffect(() => () => uploadController.current?.abort(), []);
 
   const [revealed, setRevealed] = useState<PublishedCanvasResult | null>(null);
   const [apiResult, setApiResult] = useState<{ id: string; apiKey: string; url: string } | null>(
@@ -194,6 +196,10 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     saveBeforeLeave: async () => completedRef.current,
   });
   useEffect(() => {
+    // Successful completion replaces the preparation dialog. Resolve pending navigation too.
+    if (completedRef.current && blocker.status === "blocked") blocker.reset?.();
+  }, [blocker]);
+  useEffect(() => {
     if (completedRef.current) return;
     writeCreateRecovery(accountId, {
       method,
@@ -244,9 +250,43 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
       return;
     }
     busyRef.current = true;
+    const controller = new AbortController();
+    uploadController.current = controller;
+    const { signal } = controller;
+    // Only replay reads and conditional file writes after an explicit throttle.
+    // Never replay creation, an ambiguous network error, or a publish. A second
+    // rejection of this same operation goes through normal manual recovery.
+    async function withCooldown<T>(request: () => Promise<T>): Promise<T> {
+      signal.throwIfAborted();
+      try {
+        return await request();
+      } catch (err) {
+        if (!(err instanceof ApiError) || !err.retryAfterSeconds) throw err;
+        signal.throwIfAborted();
+        const delay = err.retryAfterSeconds * 1000;
+        setResumeTime(new Date(Date.now() + delay));
+        try {
+          await new Promise<void>((resolve, reject) => {
+            const stop = () => {
+              window.clearTimeout(timer);
+              reject(new Error("Upload paused. Resume when you’re ready."));
+            };
+            const timer = window.setTimeout(() => {
+              signal.removeEventListener("abort", stop);
+              resolve();
+            }, delay);
+            signal.addEventListener("abort", stop, { once: true });
+          });
+        } finally {
+          setResumeTime(null);
+        }
+        signal.throwIfAborted();
+        return request();
+      }
+    }
     setBusy(true);
     setError(null);
-    setProgress(0);
+    setProgress(Math.floor(((pendingRef.current?.next ?? 0) * 100) / files.length));
     try {
       if (!pendingRef.current) {
         const canvas = await api.createCanvas({
@@ -262,7 +302,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
         const file = pending.files[pending.next];
         if (!file) continue;
         if (pending.uncertain) {
-          const current = await api.getDraft(pending.canvas.id);
+          const current = await withCooldown(() => api.getDraft(pending.canvas.id));
           const existing = current.files.find((entry) => entry.path === file.path);
           if (existing) {
             const hash = Array.from(
@@ -274,16 +314,19 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                 `${file.path} changed in the saved draft. Open it to compare before replacing anything.`,
               );
             pending.uncertain = false;
-            setProgress(Math.round(((pending.next + 1) / pending.files.length) * 100));
+            setProgress(Math.floor(((pending.next + 1) * 100) / pending.files.length));
             continue;
           }
         }
         pending.uncertain = true;
-        await api.uploadDraftFile(pending.canvas.id, file.path, file.body, "none");
+        await withCooldown(() =>
+          api.uploadDraftFile(pending.canvas.id, file.path, file.body, "none"),
+        );
         pending.uncertain = false;
-        setProgress(Math.round(((pending.next + 1) / pending.files.length) * 100));
+        setProgress(Math.floor(((pending.next + 1) * 100) / pending.files.length));
       }
-      const draft = await api.getDraft(pending.canvas.id);
+      const draft = await withCooldown(() => api.getDraft(pending.canvas.id));
+      signal.throwIfAborted();
       completedRef.current = true;
       clearCreateRecovery();
       setPrepared({ canvas: pending.canvas, draft });
@@ -292,6 +335,8 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
       setProgress(null);
     } catch (err) {
       fail(err);
+    } finally {
+      uploadController.current = null;
     }
   }
 
@@ -438,8 +483,8 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
             <div>
               <dt className="text-xs text-muted">Content</dt>
               <dd className="text-sm">
-                {prepared.draft.files.length} files ·{" "}
-                <code>{prepared.draft.entry?.path ?? "No entry page"}</code>
+                {prepared.draft.files.length} {prepared.draft.files.length === 1 ? "file" : "files"}{" "}
+                · <code>{prepared.draft.entry?.path ?? "No entry page"}</code>
               </dd>
             </div>
             <div>
@@ -521,7 +566,8 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           {error}
           {pendingRef.current && (
             <p className="mt-2">
-              The canvas exists as an unpublished draft. Retry the upload here, or{" "}
+              Confirmed {pendingRef.current.next} of {pendingRef.current.files.length} files in the
+              unpublished draft. Retry here or{" "}
               <a className="underline" href={`/canvases/${pendingRef.current.canvas.id}/editor`}>
                 open the saved draft
               </a>{" "}
@@ -529,6 +575,18 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
             </p>
           )}
         </InlineNotice>
+      )}
+      {resumeTime && pendingRef.current && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="status" className="text-sm text-fg">
+            Saved {pendingRef.current.next} of {pendingRef.current.files.length} files. Waiting for
+            the server’s request limit to reset. Upload resumes at {resumeTime.toLocaleTimeString()}
+            .
+          </p>
+          <Button variant="secondary" onClick={() => uploadController.current?.abort()}>
+            Pause upload
+          </Button>
+        </div>
       )}
       {meQuery.isError && (
         <InlineNotice tone="danger" role="alert">
@@ -597,6 +655,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                 Review your files, then publish when you’re ready. Relative paths are preserved.
               </p>
               <FileDropOrProgress
+                draft
                 busy={busy}
                 pct={progress}
                 label="Drop files, a folder, or one ZIP here"
@@ -612,7 +671,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                     <p className="text-sm font-medium">
                       {upload.kind === "zip"
                         ? "ZIP archive ready"
-                        : `${upload.files.length} files ready`}{" "}
+                        : `${upload.files.length} ${upload.files.length === 1 ? "file" : "files"} ready`}{" "}
                       <span className="font-normal text-muted">
                         ·{" "}
                         {Math.max(
@@ -634,9 +693,11 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                     ))}
                   </ul>
                   <p className="text-xs text-muted">
-                    {upload.kind === "zip"
-                      ? "The archive will be checked and unpacked into an unpublished draft."
-                      : "Files are staged here. Nothing has been uploaded yet."}{" "}
+                    {busy || pendingRef.current
+                      ? "Keep this tab open until your draft is ready."
+                      : upload.kind === "zip"
+                        ? "The archive will be checked and unpacked into an unpublished draft."
+                        : "Files are staged here. Nothing has been uploaded yet."}{" "}
                     Preview the draft before publishing. Files stay in this tab only until uploaded.
                   </p>
                 </section>
@@ -787,14 +848,13 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
         open={blocker.status === "blocked"}
         onClose={() => blocker.reset?.()}
         title="Leave this preparation?"
-        dismissable={!busy}
       >
         <p className="text-sm text-muted">
           Your title, HTML and selected files stay in this tab until you return. Passwords are
           cleared. Reloading or closing the tab loses this unsaved preparation.
         </p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" disabled={busy} onClick={() => blocker.reset?.()}>
+          <Button variant="secondary" onClick={() => blocker.reset?.()}>
             Keep preparing
           </Button>
           <Button
@@ -1016,7 +1076,7 @@ function ApiSnippet({
         </div>
         <CodeBox value={snippet} variant="block" />
       </div>
-      <Button onClick={onDone}>Go to canvas</Button>
+      <Button onClick={onDone}>Manage canvas</Button>
     </div>
   );
 }

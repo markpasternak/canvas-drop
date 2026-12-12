@@ -31,7 +31,7 @@ canvas-drop works well when you have a browser-based tool that people need to us
 
 A **canvas** is a set of HTML, CSS, JavaScript, and asset files. Plain HTML works; so does the output of a frontend build. Build in your existing tools, then publish the files. canvas-drop serves them as they are, with optional backend capabilities through its SDK.
 
-For apps that need their own server code, build jobs, or database schema, use an application hosting platform. canvas-drop runs static files and a fixed set of backend capabilities. Public-link visitors receive static content only.
+For apps that need their own server code, build jobs, or database schema, use an application hosting platform. canvas-drop runs static files and a fixed set of backend capabilities. Public visitors get static files by default. An admin can also open a specific [Connection](docs/site/sdk/connections.md#public-connections-opt-in) to them.
 
 ## Try it locally
 
@@ -45,7 +45,7 @@ cp .env.example .env
 pnpm dev
 ```
 
-Open **[localhost:5173](http://localhost:5173)**. You're signed in as a local development user, with sample canvases ready to explore. SQLite and local file storage are included; no accounts or external services are needed. Keep the terminal running while you use the app.
+Open **[localhost:5173](http://localhost:5173)**. You're signed in as a local development user, with three example canvases. Open **Pricing Calculator** and move the seats slider to check your setup. SQLite and local file storage are included; no accounts or external services are needed. Keep the terminal running while you use the app.
 
 To publish your first canvas:
 

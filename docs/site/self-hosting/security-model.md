@@ -83,10 +83,12 @@ flowchart TD
     Member --> Access{Canvas access decision, per request}
     Anon --> Access
     Access -->|owner or editor| Full[Canvas + primitives]
-    Access -->|rung admits| PwGate{Password set?}
+    Access -->|listed person or team, or eligible org member| PwGate{Password set?}
     PwGate -->|no| Full
     PwGate -->|yes| Gate2[Password gate] --> Full
-    Access -->|public_link, not owner or editor| Static[Static files only]
+    Access -->|public link alone| Locks{Password and expiry checks pass?}
+    Locks -->|yes| Static[Static files and approved public Connections]
+    Locks -->|no| Closed[Password prompt or expired link]
     Access -->|no route in| NotFound[404]
 ```
 
@@ -325,11 +327,11 @@ the acting admin content access. Both write an audit row (`canvas_transfer`,
 (default on) is the instance switch; turning it off makes every public-link canvas
 Restricted. Each owner also needs the publish-public capability, granted and revoked per
 user under Admin → People; revoking it sweeps that owner's public-link canvases back to
-Restricted. Both gates are also re-checked on every request, so a canvas whose owner lost
-the grant is unreachable even before the sweep lands. A public-link visitor gets files
-only: every runtime API call is refused with `403 {"code":"STATIC_ONLY"}`, including for
-signed-in members who are not the owner or an editor. In `proxy` mode a public link
-works only for requests your proxy lets reach the app.
+Restricted. Both gates are checked on each request. Losing the grant closes
+the public route immediately. Direct and team grants still apply. Visitors
+relying on a public link can view files and use explicitly approved
+[public Connections](/docs/sdk/connections#public-connections-opt-in).
+In `proxy` mode the proxy must also allow the request through.
 
 **Admins have no back door.** For a canvas they do not own, an admin is an ordinary
 member: a Restricted canvas returns `404`, a password prompts them, and they cannot open
@@ -357,8 +359,8 @@ boundary:
   those grant sign-in, not membership.
 - Each canvas has a **home org**, set once at creation: a member picks Personal or the
   org; a guest only gets Personal. `whole_org` then means "members of the canvas's home
-  org". A guest cannot see it, and a Personal `whole_org` canvas is an explicit deny to
-  everyone but its owner and editors.
+  org". This scope adds no access for guests or for a Personal canvas. Direct
+  and team grants still apply.
 - Membership is derived server-side from the identity the gateway resolved. A client can
   never assert which org it belongs to. Admin is orthogonal: it grants no membership and
   no content bypass.

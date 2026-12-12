@@ -161,6 +161,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
 
+  handoff:
+    name: Handoff
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm build
+      - run: pnpm test:handoff
+
   container-smoke:
     name: Container upgrade smoke
     runs-on: ubuntu-latest

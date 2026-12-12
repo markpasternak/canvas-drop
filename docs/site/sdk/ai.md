@@ -179,9 +179,7 @@ catch the subclass you care about.
 - AI switched off for the canvas, the canvas backend off, or no provider key on
   the instance throws `CapabilityDisabledError` (`code: "CAPABILITY_DISABLED"`,
   403); `err.hint` names the gate that failed.
-- On a Public link canvas, viewers other than the owner and editors get
-  `STATIC_ONLY` (403): public canvases are static-only and every primitive is
-  refused.
+- Visitors relying on Public link access alone get `STATIC_ONLY` (403) for AI calls.
 - A provider failure throws `AI_UPSTREAM_ERROR` (502). The server retries a
   transient provider error up to twice before the first byte streams; a failure
   after that arrives mid-stream. If the stream ends before its terminal frame,

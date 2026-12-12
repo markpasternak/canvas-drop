@@ -288,7 +288,7 @@ What `pnpm dev` does:
   (the defaults are the dev profile), and variables already in your environment
   win, so `CANVAS_DROP_PORT=3001 pnpm dev` works without editing anything. Nothing
   else reads `.env`; production takes config from the process environment.
-- Seeds 100 sample canvases the first time the database has none. Skip with
+- Seeds three working examples on an empty local SQLite instance with local storage, dev auth and no configured org. Skip with
   `CANVAS_DROP_DEV_SEED=0`; wipe the local database and storage with
   `pnpm reset:data` (stop the dev server first).
 - Runs the server (`tsx watch`), the dashboard (`vite`), and the browser SDK build

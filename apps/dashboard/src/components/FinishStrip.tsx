@@ -41,7 +41,9 @@ export function pickFinishCanvas(
 ): CanvasListItem | null {
   // Most-recently-touched first, so "the most recent draft" and "the most recent
   // canvas" both fall out of the same ordering.
-  const byRecency = [...canvases].sort((a, b) => lastActivity(b) - lastActivity(a));
+  const byRecency = canvases
+    .filter((c) => !c.starterExample)
+    .sort((a, b) => lastActivity(b) - lastActivity(a));
   const mostRecent = byRecency[0];
   if (!mostRecent) return null;
   const mostRecentDraft = byRecency.find(isDraft) ?? null;

@@ -946,8 +946,10 @@ describe("share route", () => {
     expect(await screen.findByText(/only you currently have access/i)).toBeInTheDocument();
     // Changing General access is explained as additive to the list.
     expect(screen.getByText(/never removes the people and teams above/i)).toBeInTheDocument();
-    // Public link explains that listed people keep full access.
-    expect(screen.getByText(/people and teams above keep their full access/i)).toBeInTheDocument();
+    // Public link keeps grants in place and describes the only public runtime exception.
+    expect(screen.getByText(/people and teams above keep their access/i)).toHaveTextContent(
+      /only the connections an admin explicitly makes public/i,
+    );
   });
 
   it("Restricted hint names how many people and teams the list holds — never 'only you' with grants", async () => {

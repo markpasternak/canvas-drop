@@ -3,7 +3,9 @@
  * content, not zero-file rows) so the screenshot pipeline can capture authentic
  * preview covers for the marketing/landing imagery (`pnpm landing:screenshots`).
  *
- * Run from the repo root, AFTER the volume seed, against the SQLite dev DB:
+ * The dev launcher passes --first-run to install just the starter examples on
+ * an empty, local dev instance, without changing settings or scheduling captures.
+ * For the full marketing fixture, run from the repo root AFTER the volume seed:
  *   pnpm reset:data && pnpm seed:canvases && pnpm seed:demo-apps
  *
  * It also flips the admin screenshots toggle on (`config.screenshots.enabled`),
@@ -35,7 +37,8 @@ import { makeStorage } from "../src/storage/factory.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(here, "../../..");
 const ENV_FILE = join(REPO_ROOT, ".env");
-if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
+// The launcher passes the resolved development environment to --first-run.
+if (!process.argv.includes("--first-run") && existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
 
 const silent = pino({ level: "silent" });
 
@@ -566,17 +569,44 @@ function kebab(s: string): string {
 
 async function main() {
   const config = loadConfig();
+  const firstRun = process.argv.includes("--first-run");
+  if (
+    firstRun &&
+    (config.auth.mode !== "dev" ||
+      config.db.driver !== "sqlite" ||
+      config.storage.driver !== "local" ||
+      config.org.name)
+  ) {
+    process.stdout.write("Skipping starter examples outside the local dev profile.\n");
+    return;
+  }
   if (config.db.driver !== "sqlite") {
     process.stderr.write(`Run against the SQLite dev DB (driver is "${config.db.driver}").\n`);
     process.exit(1);
   }
 
+  const samples = firstRun
+    ? ["Pricing Calculator", "Service Status", "KPI Scorecard"].map((title) => {
+        const app = APPS.find((sample) => sample.title === title);
+        if (!app) throw new Error(`Missing starter example: ${title}`);
+        return app;
+      })
+    : [];
+  const budget = Math.min(config.deployLimits.maxFileBytes, config.deployLimits.maxCanvasBytes);
+  if (samples.some((app) => Buffer.byteLength(app.html) > budget)) {
+    process.stdout.write("Skipping starter examples that exceed configured limits.\n");
+    return;
+  }
   const dbClient = makeDb(config);
   await runMigrations(dbClient);
   const storage = makeStorage(config);
   // biome-ignore lint/suspicious/noExplicitAny: dual-dialect db seam (sqlite in dev)
   const drizzle = dbClient.db as any;
   const t = sqliteSchema.canvases;
+  if (firstRun && (await drizzle.select({ id: t.id }).from(t).limit(1)).length > 0) {
+    process.stdout.write("Canvas library already populated. Skipping starter examples.\n");
+    return;
+  }
 
   const users = usersRepository(dbClient);
   const canvases = canvasesRepository(dbClient);
@@ -588,14 +618,14 @@ async function main() {
 
   // Flip the admin screenshots toggle on so the in-process worker captures (the env
   // CANVAS_DROP_SCREENSHOTS=on is the other half of the effective gate).
-  await settings.set("config.screenshots.enabled", true);
+  if (!firstRun) await settings.set("config.screenshots.enabled", true);
 
   const { email, name } = config.auth.dev;
   const admin = await users.upsert({
     providerSub: `dev:${email}`,
     email,
     name,
-    isAdmin: true,
+    isAdmin: !firstRun || config.adminEmails.includes(email.toLowerCase()),
   });
   const now = Date.now();
   let n = 0;
@@ -619,11 +649,17 @@ async function main() {
       discoverability: "listed",
       galleryListed: true,
       galleryTemplatable: app.templatable,
-      description: app.summary,
+      description: firstRun
+        ? app.title === "Pricing Calculator"
+          ? "Move the seats slider to see the monthly estimate change."
+          : app.title === "Service Status"
+            ? "Open the status board to check each example service."
+            : "Compare each metric with its quarterly target."
+        : app.summary,
       // Tag every demo app with a unique "showcase" tag (not in the seed-canvases
       // pool) so the landing gallery shot can isolate exactly these 12 real-cover
       // apps via ?tag=showcase — no generic seed canvases bleed into the frame.
-      tags: [...app.tags, "showcase"],
+      tags: [...app.tags, firstRun ? "example" : "showcase"],
     });
     // Newest timestamps (minutes apart) so the demo apps top the dashboard + gallery —
     // exactly the rows the marketing shots frame.
@@ -634,8 +670,29 @@ async function main() {
       .set({ createdAt: ts, updatedAt: ts, galleryPublishedAt: ts })
       .where(eq(t.id, canvas.id));
     const live = await canvases.findById(canvas.id);
-    if (live?.currentVersionId) await jobs.enqueue(canvas.id, live.currentVersionId);
+    if (!firstRun && live?.currentVersionId) await jobs.enqueue(canvas.id, live.currentVersionId);
     count++;
+  }
+
+  if (firstRun) {
+    const exampleEmail = "alex.starter@example.com";
+    const colleague = (await users.findByEmail(exampleEmail))
+      ? admin
+      : await users.upsert({
+          providerSub: `dev:${exampleEmail}`,
+          email: exampleEmail,
+          name: "Alex (example)",
+          isAdmin: false,
+        });
+    for (const app of samples) {
+      await seedOne(
+        app,
+        app.title === "KPI Scorecard" ? colleague : admin,
+        `${kebab(app.title)}-example`,
+      );
+    }
+    process.stdout.write(`Seeded ${count} working examples. Open Pricing Calculator to try one.\n`);
+    return;
   }
 
   // One distinct canvas per app, ALL owned by the dev admin — so the admin's dashboard

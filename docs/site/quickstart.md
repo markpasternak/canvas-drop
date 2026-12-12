@@ -6,6 +6,8 @@ put content on it (the dashboard, the editor, and the keyed Deploy API). The
 default profile needs no external services: SQLite, local disk storage, `path`
 URL mode, and `dev` auth that signs you in automatically.
 
+Already signed in to a team instance? [Create your first canvas](#create-a-canvas) using the dashboard there.
+
 ## Run an instance locally
 
 You need Node 26.13 or newer in the 26.x LTS line (`.nvmrc` pins `26.13.0`) and pnpm; the repo pins
@@ -21,7 +23,7 @@ pnpm dev
 
 | URL | What it serves |
 |-----|----------------|
-| `http://localhost:5173` | The dashboard (Vite dev server with HMR). It proxies `/api`, `/auth`, `/v1`, `/docs`, `/llms.txt`, `/skill.zip`, `/welcome`, and `/og.png` to the server. |
+| `http://localhost:5173` | The dashboard (Vite dev server with HMR). It proxies `/api`, `/auth`, `/v1`, `/sdk/`, `/docs`, `/llms.txt`, `/skill.zip`, `/welcome`, `/fonts/`, `/privacy`, `/terms`, and `/og.png` to the server. |
 | `http://localhost:3000` | The Hono server: management API, Deploy API, MCP at `/mcp`, docs, and the canvases themselves at `/c/{slug}/`. Canvas URLs always point here, not at `:5173`. |
 
 ```sh
@@ -29,21 +31,24 @@ curl http://localhost:3000/healthz
 # 200 {"status":"ok","db":"ok","version":"..."}   (503 "degraded" until the DB answers)
 ```
 
-What `pnpm dev` does: it loads `.env` once (Node's `--env-file-if-exists`, so
-variables you export in the shell still win), seeds an empty database with
-sample canvases, then runs the server (`tsx watch`), the dashboard (`vite`), and
-the browser SDK build (esbuild `--watch`) in parallel. Only `pnpm dev` reads
-`.env`; a production process takes its config from the environment (see
-[Configuration](/docs/self-hosting/configuration)). In production the server
-serves the built dashboard itself on `:3000`; the Vite server is dev-only.
+`pnpm dev` loads `.env` once. Variables exported in your shell take precedence.
+The launcher starts the server (`tsx watch`), dashboard (`vite`) and browser
+SDK build (esbuild `--watch=forever`) in parallel. In production the server
+serves the built dashboard itself on `:3000` and takes its config from the
+environment. See [Configuration](/docs/self-hosting/configuration).
+
+On first launch with the default local profile, open **Pricing Calculator**
+and move the seats slider. The estimate should change. **Service Status** is
+another example you can edit. Find **KPI Scorecard** under **Shared**. All
+three use synthetic data. Relaunching leaves an existing library alone.
 
 With `CANVAS_DROP_DEV_SEED=0`, a fresh instance starts here:
 
 ![The empty canvas library with options to paste HTML, upload files, or use the API](/docs/assets/dashboard-home.webp)
 
-The sample data is 100 canvases with no files across seven owners, 70 of them
-yours, so the dashboard, **Shared**, and the gallery are populated on first
-boot. The seed runs only when the database has no canvases.
+For pagination tests, configure a separate empty development database and
+run `pnpm seed:canvases`. This adds 100 metadata-only fixtures. Those entries
+have no pages to open.
 
 | Command | Effect |
 |---------|--------|
@@ -52,9 +57,10 @@ boot. The seed runs only when the database has no canvases.
 | `pnpm reset:data` | Deletes the local SQLite file and the local storage directory. `pnpm dev:fresh` resets, reseeds, and starts. |
 | `CANVAS_DROP_PORT=3001 pnpm dev` | Moves the server if `:3000` is taken; the dashboard proxy follows. `CANVAS_DROP_DASHBOARD_PORT` moves the dashboard. |
 
-Data lives at `./data/canvasdrop.db` (SQLite) and `./data/storage` (uploaded
-files). Both paths are the defaults of `CANVAS_DROP_SQLITE_PATH` and
-`CANVAS_DROP_STORAGE_PATH`.
+When you start with `pnpm dev`, the server resolves relative paths from
+`apps/server/`. The default SQLite database is `apps/server/data/canvasdrop.db`
+and uploaded files live in `apps/server/data/storage` in the checkout.
+Override them with `CANVAS_DROP_SQLITE_PATH` and `CANVAS_DROP_STORAGE_PATH`.
 
 ### Who you are signed in as
 
@@ -90,16 +96,16 @@ Review your content first, then set the title, workspace, and audience (**Restri
 by default). Custom slug and backend controls are under **Optional settings**. Paste
 and upload stop at **Your draft is ready**, where you can check the entry page, file
 count, destination and intended audience. **Continue editing** opens the editor;
-**Review and publish**, followed by **Publish canvas**, makes it live. The published
-result shows your link and lets you save the optional deploy key or continue without it.
+**Review and publish**, followed by **Publish canvas**, makes it live. Choose **Open live canvas** to check the published page, **Manage sharing** to add a viewer, or **Manage canvas** to return to its overview. Save the optional deploy key now if you plan to use the Deploy API.
 
 Every canvas gets a slug and a URL. The default slug is random
 (`quiet-otter-x7k2`); a custom slug is lowercase letters, digits, and hyphens,
 1 to 63 characters, no leading or trailing hyphen, with a reserved-word list
 (`api`, `admin`, `docs`, `mcp`, and similar). Change it later under
 **Settings → URL & routing → Change slug**; leave the field empty for a fresh
-random one. The old URL stops working immediately, and the old slug stays reserved for
-your canvases for 30 days.
+random one. **Keep the current URL working** redirects the old address to the new one.
+This starts checked for a custom slug change. A retired address stops working
+and stays reserved for your canvases for 30 days. See [Slug aliases](/docs/authoring/create-and-publish#slug-aliases).
 
 | URL mode | Canvas URL | Locally |
 |----------|------------|---------|
@@ -184,7 +190,7 @@ org or the public needs a published version):
 |------|----------------------|
 | **Restricted** (default) | Nobody beyond you, your editors, and the people and teams on the list. A non-owner admin is treated like any member and gets a 404. |
 | **Whole org** | Any signed-in member with the link. |
-| **Public link** | Anyone with the link, static files only: the primitives are refused for anonymous visitors. Needs the instance's public-links switch (on by default) and the owner account's public-link permission (granted by default, revocable by an admin). |
+| **Public link** | Anyone with the link can view files. Only explicitly approved [public Connections](/docs/sdk/connections#public-connections-opt-in) are available to public visitors. Needs the instance's public-links switch (on by default) and the owner account's public-link permission (granted by default, revocable by an admin). |
 
 On top of any choice you can add a password gate or a share expiry. People and teams
 on the list see the canvas in **Shared** at once; a Whole-org share is link-only until

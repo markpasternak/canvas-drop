@@ -166,20 +166,23 @@ function pageNameForPath(pathname: string): string {
   if (pathname === "/teams") return "Teams";
   if (pathname === "/new") return "Create canvas";
   if (pathname === "/onboarding") return "Get started";
+  if (import.meta.env.DEV && pathname === "/__card-demo") return "Card demo";
   if (pathname === "/admin/canvases") return "Admin · Canvases";
   if (pathname === "/admin/users") return "Admin · People";
-  if (pathname === "/admin/settings") return "Admin · Settings";
+  if (pathname === "/admin/settings") return "Admin · Configuration";
+  if (pathname === "/admin/activity") return "Admin · Activity";
+  if (pathname === "/admin/connections") return "Admin · Connections";
   if (pathname === "/admin") return "Admin";
   if (pathname.startsWith("/canvases/")) {
     if (pathname.endsWith("/editor")) return "Editor";
     if (pathname.endsWith("/share")) return "Share";
     if (pathname.endsWith("/versions")) return "Versions";
     if (pathname.endsWith("/settings")) return "Settings";
-    if (pathname.endsWith("/capabilities")) return "Capabilities";
+    if (pathname.endsWith("/capabilities")) return "Backend";
     if (pathname.endsWith("/usage")) return "Usage";
     return "Canvas";
   }
-  return "canvas-drop";
+  return "Page not found";
 }
 
 /** The root shell: a fixed left navigation rail (brand · create · nav · account)

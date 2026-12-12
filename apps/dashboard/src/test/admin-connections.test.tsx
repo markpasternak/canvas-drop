@@ -358,6 +358,9 @@ describe("admin connections", () => {
     });
     renderPage();
     const user = userEvent.setup();
+    const inspect = await screen.findByRole("button", { name: /Ticker \/ticker/ });
+    expect(document.title).toBe("Admin · Connections — canvas-drop");
+    expect(inspect).toHaveAttribute("aria-pressed", "false");
     await user.click(await screen.findByRole("button", { name: "Manage" }));
     await user.click(await screen.findByRole("button", { name: "Grant" }));
     await waitFor(() =>

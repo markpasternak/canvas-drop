@@ -263,7 +263,7 @@ sits behind the same sign-in as the canvas.
   an admin-granted profile. `path` must be root-relative; `init.method` must be one the
   admin selected. The profile fixes one exact HTTPS DNS origin and adds write-only
   protected headers last. Upstream 4xx/5xx remain normal `Response` objects; platform
-  policy failures throw. Public-link viewers remain static-only.
+  policy failures throw. Public visitors can only use explicitly approved public Connections.
 - `canvases` (the `authoring` capability, off by default per canvas and per
   instance): `publish`, `update`, `list`, `revoke` let a signed-in viewer create
   and manage a share canvas from a page.
@@ -285,7 +285,7 @@ editor row, or membership of a granted team, opens the canvas at every `access` 
 |---|---|
 | `private` | nobody beyond the owner, the editors, and the list (**Restricted**). `specific_people` and `team` are legacy aliases of this value — accepted, stored, treated identically |
 | `whole_org` | any signed-in org member; `discoverability: "listed"` shows it in Shared for them and makes it gallery-eligible |
-| `public_link` | anyone with the link, while the instance switch is on and the owner may publish publicly (`canPublishPublic`); static only for everyone except the owner and editors: every primitive answers `403 STATIC_ONLY` |
+| `public_link` | anyone with the link, while the instance switch is on and the owner may publish publicly (`canPublishPublic`); static files plus explicitly granted [public Connections](/docs/sdk/connections#public-connections-opt-in). Owners, editors and listed people and teams keep their own permissions |
 
 An editor grant, direct or through an editor-role team, also manages the canvas. Editors
 skip the password gate and the share expiry. A password lock answers

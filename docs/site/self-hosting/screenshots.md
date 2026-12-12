@@ -1,15 +1,9 @@
 # Screenshots (canvas previews)
 
-canvas-drop can capture a **preview screenshot of each published canvas** and reuse it
-as the gallery cover and — for public canvases — the link-unfurl (Open Graph) image.
-It's an optional, off-by-default extra: when it's off, the product behaves exactly as
-it always has (gallery shows generative-art covers, links unfurl with the branded
-`/og.png`).
-
-**Where previews appear today:** the **gallery** cover and the **public-link OG** image.
-The capture itself is stored once per canvas as a private, access-gated asset, so the
-same image can back additional surfaces (e.g. dashboard thumbnails) without re-capturing
-— those are wired in as the product decides to surface them.
+canvas-drop can capture a **preview screenshot of each published canvas** for the
+dashboard, Shared and Gallery. Open public links can also use it as their link
+preview image. Automatic capture is off by default. You can upload a custom cover
+even when automatic capture is off.
 
 ## How it works
 
@@ -17,16 +11,16 @@ same image can back additional surfaces (e.g. dashboard thumbnails) without re-c
   a capture. Capture is asynchronous — it never slows down or blocks a publish.
 - **One preview per canvas.** A canvas has exactly one current preview, stored as WebP
   renditions (`og`, `card`, `thumb`). On the default `auto` preview mode it is
-  **overwritten** on each republish, so the image always reflects the latest published
-  version. The owner can override this per canvas (see *Per-canvas control* below).
+  replaced after a successful capture. While a new capture is pending or if it fails,
+  the old cover can remain visible. See *Per-canvas control* below for alternatives.
 - **One browser, a small queue.** A single headless Chromium runs in the server process
   and is reused across captures (a fresh, isolated browser context per job, recycled
   periodically). Jobs are drained from a small database queue one at a time by default
   (`CANVAS_DROP_SCREENSHOTS_CONCURRENCY`), so a burst of publishes just queues up.
-- **Access-gated by default.** Previews are stored privately and served through an
-  **access-gated** route: a canvas's preview is only served to someone already allowed
-  to see that canvas. Restricted and otherwise gated canvas previews are **never** exposed publicly — a
-  per-canvas OG image is emitted only for `public_link` canvases.
+- **Access and link previews.** Dashboard covers follow canvas access. For a gated
+  canvas, a signed-out chat app can see a title, description or custom cover only
+  when the [link preview settings](#link-previews-for-non-public-canvases) allow it.
+  An automatic screenshot is never included in a gated link preview.
 - **Capture is sandboxed.** While a canvas is being captured, its backend primitives
   (AI, realtime, network) are neutered — a capture makes no AI spend and no outbound
   network calls. Dialogs are dismissed and a hard timeout bounds a slow/looping canvas.
@@ -47,19 +41,18 @@ further opt out or override per canvas — see *Per-canvas control* below):
 2. **Admin runtime toggle** — even when available, an admin must turn it **on** in the
    dashboard (Admin → Configuration → *Screenshots enabled*). Default: **off**.
 
-When either layer is off, **no browser is launched** and auto previews are not served —
-the gallery and link unfurls behave exactly as they do today. (An owner-uploaded custom
-cover is independent of this gate: it's served even when auto-capture is off.)
+When either layer is off, **no capture browser is launched** and automatic previews
+are not served. Custom covers still work.
 
 ## Per-canvas control
 
-Each canvas owner controls its cover from **Settings → Preview** (and over MCP via
+Owners and editors control the cover from **Settings → Cover image** (and over MCP via
 `update_canvas` `previewMode` / `set_canvas_preview`):
 
 - **Automatic** (`auto`, the default) — screenshot on publish, as described above; subject
   to the two org-wide layers.
 - **Off** (`off`) — never screenshot this canvas; it shows the generative cover.
-- **Custom** (`custom`) — the owner uploads a cover image. It's encoded into the same
+- **Custom** (`custom`) — upload a cover image. It's encoded into the same
   `og`/`card`/`thumb` renditions, **pinned so a publish never overwrites it**, and served
   even when the org-wide auto-capture pipeline is off. Removing it reverts to `auto`.
 
@@ -68,8 +61,8 @@ Each canvas owner controls its cover from **Settings → Preview** (and over MCP
 A link to a canvas that isn't an open public link unfurls (Slack, iMessage, …) with a
 generic canvas-drop sign-in card: the unfurler fetches the link signed out, so by default
 nothing about the canvas leaves the instance. The card is titled with the canvas name
-from the link itself (`seenthisroadmap`, for example), which the sharer already pasted;
-it is read from the URL, never looked up, so an unknown name gets the same card. Its
+from the link itself (`workshop-planner`, for example), which the sharer already pasted.
+The name is read from the URL, so an unknown name gets the same card. Its
 image is the instance's own `/og.png` on the base URL.
 
 The owner or an editor can turn a canvas's preview on or off with **Settings → Cover
@@ -139,8 +132,9 @@ next publish.
 ## Turning it off
 
 Flip the admin toggle off (or unset `CANVAS_DROP_SCREENSHOTS`). Capture stops and
-previews are no longer served — covers revert to generative art and unfurls to the
-branded card. Stored previews are harmless and are reclaimed when a canvas is deleted.
+automatic previews are no longer served. Canvases without a custom cover fall back
+to generative art and the branded link image. Custom covers and link preview
+settings remain in effect.
 
 ## Memory note
 

@@ -8,6 +8,7 @@ import { rowPrimaryActionClass } from "../lib/row-styles.js";
 import {
   AccessBadge,
   accessRungLabel,
+  Badge,
   ConceptBadge,
   PublicationBadge,
   ScopeBadge,
@@ -38,6 +39,7 @@ function RowBadges({ canvas }: { canvas: CanvasListItem }) {
   const me = useMe().data;
   return (
     <>
+      {canvas.starterExample && <Badge tone="accent">Example</Badge>}
       {/* Surface the lifecycle near the title only when it's not the happy
           Published state — the Publication column carries the full detail. */}
       {canvas.publicationState !== "published" && (
@@ -401,6 +403,7 @@ export function CanvasCard({
     <CanvasGridCard
       seed={canvas.id}
       title={title}
+      description={canvas.starterExample ? canvas.description : undefined}
       previewUrl={
         canvas.hasPreview
           ? `${previewCoverUrl(canvas.url, "card")}&v=${canvas.updatedAt}`
@@ -427,6 +430,7 @@ export function CanvasCard({
       badges={
         <>
           <PublicationBadge state={canvas.publicationState} />
+          {canvas.starterExample && <Badge tone="accent">Example</Badge>}
           {/* A canvas you edit but don't own is marked with its owner (editor-roles plan
               F1/R15) — the grid card's counterpart to the list row's meta line. */}
           {ownerBadge(canvas) && <ConceptBadge concept="shared">{ownerBadge(canvas)}</ConceptBadge>}

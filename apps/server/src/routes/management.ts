@@ -67,6 +67,7 @@ import {
   CLEARED_PUBLICATION_FIELDS,
   POPULAR_WINDOW_MS,
 } from "../db/repositories/canvases.js";
+import type { DraftsRepository } from "../db/repositories/drafts.js";
 import type { FilesRepository } from "../db/repositories/files.js";
 import type { InvitationsRepository } from "../db/repositories/invitations.js";
 import type { TeamsRepository } from "../db/repositories/teams.js";
@@ -116,6 +117,7 @@ export interface ManagementDeps extends PreviewHintDeps {
   canvases: CanvasesRepository;
   users: UsersRepository;
   versions: VersionsRepository;
+  drafts?: Pick<DraftsRepository, "getByCanvas">;
   clone: CloneService;
   audit: AuditLog;
   engine: DeployEngine;
@@ -615,6 +617,30 @@ export function managementRoutes(deps: ManagementDeps) {
         ),
       deps.users.findByIds([...new Set(list.map((cv) => cv.ownerId))]),
     ]);
+    // Only the three fixed, non-custom local starter slugs qualify. Normal
+    // generated slugs end in 13 random characters. An edit bumps the draft
+    // stamp even before a publish changes the canvas timestamp.
+    const starters = new Set<string>();
+    if (deps.config.auth.mode === "dev" && deps.drafts) {
+      for (const cv of list) {
+        if (
+          cv.slugCustom ||
+          !cv.currentVersionId ||
+          cv.createdAt !== cv.updatedAt ||
+          !Array.isArray(cv.tags) ||
+          !cv.tags.includes("example") ||
+          ![
+            "pricing-calculator-example",
+            "service-status-example",
+            "kpi-scorecard-example",
+          ].includes(cv.slug) ||
+          byId.get(cv.currentVersionId)?.number !== 1
+        )
+          continue;
+        const draft = await deps.drafts.getByCanvas(cv.id);
+        if (!draft || draft.updatedAt === draft.createdAt) starters.add(cv.id);
+      }
+    }
     const ownerById = new Map(owners.map((u) => [u.id, u]));
     return list.map((cv) => {
       const v = cv.currentVersionId ? byId.get(cv.currentVersionId) : undefined;
@@ -624,6 +650,7 @@ export function managementRoutes(deps: ManagementDeps) {
           owner: owner ? { id: owner.id, name: owner.name, email: owner.email } : null,
           role: listedRole(cv, actorId),
         }),
+        ...(starters.has(cv.id) ? { starterExample: true } : {}),
         // Trending views over the recent window (0 when the canvas has none).
         recentViews: recentViews.get(cv.id) ?? 0,
         lastDeploy: v

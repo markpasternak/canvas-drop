@@ -56,10 +56,10 @@ No shell? `deploy_canvas(id, files: [{path, content}])` over MCP publishes in on
 - **Deploy means live.** A deploy over the key API or the MCP deploy tools creates an
   immutable version and points the canvas at it in one step. The last 10 versions are
   kept; you can roll back to any of them.
-- **Public link is static-only.** On a `public_link` canvas the primitives are refused
-  for every viewer except the owner and editors (`STATIC_ONLY`, 403). Every other rung
-  requires sign-in; each operation additionally checks its feature and resource
-  permissions. Opening a canvas does not grant every backend operation.
+- **Public link access alone** gives visitors static files and explicitly admin-approved
+  public Connections. Other primitives return `STATIC_ONLY` (403). Owners, editors and
+  people with direct or team access keep their permissions. Check each feature and
+  resource policy before using it.
 - **Roles.** A canvas has one owner; editors are owner-equivalent except delete,
   transfer, and the guest-AI fields. Viewers can open it but not manage it. A canvas
   you hold no role on reads as not found on every management surface.
@@ -333,7 +333,7 @@ the message.
 |---|---|---|
 | `NOT_AUTHENTICATED` | 401 | viewer not signed in |
 | `CAPABILITY_DISABLED` | 403 | Backend or the feature is off for this canvas; `.hint` says what to enable |
-| `STATIC_ONLY` | 403 | public-link canvas; primitives refused for everyone but owner and editors |
+| `STATIC_ONLY` | 403 | public link access alone does not grant this operation |
 | `PASSWORD_REQUIRED` | 403 | password-protected canvas and the gate has not been passed |
 | `DISABLED` | 403 | canvas disabled by an administrator |
 | `MODEL_NOT_ALLOWED` | 403 | AI model not in the instance allow-list |

@@ -99,7 +99,7 @@ The codes you will actually meet:
 | Code | Status | When |
 | --- | --- | --- |
 | `CAPABILITY_DISABLED` | 403 | The canvas's backend is off. `err.hint` names the switch: the dashboard Backend tab, the `set_capabilities` MCP tool, or `PATCH /api/canvases/:id/capabilities`. Thrown as `CapabilityDisabledError`. |
-| `STATIC_ONLY` | 403 | The canvas is at the Public link rung. Every backend primitive, `me()` included, is refused for anyone who is not the owner or an editor, signed in or not. |
+| `STATIC_ONLY` | 403 | A visitor relying on Public link access alone cannot use `me()`, even when signed in. |
 | `RATE_LIMITED` | 429 | Too many runtime-API calls from this viewer on this canvas within the last minute. Back off and retry. A plain `CanvasdropError`, not a `QuotaExceededError`. |
 | `NOT_AUTHENTICATED` | 401 | No session. Rare in practice: a viewer who reached the canvas has already signed in. In `proxy` and `dev` auth modes the gateway answers 401; in `oidc` mode it redirects to login instead. Thrown as `NotAuthenticatedError`. |
 
@@ -118,7 +118,7 @@ try {
   if (err.code === "CAPABILITY_DISABLED") {
     // backend is off for this canvas; err.hint says what to switch on
   } else if (err.code === "STATIC_ONLY") {
-    // public-link canvas: static for everyone but the owner and editors
+    // Public link access alone does not grant identity.
   } else {
     throw err;
   }

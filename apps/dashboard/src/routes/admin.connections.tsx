@@ -793,9 +793,13 @@ function CanvasAuthorityInspector() {
             key={canvas.id}
             size="sm"
             variant={selected?.id === canvas.id ? "primary" : "secondary"}
+            className="max-w-full h-auto! min-h-8 py-2 text-left"
+            aria-pressed={selected?.id === canvas.id}
             onClick={() => setSelected(canvas)}
           >
-            {canvas.title} /{canvas.slug} · {canvas.owner?.email ?? "Owner unavailable"}
+            <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">
+              {canvas.title} /{canvas.slug} · {canvas.owner?.email ?? "Owner unavailable"}
+            </span>
           </Button>
         ))}
       </div>
