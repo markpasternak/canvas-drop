@@ -1964,6 +1964,7 @@ describe("managementRoutes", () => {
     );
     const body = await jsonOf<Record<string, unknown>>(await app.request("/api/me"));
     expect(Object.keys(body).sort()).toEqual([
+      "apiBaseUrl",
       "authMode",
       "avatarUrl",
       "baseUrl",
@@ -1983,6 +1984,7 @@ describe("managementRoutes", () => {
     ]);
     expect(body.providerSub).toBeUndefined();
     expect(body.mcpEndpoint).toBeNull();
+    expect(body.apiBaseUrl).toBe("https://example.com");
     expect(body.isBlocked).toBeUndefined();
     expect(body.isAdmin).toBe(true);
     expect(body.canPublishPublic).toBe(true);

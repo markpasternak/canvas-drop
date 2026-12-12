@@ -2,10 +2,17 @@
 
 [From first draft to a team tool](plans/2026-12-12-002-feat-first-draft-to-team-tool-plan.md)
 is tracked in [#166](https://github.com/markpasternak/canvas-drop/issues/166).
-The first PR includes working samples, draft upload recovery and a local
-browser check. Run `pnpm build` then `pnpm test:handoff` with Playwright
-Chromium or Chrome installed. The check uses temporary stores and ports.
-See the tracking issue for the current merge status.
+The six changes cover working starter examples, recoverable imports, sharing
+and access checks, mobile editing and one-file recovery, command search and
+private pins, and the interactive workshop example. The tracking issue has
+the PRs and merge status. [Potential next rounds](plans/2026-12-12-003-proposal-after-the-first-handoff.md)
+begin with common return visits and safer publishing.
+
+Run `pnpm build` then `pnpm test:handoff` with Playwright Chromium or Chrome
+installed. The checks use temporary stores, ports and synthetic accounts.
+Use `pnpm test:journey` to repeat just the three-account browser and MCP
+test on clean and upgraded databases. The live pilot and single-server
+load test remain separate operator work.
 
 Create checks projects locally and imports confirmed bytes in batches. The
 editor-gated `import_draft` MCP operation uses the same service. See the
@@ -42,7 +49,7 @@ record final CI, merge and the separately authorized Mac/droplet runtime rollout
 
 **v1 is feature-complete**, built unit by unit from [`BUILD_BRIEF.md`](../BUILD_BRIEF.md) with CI green on both dialects at every merge. Milestones M1 through M9 are shipped: foundation, hosting and deploy, the dashboard, canvas management, the editor and draft/publish model, the original five primitives and the SDK, admin and hardening, the gallery, and AI and realtime.
 
-Post-v1 work merged to `main`: the sharing ladder and **Shared** discovery, usage stats, server-side list filters and search, the docs system (`/docs`, `/llms.txt`, `/skill.zip`), clone-as-template, custom slugs with redirecting slug aliases, the MCP server (51 tools, dashboard parity), the staged content-addressed upload, the signed-out landing page, preview covers with an optional screenshot pipeline, admin-flippable [design skins](site/self-hosting/configuration.md#design-skins), the org boundary (tenancy) with teams and auth-delegated invites, the [authoring capability](site/sdk/authoring.md) and managed shares, prompt caching for the AI proxy, version download and delete, the org-scoped gallery, popularity sort and bulk actions, **editor roles with ownership transfer**, the simplified **Sharing and permissions** hierarchy with direct/team viewer clone parity, and admin-granted [outbound Connections](site/sdk/connections.md).
+Post-v1 work merged to `main`: the sharing ladder and **Shared** discovery, usage stats, server-side list filters and search, the docs system (`/docs`, `/llms.txt`, `/skill.zip`), clone-as-template, custom slugs with redirecting slug aliases, the MCP server (59 tools, dashboard parity), the staged content-addressed upload, the signed-out landing page, preview covers with an optional screenshot pipeline, admin-flippable [design skins](site/self-hosting/configuration.md#design-skins), the org boundary (tenancy) with teams and auth-delegated invites, the [authoring capability](site/sdk/authoring.md) and managed shares, prompt caching for the AI proxy, version download and delete, the org-scoped gallery, popularity sort and bulk actions, **editor roles with ownership transfer**, the simplified **Sharing and permissions** hierarchy with direct/team viewer clone parity, and admin-granted [outbound Connections](site/sdk/connections.md).
 
 The [participant permissions and version cleanup round](plans/2026-09-08-001-feat-runtime-permissions-version-pruning-plan.md)
 shipped in [PR #117](https://github.com/markpasternak/canvas-drop/pull/117) and was deployed on 8 September 2026 ([issue #116](https://github.com/markpasternak/canvas-drop/issues/116)).

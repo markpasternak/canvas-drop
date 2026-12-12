@@ -21,6 +21,8 @@ export interface MeRoutesDeps {
   urlMode: "path" | "subdomain";
   baseUrl: string;
   mcpEnabled?: boolean;
+  /** Public Deploy API location, which can differ from both dashboard and content. */
+  apiBaseUrl?: string;
   /** Resolver for the active design skin — the EFFECTIVE value (admin DB override over
    *  env/default), read per-request so an admin's runtime flip takes effect without a
    *  restart. The SPA applies the result to <html data-skin>. */
@@ -60,6 +62,7 @@ export function meRoutes(deps: MeRoutesDeps) {
 
   app.get("/", async (c) => {
     const u = c.get("user");
+    const api = new URL(deps.apiBaseUrl ?? deps.baseUrl);
     // The caller's orgs (plan 002 U6): resolve the server-derived orgIds → {id,name} for
     // the Personal/Org workspace switcher. `isGuest` = signed in but in no org (active
     // tenancy only). UX state — the server re-derives orgIds on every request, so a
@@ -87,6 +90,7 @@ export function meRoutes(deps: MeRoutesDeps) {
       // The dashboard uses these to preview a custom slug's final URL before create.
       urlMode: deps.urlMode,
       baseUrl: deps.baseUrl,
+      apiBaseUrl: api.origin + api.pathname.replace(/\/$/, ""),
       mcpEndpoint: deps.mcpEnabled ? `${new URL(deps.baseUrl).origin}/mcp` : null,
       // Active design skin (presentation only) — the EFFECTIVE value (admin override
       // over env/default), resolved per-request. The SPA applies it to <html data-skin>.

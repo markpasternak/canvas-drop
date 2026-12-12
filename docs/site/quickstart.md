@@ -88,9 +88,10 @@ Click **Create canvas** in the dashboard (or open `/new`). Pick a source:
 
 | Source | What happens |
 |--------|--------------|
+| **Workshop planner** | Start at [Welcome](/welcome), open the example in Create, then choose **Load workshop files**. Review the three files and choose **Create draft**. |
 | **Paste HTML** | Saves a single `index.html` to an unpublished draft for review. |
 | **Upload files** | Select files, a folder, or one ZIP, review the summary, then click **Create draft**. Relative paths are preserved. |
-| **Use the API** | Mints an empty canvas plus a per-canvas key (shown once) and a ready-to-run `curl` command. The canvas stays unpublished until your first deploy. |
+| **Use the API** | Mints an empty canvas plus a per-canvas key (shown once) and a `curl` command that reads the key from `CANVAS_KEY`. The canvas stays unpublished until your first deploy. |
 
 Review your content first, then set the title, workspace, and audience (**Restricted**
 by default). Custom slug and backend controls are under **Optional settings**. Paste
@@ -126,6 +127,12 @@ HTML file sits elsewhere serves that file instead):
   </body>
 </html>
 ```
+
+For the planner, set **Expected guests** to 128 and check for **4 over capacity**.
+Edit the capacity in `index.html` from 124 to 140 seats. The published page
+still shows 124 until you publish again. Compare the earlier version and
+restore that one file to the draft to practice recovery. Review and publish
+again to return the same live address to 124.
 
 Default limits: 100 MB per canvas, 25 MB per file, 2 000 files (the instance operator can change them). Each publish creates an
 immutable version; the last 10 are kept, and identical files are stored once.

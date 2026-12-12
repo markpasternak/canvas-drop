@@ -58,6 +58,7 @@ export interface Me {
   /** Instance base URL (plan 004) — host/scheme for the slug URL preview. UX-only. */
   baseUrl: string;
   mcpEndpoint?: string | null;
+  apiBaseUrl?: string;
   /** Active instance-wide design skin (presentation only). Optional on the wire for
    *  resilience; absent ⇒ the default `editorial`. The SPA applies it to <html data-skin>. */
   designSkin?: DesignSkin;

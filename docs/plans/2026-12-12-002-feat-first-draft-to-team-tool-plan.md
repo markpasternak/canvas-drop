@@ -230,22 +230,22 @@ for one page and prevent per-result authorization round trips.
 
 ## PR 6 · Demonstrate the product and make onboarding executable
 
-- [ ] **U6a** Put the workshop planner beside the public headline. Show the
+- [x] **U6a** Put the workshop planner beside the public headline. Show the
   teammate's live value and the maker's draft at the same time. Allow review,
   simulated publish and restore. Keep a static example without JavaScript,
   keyboard and touch support, reduced motion and responsive layouts for all
   skins. Keep the existing 11-topic tour, including Gallery, as deeper detail.
   Fit the story on phones using readable examples instead of scaled desktop UI.
-- [ ] **U6b** Offer separate routes for a signed-in member, an evaluator
+- [x] **U6b** Offer separate routes for a signed-in member, an evaluator
   installing an instance and someone connecting an agent. Provide the example
   as a downloadable, validated static project. Make a real import explicit,
   authenticated and Restricted. No public sample can create or mutate a canvas.
-- [ ] **U6c** Give the member a three-step Quickstart. For agents show the
+- [x] **U6c** Give the member a three-step Quickstart. For agents show the
   exact configured MCP endpoint and a copyable read-only `whoami` check for
   account and destination. Label unavailable or unrouted instances truthfully.
   Distinguish user delegation from keyed CI publishing. Add a reviewed
   draft-only handoff prompt that contains no credentials or private content.
-- [ ] **U6d** Refresh affected screenshots and captions from synthetic data.
+- [x] **U6d** Refresh affected screenshots and captions from synthetic data.
   Verify the README, docs search, error recovery links, `/llms.txt`, installable
   skill and client examples against the shipping APIs. Run the release test
   from a fresh database and an upgraded one. Preserve the local test recipe
@@ -334,3 +334,7 @@ outside the six-PR commitment.
 - [Restricted access](../solutions/2026-09-02-restricted-access-model-the-list-always-applies.md)
 - [Auth checklist](../solutions/2026-06-13-auth-invariant-checklist.md)
 - [Database seam](../solutions/2026-06-13-dual-dialect-drizzle-seam.md)
+
+## Proposed next round
+
+See [After the first handoff](2026-12-12-003-proposal-after-the-first-handoff.md) for ideas to review after this release.

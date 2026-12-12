@@ -37,6 +37,7 @@ function appWith(
       authMode: "dev",
       urlMode: "path",
       baseUrl: "http://localhost",
+      apiBaseUrl: "https://omitted:unused@ship.example.org:8443/public/?unused=1#test",
       designSkin: async () => "editorial",
       orgs: {
         async findById(id: string): Promise<Org | null> {
@@ -58,6 +59,7 @@ describe("meRoutes — MCP endpoint", () => {
         headers: { host: "wrong.example" },
       });
       expect(await res.json()).toMatchObject({
+        apiBaseUrl: "https://ship.example.org:8443/public",
         mcpEndpoint: enabled ? "http://localhost/mcp" : null,
       });
     },

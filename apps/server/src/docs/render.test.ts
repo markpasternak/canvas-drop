@@ -75,6 +75,12 @@ describe("docs render", () => {
 
   it("keeps the search index in lockstep with the page set (single source)", () => {
     expect(SEARCH_INDEX.length).toBe(DOC_PAGES.length);
+    for (const page of DOC_PAGES) {
+      expect(SEARCH_INDEX.find((entry) => entry.path === page.path)?.text).toBe(page.text);
+    }
+    expect(SEARCH_INDEX.find((entry) => entry.path === "agents/mcp")?.text).toContain(
+      "restore_draft_file",
+    );
     expect(new Set(SEARCH_INDEX.map((e) => e.path))).toEqual(new Set(DOC_PAGES.map((p) => p.path)));
   });
 });

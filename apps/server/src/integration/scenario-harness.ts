@@ -161,7 +161,7 @@ export interface Harness {
     extra?: Record<string, string>,
   ): Promise<Response>;
   /** Boot a real listening server (for realtime/WS scenarios); injects the WS upgrade handler. */
-  listen(): Promise<ServerHandle>;
+  listen(port?: number): Promise<ServerHandle>;
 }
 
 export function makeHarness(
@@ -266,14 +266,14 @@ export function makeHarness(
           body: body !== undefined ? JSON.stringify(body) : undefined,
         }),
       ),
-    listen: () =>
+    listen: (port = 0) =>
       new Promise<ServerHandle>((resolve, reject) => {
         let server: ReturnType<typeof serve>;
         const onError = (error: Error) => {
           server.off("error", onError);
           reject(error);
         };
-        server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => {
+        server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port }, (info) => {
           server.off("error", onError);
           resolve({
             port: info.port,

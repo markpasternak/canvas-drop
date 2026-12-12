@@ -20,6 +20,7 @@ const ME = {
   authMode: "dev",
   urlMode: "path",
   baseUrl: "http://localhost:3000",
+  apiBaseUrl: "https://deploy.example.test/team",
   orgs: [{ id: "org1", name: "Acme" }],
 };
 const CANVAS = {
@@ -546,5 +547,10 @@ describe("draft-first creation and recovery", () => {
       await screen.findByRole("heading", { name: "Your canvas is ready for the API" }),
     ).toBeVisible();
     expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    const cmd = screen.getByText(/curl -fsS/).textContent;
+    expect(cmd).toContain("https://deploy.example.test/team/v1/canvases/c1/deploy");
+    expect(cmd).toContain("Bearer $CANVAS_KEY");
+    expect(cmd).not.toContain(CANVAS.apiKey);
+    expect(screen.getByText(CANVAS.apiKey)).toBeVisible();
   });
 });

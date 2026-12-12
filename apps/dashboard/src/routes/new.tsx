@@ -635,7 +635,11 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           title="Your canvas is ready for the API"
           description="Save your key, then publish your first version."
         />
-        <ApiSnippet result={apiResult} onDone={() => finish(apiResult.id, false)} />
+        <ApiSnippet
+          apiBaseUrl={me?.apiBaseUrl}
+          result={apiResult}
+          onDone={() => finish(apiResult.id, false)}
+        />
       </div>
     );
 
@@ -1055,12 +1059,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               )}
             </div>
           )}
-          {method === "api" && (
-            <ApiPathIntro
-              me={me ? { urlMode: me.urlMode, baseUrl: me.baseUrl } : undefined}
-              slug={slug.slug}
-            />
-          )}
+          {method === "api" && <ApiPathIntro apiBaseUrl={me?.apiBaseUrl} />}
         </section>
         {!resume && (
           <>
@@ -1372,20 +1371,9 @@ function CreateAudience({
   );
 }
 
-/** The "Use the API" path, surfaced as a distinct agent/script flow. Before the
- *  canvas exists we can't show a real key, so we preview the deploy shape (a
- *  placeholder id/key against the instance origin) so an agent/script author can
- *  see exactly what they'll get; creating then reveals the real one-time key. */
-function ApiPathIntro({
-  me,
-  slug,
-}: {
-  me?: { urlMode: "path" | "subdomain"; baseUrl: string };
-  slug: string;
-}) {
-  const origin = me ? new URL(me.baseUrl).origin : "https://your-instance.example";
-  const previewUrl = `${origin}/c/${slug || "<id>"}`;
-  const preview = deployCurl({ url: previewUrl, id: "<canvas-id>", apiKey: "<secret-key>" });
+/** A separate API host can serve deploys even in path mode. */
+function ApiPathIntro({ apiBaseUrl }: { apiBaseUrl?: string }) {
+  const preview = deployCurl({ apiBaseUrl, id: "$CANVAS_ID" });
   return (
     <div className="space-y-4 rounded-xl border border-border bg-surface-sunken p-4">
       <div className="space-y-1">
@@ -1405,7 +1393,8 @@ function ApiPathIntro({
         </div>
         <CodeBox value={preview} variant="block" />
         <p className="text-xs text-muted">
-          Your real canvas id and one-time key are filled in after you create the key below.
+          Creating the canvas fills in its ID. Save the one-time key separately as a CANVAS_KEY
+          secret.
         </p>
       </div>
     </div>
@@ -1413,13 +1402,15 @@ function ApiPathIntro({
 }
 
 function ApiSnippet({
+  apiBaseUrl,
   result,
   onDone,
 }: {
+  apiBaseUrl?: string;
   result: { id: string; apiKey: string; url: string };
   onDone: () => void;
 }) {
-  const snippet = deployCurl({ url: result.url, id: result.id, apiKey: result.apiKey });
+  const snippet = deployCurl({ apiBaseUrl, id: result.id });
   return (
     <div className="space-y-5">
       {/* The key is shown once, here. Navigating away forfeits it (regenerate to recover). */}
@@ -1427,7 +1418,8 @@ function ApiSnippet({
         <p className="text-sm font-semibold text-fg">Your secret key (shown once)</p>
         <CodeBox value={result.apiKey} copy copyToast="Key copied" />
         <p className="text-xs text-muted">
-          Store it now. It cannot be shown again. Lost it? Regenerate in canvas settings.
+          Store it as a CANVAS_KEY secret now. The command below uses that variable. If you lose the
+          key, regenerate it in settings.
         </p>
       </div>
       <div className="space-y-2">

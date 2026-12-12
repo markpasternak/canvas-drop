@@ -143,14 +143,14 @@ const TOUR: ReadonlyArray<{ img: string; label: string; title: string; caption: 
     label: "Your workspace",
     title: "Keep your canvases within reach.",
     caption:
-      "Find the canvases you own or help edit. Open a published tool, continue a draft, or start your next canvas from HTML or uploaded files.",
+      "Search your canvases, Shared and Gallery together. Pin the tools you use most to keep them handy across devices.",
   },
   {
     img: "tour-editor",
     label: "Edit & publish",
     title: "Improve the canvas. Keep its link.",
     caption:
-      "Edit an autosaved draft while the published canvas stays available. Preview your changes, review what will go live, and publish when ready.",
+      "Edit a draft, check local links and preview it at phone or desktop widths. Compare published versions and restore one file to the draft.",
   },
   {
     img: "tour-sharing",
@@ -164,7 +164,7 @@ const TOUR: ReadonlyArray<{ img: string; label: string; title: string; caption: 
     label: "People & editors",
     title: "Invite colleagues to improve the canvas.",
     caption:
-      "Give named people and teams viewer or editor access. Editors can change files and publish updates; the owner controls ownership and deletion.",
+      "Give a person or team viewer or editor access. Check how a teammate gets access and whether another grant would still apply if you remove one.",
   },
   {
     img: "tour-capabilities",

@@ -111,7 +111,11 @@ export default function Settings() {
   const previewBusy = uploadPreview.isPending || clearPreview.isPending || keepScreenshot.isPending;
   // Compute the deploy snippet once and reuse it for both the copy button and the
   // visible <pre> — building it twice risks the two surfaces drifting.
-  const curlSnippet = deployCurl({ url: canvas.url, id: canvas.id, apiKey: "$CANVAS_DROP_KEY" });
+  const curlSnippet = deployCurl({
+    apiBaseUrl: me?.apiBaseUrl,
+    id: canvas.id,
+    keyVariable: "CANVAS_DROP_KEY",
+  });
   const {
     on: linkPreviewOn,
     note: linkPreviewNote,
@@ -354,8 +358,8 @@ export default function Settings() {
             <div className="mt-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs text-muted">
-                  Replace <code className="font-mono text-fg">$CANVAS_DROP_KEY</code> with your
-                  secret key.
+                  Set <code className="font-mono text-fg">CANVAS_DROP_KEY</code> from your secret
+                  store.
                 </p>
                 <CopyButton value={curlSnippet} label="Copy" toastMessage="Snippet copied" />
               </div>

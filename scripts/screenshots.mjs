@@ -79,10 +79,11 @@ async function resolveShots(page) {
         },
       },
       {
-        path: "/new",
+        path: "/new?method=workshop",
         name: "new-canvas.webp",
         async prepare(page) {
-          await page.getByRole("textbox", { name: "Title", exact: true }).waitFor();
+          await page.getByRole("button", { name: "Load workshop files" }).click();
+          await page.getByRole("button", { name: "Create draft", exact: true }).waitFor();
         },
       },
       {
@@ -160,7 +161,15 @@ async function resolveShots(page) {
             .getByRole("textbox", { name: "Source code for index.html", exact: true })
             .waitFor();
           await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-          await page.getByRole("button", { name: "Show preview", exact: true }).click();
+          const preview = page.getByRole("button", { name: "Show preview", exact: true });
+          if (await preview.isVisible()) await preview.click();
+          // Opt in only on the synthetic seeded instance. A single HTML file
+          // with inline JavaScript starts in the static, sandboxed preview.
+          if (process.argv.includes("--run-demo")) {
+            await page.getByRole("button", { name: /^Run (preview|scripts)$/ }).click();
+            await page.getByRole("button", { name: "Stop scripts", exact: true }).waitFor();
+            await page.frameLocator('iframe[title="Draft preview"]').locator("body").waitFor();
+          }
         },
       },
       // General access (Restricted / Whole org / Public link), followed by Protection.
@@ -215,7 +224,9 @@ async function main() {
     // so a single asset can be refreshed without re-shooting — and overwriting — the others.
     const onlyIdx = process.argv.indexOf("--only");
     const only = onlyIdx >= 0 ? process.argv[onlyIdx + 1] : null;
-    const shots = (await resolveShots(page)).filter((s) => !only || s.name.includes(only));
+    const shots = (await resolveShots(page)).filter(
+      (s) => !only || only.split(",").some((name) => s.name.includes(name)),
+    );
     if (!shots.length) {
       throw new Error("No screenshots match the requested filter.");
     }

@@ -194,13 +194,6 @@ export function build() {
     navOut.push({ section: group.section, pages: navPages });
   }
 
-  const searchIndex = pages.map((p) => ({
-    path: p.path,
-    title: p.title,
-    headings: p.headings.map((h) => h.text),
-    text: p.text.slice(0, 2000),
-  }));
-
   const byPath = new Map(pages.map((p) => [p.path, p]));
   const llms = [
     "# canvas-drop — llms.txt",
@@ -227,7 +220,11 @@ export function build() {
     "export interface SearchEntry { path: string; title: string; headings: string[]; text: string; }\n\n" +
     `export const DOC_PAGES: DocPage[] = ${JSON.stringify(pages, null, 2)};\n\n` +
     `export const DOC_NAV: NavSection[] = ${JSON.stringify(navOut, null, 2)};\n\n` +
-    `export const SEARCH_INDEX: SearchEntry[] = ${JSON.stringify(searchIndex, null, 2)};\n\n` +
+    // Keep the full reference searchable, including the tool tables near the
+    // end. Reuse the page strings above. The browser fetches this on demand.
+    "export const SEARCH_INDEX: SearchEntry[] = DOC_PAGES.map(({path,title,headings,text}) => ({\n" +
+    "  path, title, headings: headings.map((h) => h.text), text,\n" +
+    "}));\n\n" +
     `export const LLMS_TXT = ${JSON.stringify(llmsText)};\n`;
 
   writeFileSync(OUT_FILE, out);

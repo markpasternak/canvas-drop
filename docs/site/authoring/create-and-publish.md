@@ -9,12 +9,11 @@ The shortest path, from a signed-in dashboard:
 3. Review **Your draft is ready**: check the entry page, file count, destination and intended audience. Choose **Continue editing** to open the editor, or **Review and publish**, then **Publish canvas** to make it live.
 4. Copy the link or choose **Open live canvas**. Save the optional deploy key if you plan to publish through the API; it is shown once. The **Overview** tab also has the URL: `{base}/c/{slug}/` in `path` mode, `https://{slug}.canvases.example.com/` in `subdomain` mode.
 
-![Create a canvas draft with an HTML preview, title, workspace, and audience](/docs/assets/new-canvas.webp)
-
-The same from a terminal, with the canvas id and key shown when you create a canvas:
+For a direct publish from a terminal, use the canvas ID and key. Set `CANVAS_API` to
+`{deploy-base}`, the Deploy API address shown in Settings. It may use a separate host.
 
 ```bash
-curl -fsS -X PUT "{base}/v1/canvases/{id}/deploy" \
+curl -fsS -X PUT "$CANVAS_API/v1/canvases/{id}/deploy" \
   -H "Authorization: Bearer $CANVAS_KEY" \
   --data-binary @site.zip
 # 200 {"url":"…","version":1,"fileCount":12,"totalBytes":48213,"warnings":[]}
@@ -70,6 +69,8 @@ After you pick a source, `/new` asks for:
 - **Workspace**, always visible. **Personal** means only you and the people you specifically add. Picking your org homes the canvas there so it can later open to the **Whole org** rung. This choice is fixed once the canvas exists: a Personal canvas cannot be opened to Whole org later. Accounts without an org can select only Personal.
 - **Audience** (not shown for **Use the API**). **Restricted** is the default: only you and people or teams you add can open it. A workspace canvas offers **Everyone in {workspace}** with a **List in Shared** toggle (off by default) so members can find it. A Personal canvas offers **Public link**, when the instance and your account allow public links, with an optional **Require password**. Changing the Workspace resets the audience to Restricted. Creation saves an unpublished, Restricted draft. **Review and publish** shows the planned audience in the final confirmation: publication happens first, then the selected sharing settings are applied. If sharing fails or its response is lost, the result stays **Your canvas is published**, with **Sharing needs verification** and **Check sharing**. Review access there; do not republish or delete the canvas to retry sharing. The full ladder, named people, teams, and expiry live on the **Share** tab.
 - **Enable backend** (under **Optional settings**, off by default). Turns on identity and, subject to what your instance allows, KV, files, AI, and realtime. Change it any time on the **Backend** tab. See [Capabilities](/docs/authoring/capabilities).
+
+![Create showing the three workshop planner files unpacked from a ZIP, with a title and Restricted audience](/docs/assets/new-canvas.webp)
 
 **Upload files** accepts files, a folder or one ZIP. Check the paths, size and
 home page before choosing **Create draft**. If your project has a build step,
@@ -145,7 +146,7 @@ An alias changes nothing about who can open the canvas. Someone who may not open
 Ship from CI or an agent with a per-canvas secret key over HTTP; no dashboard session is involved. The body is a ZIP archive and the response is machine-readable. This path publishes **directly to live** with no draft step.
 
 ```bash
-curl -fsS -X PUT "{base}/v1/canvases/{id}/deploy" \
+curl -fsS -X PUT "$CANVAS_API/v1/canvases/{id}/deploy" \
   -H "Authorization: Bearer $CANVAS_KEY" \
   --data-binary @site.zip
 ```
@@ -166,9 +167,9 @@ curl -fsS -X PUT "{base}/v1/canvases/{id}/deploy" \
 
 Validation errors (`EMPTY_DEPLOY`, `INVALID_ZIP`, `INVALID_PATH`, `ZIP_SLIP_REJECTED`, and the rest) come back as `400`. A body over the size cap is refused with `413 CANVAS_TOO_LARGE` before it is parsed. Once the key is verified, the endpoint is rate-limited per canvas: 10 deploys per minute by default (the operator sets `CANVAS_DROP_RATELIMIT_DEPLOY_PER_MIN`); over the limit you get `429 {"error":"rate_limited"}` with a `Retry-After` header.
 
-**Staged upload** for large or repeat deploys sends only the files that changed. `POST {base}/v1/canvases/{id}/uploads` with a manifest of `{ path, hash, size }` entries returns an `uploadId` plus the hashes the server does not already hold; `PUT .../uploads/{uploadId}/blobs/{hash}` each missing blob (`204` per blob); `POST .../uploads/{uploadId}/finalize` publishes the version. An upload session lasts 15 minutes.
+**Staged upload** for large or repeat deploys sends only the files that changed. `POST {deploy-base}/v1/canvases/{id}/uploads` with a manifest of `{ path, hash, size }` entries returns an `uploadId` plus the hashes the server does not already hold; `PUT .../uploads/{uploadId}/blobs/{hash}` each missing blob (`204` per blob); `POST .../uploads/{uploadId}/finalize` publishes the version. An upload session lasts 15 minutes.
 
-**Read-back and lifecycle** on the same key: `GET {base}/v1/canvases/{id}` (status JSON, including `slug` and `url`), `GET .../versions`, `GET .../files` (the live manifest; `?path=app.js` returns that file's bytes), `POST .../unpublish`, and `POST .../rollback` with body `{ "version": 3 }`. Full contract in the [Deploy API reference](/docs/api/deploy-api); error codes in [Error codes](/docs/api/errors).
+**Read-back and lifecycle** on the same key: `GET {deploy-base}/v1/canvases/{id}` (status JSON, including `slug` and `url`), `GET .../versions`, `GET .../files` (the live manifest; `?path=app.js` returns that file's bytes), `POST .../unpublish`, and `POST .../rollback` with body `{ "version": 3 }`. Full contract in the [Deploy API reference](/docs/api/deploy-api); error codes in [Error codes](/docs/api/errors).
 
 **Over MCP**, `deploy_canvas` takes either `zipBase64` or a `files[]` array (text as `utf8`, binary as `base64`), and `begin_deploy` / `add_files` / `finalize_deploy` mirror the staged flow. See [MCP server](/docs/agents/mcp).
 
@@ -176,7 +177,7 @@ Validation errors (`EMPTY_DEPLOY`, `INVALID_ZIP`, `INVALID_PATH`, `ZIP_SLIP_REJE
 
 Every publish creates a new immutable version and the canvas always serves its **current** one. The **Versions** tab lists them newest first with source, who published, file count, and size. For any version you can:
 
-- **Make current**: roll back (or forward) by re-pointing the live URL. Instant and non-destructive; no new version is written. With the key: `POST {base}/v1/canvases/{id}/rollback`.
+- **Make current**: roll back (or forward) by re-pointing the live URL. Instant and non-destructive; no new version is written. With the key: `POST {deploy-base}/v1/canvases/{id}/rollback`.
 - **Download ZIP**: the exact files of that version.
 - **Restore**: copy its files into the editor draft (confirms first if the draft has unpublished changes).
 - **Delete**: permanently remove a historical version. The current version cannot be deleted.
