@@ -1,5 +1,5 @@
-import { Link, useLocation } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActionMenu, ActionMenuItem } from "../components/ActionMenu.js";
 import {
   AdminConnectionDiagnostics,
@@ -14,6 +14,7 @@ import { Field } from "../components/Field.js";
 import { PendingChangesGuard } from "../components/PendingChangesGuard.js";
 import { PublicConnectionGrant } from "../components/PublicConnectionGrant.js";
 import { ReadError } from "../components/ReadError.js";
+import { SearchInput } from "../components/SearchInput.js";
 import { InlineNotice, MetaGrid, MetaItem, Panel } from "../components/Surface.js";
 import { useToast } from "../components/Toast.js";
 import {
@@ -88,7 +89,11 @@ function ProfileFields({
     });
   };
   return (
-    <fieldset disabled={disabled} className="space-y-4">
+    <fieldset disabled={disabled} className="min-w-0 space-y-4">
+      <InlineNotice tone="warning">
+        Approve only an origin you trust. It receives protected headers and could return those
+        values to a canvas. Limit the credentials and methods to what the canvas needs.
+      </InlineNotice>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           label="Profile key"
@@ -193,10 +198,13 @@ function ProfileFields({
 
 function CreateProfile({
   onDirtyChange,
+  open,
+  setOpen,
 }: {
+  open: boolean;
+  setOpen: (next: boolean) => void;
   onDirtyChange: (key: string, dirty: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const dirty = JSON.stringify(draft) !== JSON.stringify(EMPTY_DRAFT);
   useEffect(() => onDirtyChange("new", dirty), [dirty, onDirtyChange]);
@@ -224,13 +232,7 @@ function CreateProfile({
     }
   }
 
-  if (!open) {
-    return (
-      <Button onClick={() => setOpen(true)} className="self-start">
-        New connection
-      </Button>
-    );
-  }
+  if (!open) return null;
   return (
     <Panel className="space-y-5">
       <div>
@@ -259,7 +261,13 @@ function CreateProfile({
   );
 }
 
-function GrantEditor({ profile }: { profile: AdminConnection }) {
+function GrantEditor({
+  profile,
+  onDirtyChange,
+}: {
+  profile: AdminConnection;
+  onDirtyChange: (key: string, dirty: boolean) => void;
+}) {
   const [search, setSearch] = useState("");
   const candidates = useAdminCanvases({ q: search || undefined, limit: 10 });
   const { data: page, isLoading } = candidates;
@@ -316,6 +324,7 @@ function GrantEditor({ profile }: { profile: AdminConnection }) {
                 </Button>
               </div>
               <PublicConnectionGrant
+                onDirtyChange={onDirtyChange}
                 key={JSON.stringify(canvas.publicPolicy)}
                 profile={profile}
                 canvas={canvas}
@@ -474,18 +483,15 @@ function RecentEvents({ profileId }: { profileId: string }) {
 
 function ProfileCard({
   profile,
+  expanded,
+  toggle,
   onDirtyChange,
 }: {
   profile: AdminConnection;
+  expanded: boolean;
+  toggle: () => void;
   onDirtyChange: (key: string, dirty: boolean) => void;
 }) {
-  const hash = useLocation({ select: (location) => location.hash });
-  const [expanded, setExpanded] = useState(false);
-  useEffect(() => {
-    if (hash !== `connection-${profile.id}`) return;
-    setExpanded(true);
-    document.getElementById(`connection-${profile.id}`)?.scrollIntoView?.({ block: "start" });
-  }, [hash, profile.id]);
   const [editing, setEditing] = useState(false);
   const [replaceHeaders, setReplaceHeaders] = useState(false);
   const [draft, setDraft] = useState<ProfileDraft>({
@@ -573,25 +579,40 @@ function ProfileCard({
   }
 
   return (
-    <Panel id={`connection-${profile.id}`} className="space-y-4 scroll-mt-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+    <section className={expanded ? "bg-accent-subtle px-3 py-3" : "px-3 py-3"}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-44 [overflow-wrap:anywhere]">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-semibold text-h2 text-fg">{profile.label}</h2>
-            <Badge tone={profile.enabled ? "success" : "warning"}>
+            <h2 className="text-sm font-semibold text-fg">
+              <button
+                type="button"
+                onClick={toggle}
+                aria-expanded={expanded}
+                className="cursor-pointer text-left hover:text-accent"
+              >
+                {profile.label}
+              </button>
+            </h2>
+            <span className={profile.enabled ? "text-xs text-success" : "text-xs text-muted"}>
               {profile.enabled ? "Enabled" : "Disabled"}
-            </Badge>
+            </span>
           </div>
-          <p className="font-mono text-xs text-muted">
-            canvasdrop.connections.fetch(&quot;{profile.key}&quot;, …)
+          <p className="mt-1 break-all text-xs text-muted">{profile.origin}</p>
+          <p className="mt-1 text-xs text-subtle">
+            {profile.affectedCanvasCount} canvas{profile.affectedCanvasCount === 1 ? "" : "es"} ·{" "}
+            {profile.allowedMethods.join(", ")}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="min-w-0 flex-1 basis-36">
+          <AdminConnectionHealthSummary profile={profile} compact />
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
           <Button
+            id={`manage-${profile.id}`}
             size="sm"
-            variant="secondary"
+            variant="ghost"
             aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
+            onClick={toggle}
           >
             {expanded ? "Hide details" : "Manage"}
           </Button>
@@ -635,21 +656,6 @@ function ProfileCard({
           )}
         </div>
       </div>
-      <MetaGrid>
-        <MetaItem label="Exact origin">
-          <span className="font-mono break-all">{profile.origin}</span>
-        </MetaItem>
-        <MetaItem label="Methods">{profile.allowedMethods.join(", ")}</MetaItem>
-        <MetaItem label="Protected headers">
-          {profile.protectedHeaders.length === 0
-            ? "None"
-            : profile.protectedHeaders.map((header) => `${header.name} configured`).join(", ")}
-        </MetaItem>
-        <MetaItem label="Granted canvases">
-          {profile.affectedCanvasCount} canvas{profile.affectedCanvasCount === 1 ? "" : "es"}
-        </MetaItem>
-      </MetaGrid>
-      <AdminConnectionHealthSummary profile={profile} />
       {!profile.encryptionKeyAvailable && profile.protectedHeaders.length > 0 ? (
         <InlineNotice tone="danger">
           The encryption key is unavailable. Requests fail closed until the key is restored or these
@@ -696,13 +702,6 @@ function ProfileCard({
           </div>
         </div>
       ) : null}
-      {expanded ? (
-        <>
-          <AdminConnectionDiagnostics key={profile.updatedAt} profile={profile} />
-          <GrantEditor profile={profile} />
-          <RecentEvents profileId={profile.id} />
-        </>
-      ) : null}
       <ConfirmDialog
         open={pendingUpdate !== null}
         onClose={() => setPendingUpdate(null)}
@@ -745,7 +744,7 @@ function ProfileCard({
         This atomically revokes access from {profile.affectedCanvasCount} canvas
         {profile.affectedCanvasCount === 1 ? "" : "es"}. This cannot be undone.
       </ConfirmDialog>
-    </Panel>
+    </section>
   );
 }
 
@@ -838,6 +837,71 @@ function CanvasAuthorityInspector() {
   );
 }
 
+function ConnectionDetails({
+  profile,
+  close,
+  onDirtyChange,
+}: {
+  profile: AdminConnection;
+  close: () => void;
+  onDirtyChange: (key: string, dirty: boolean) => void;
+}) {
+  useEffect(() => {
+    const panel = document.getElementById(`connection-${profile.id}`);
+    panel?.focus({ preventScroll: true });
+    if (
+      panel &&
+      (panel.getBoundingClientRect().top < 0 ||
+        panel.getBoundingClientRect().top > window.innerHeight / 2)
+    )
+      panel.scrollIntoView?.({ block: "start" });
+  }, [profile.id]);
+  return (
+    <aside
+      tabIndex={-1}
+      aria-label="Connection details"
+      id={`connection-${profile.id}`}
+      className="max-xl:order-first min-w-0 scroll-mt-20 space-y-4 rounded-lg border border-border bg-surface p-4 [overflow-wrap:anywhere] xl:sticky xl:top-5 xl:max-h-[calc(100dvh-3rem)] xl:overflow-y-auto"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-fg">{profile.label}</h2>
+        <Button size="sm" variant="ghost" onClick={close}>
+          Close details
+        </Button>
+      </div>
+      <code className="block text-xs text-muted">
+        canvasdrop.connections.fetch(&quot;{profile.key}&quot;, …)
+      </code>
+      <MetaGrid>
+        <MetaItem label="Exact origin">
+          <span className="font-mono break-all">{profile.origin}</span>
+        </MetaItem>
+        <MetaItem label="Methods">{profile.allowedMethods.join(", ")}</MetaItem>
+        <MetaItem label="Protected headers">
+          {profile.protectedHeaders.length === 0
+            ? "None"
+            : profile.protectedHeaders.map((header) => `${header.name} configured`).join(", ")}
+        </MetaItem>
+        <MetaItem label="Granted canvases">
+          {profile.affectedCanvasCount} canvas{profile.affectedCanvasCount === 1 ? "" : "es"}
+        </MetaItem>
+      </MetaGrid>
+      <AdminConnectionHealthSummary profile={profile} />
+
+      <Link
+        to="/admin/activity"
+        search={{ connectionId: profile.id }}
+        className="inline-flex py-1 text-sm font-medium text-accent hover:underline"
+      >
+        View activity
+      </Link>
+      <AdminConnectionDiagnostics key={profile.updatedAt} profile={profile} />
+      <GrantEditor profile={profile} onDirtyChange={onDirtyChange} />
+      <RecentEvents profileId={profile.id} />
+    </aside>
+  );
+}
+
 export default function AdminConnections() {
   const [dirtyForms, setDirtyForms] = useState<Record<string, boolean>>({});
   const markDirty = useCallback(
@@ -846,18 +910,38 @@ export default function AdminConnections() {
     [],
   );
   const { data: profiles, isLoading, isError, refetch, isFetching } = useAdminConnections();
+  const [creating, setCreating] = useState(false);
+  const [query, setQuery] = useState("");
+  const hash = useLocation({ select: (l) => l.hash });
+  const navigate = useNavigate();
+  const selected = profiles?.find((p) => hash === `connection-${p.id}`);
+  const previous = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!selected && previous.current) {
+      const trigger = document.getElementById(`manage-${previous.current}`);
+      if (trigger && !trigger.closest("[hidden]")) trigger.focus();
+      else
+        document.querySelector<HTMLInputElement>('input[aria-label="Search connections"]')?.focus();
+    }
+    previous.current = selected?.id;
+  }, [selected]);
+  const select = (id?: string) =>
+    navigate({
+      to: "/admin/connections",
+      hash: id ? `connection-${id}` : "",
+      resetScroll: false,
+      hashScrollIntoView: false,
+    });
+  const matches = (p: AdminConnection) =>
+    [p.label, p.origin, p.key].some((v) => v.toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="space-y-5">
       <AdminHeader
         title="Connections"
-        description="Approve exact third-party origins and grant them to individual canvases."
+        description="Manage the services your canvases can reach."
+        actions={!creating && <Button onClick={() => setCreating(true)}>New connection</Button>}
       />
-      <InlineNotice tone="warning">
-        Protected headers stay server-side and are applied after canvas headers. The approved
-        upstream is trusted: it can reflect a protected value in its own response. Use the narrowest
-        upstream credential and methods possible.
-      </InlineNotice>
-      <CreateProfile onDirtyChange={markDirty} />
+      <CreateProfile open={creating} setOpen={setCreating} onDirtyChange={markDirty} />
       {isLoading ? (
         <Panel>
           <p role="status" className="text-sm text-muted">
@@ -878,13 +962,61 @@ export default function AdminConnections() {
           description="Create a profile to let selected canvases call one approved HTTPS origin."
         />
       ) : null}
-      <div className="space-y-4">
-        {profiles?.map((profile) => (
-          <ProfileCard key={profile.id} profile={profile} onDirtyChange={markDirty} />
-        ))}
-      </div>
+
+      {profiles?.length ? (
+        <div
+          className={
+            selected ? "grid items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" : ""
+          }
+        >
+          <div className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <SearchInput
+                className="max-w-md"
+                aria-label="Search connections"
+                value={query}
+                onChange={setQuery}
+                placeholder="Find a connection or origin"
+              />
+              <span className="text-xs text-muted">Observed traffic · Last 24 hours</span>
+            </div>
+            <div className="divide-y divide-border border-y border-border bg-surface">
+              {profiles.map((profile) => (
+                <div
+                  key={profile.id}
+                  hidden={!matches(profile) && !dirtyForms[profile.id] && profile !== selected}
+                >
+                  <ProfileCard
+                    profile={profile}
+                    onDirtyChange={markDirty}
+                    expanded={profile === selected}
+                    toggle={() => void select(profile === selected ? undefined : profile.id)}
+                  />
+                </div>
+              ))}
+            </div>
+            {!profiles.some(matches) && (
+              <p className="text-sm text-muted">No matching connections.</p>
+            )}
+          </div>
+          {selected && (
+            <ConnectionDetails
+              onDirtyChange={markDirty}
+              key={selected.id}
+              profile={selected}
+              close={() => void select()}
+            />
+          )}
+        </div>
+      ) : null}
+      {profiles && hash.startsWith("connection-") && !selected && (
+        <p role="status">This connection is no longer available.</p>
+      )}
       <CanvasAuthorityInspector />
-      <PendingChangesGuard dirty={Object.values(dirtyForms).some(Boolean)} />
+      <PendingChangesGuard
+        dirty={Object.values(dirtyForms).some(Boolean)}
+        retainOnSamePath={!Object.entries(dirtyForms).some(([k, v]) => v && k.startsWith("grant-"))}
+      />
     </div>
   );
 }

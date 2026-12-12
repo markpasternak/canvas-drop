@@ -20,7 +20,13 @@ const diagnosticHints: Record<string, string> = {
     "The upstream could not be reached. Check DNS, TLS, and service availability.",
 };
 
-export function AdminConnectionHealthSummary({ profile }: { profile: AdminConnection }) {
+export function AdminConnectionHealthSummary({
+  profile,
+  compact,
+}: {
+  profile: AdminConnection;
+  compact?: boolean;
+}) {
   const health = useAdminConnectionHealth();
   if (health.isLoading) return <p className="text-xs text-muted">Loading observed health…</p>;
   if (health.isError)
@@ -40,6 +46,20 @@ export function AdminConnectionHealthSummary({ profile }: { profile: AdminConnec
       : row.failures
         ? "Failures observed"
         : "Recent requests succeeded";
+  if (compact)
+    return (
+      <span className={row?.failures ? "text-sm text-warning" : "text-sm text-muted"}>
+        {label}
+        {row && (
+          <span className="flex flex-wrap gap-x-3 text-xs tabular-nums text-muted">
+            <span>
+              {row.requests} requests · {row.failures} failed
+            </span>
+            {row.averageDurationMs !== null && <span>{row.averageDurationMs} ms</span>}
+          </span>
+        )}
+      </span>
+    );
   const time = (value: number | null | undefined) =>
     value ? new Date(value).toLocaleString() : "None in this window";
   return (

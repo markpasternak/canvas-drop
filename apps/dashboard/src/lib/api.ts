@@ -1095,6 +1095,7 @@ export interface AdminActivityQuery {
   q?: string;
   actor?: string;
   canvasId?: string;
+  connectionId?: string;
   action?: string;
   since?: number;
   until?: number;

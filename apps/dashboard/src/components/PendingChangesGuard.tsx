@@ -2,8 +2,14 @@ import { useUnsavedChanges } from "../lib/use-unsaved-changes.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 
 /** Route-local drafts stay in memory until explicitly saved or discarded. */
-export function PendingChangesGuard({ dirty }: { dirty: boolean }) {
-  const blocker = useUnsavedChanges({ dirty });
+export function PendingChangesGuard({
+  dirty,
+  retainOnSamePath,
+}: {
+  dirty: boolean;
+  retainOnSamePath?: boolean;
+}) {
+  const blocker = useUnsavedChanges({ dirty, retainOnSamePath });
   return (
     <ConfirmDialog
       open={blocker.status === "blocked"}

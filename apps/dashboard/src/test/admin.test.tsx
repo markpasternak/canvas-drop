@@ -1043,6 +1043,14 @@ describe("admin dashboard", () => {
         canvasId: "c1",
       }),
     );
+    await user.click(screen.getByRole("button", { name: "Canvas disable" }));
+    await waitFor(() =>
+      expect(router.state.location.search).toMatchObject({ event: "a1", canvasId: "c1" }),
+    );
+    expect((await screen.findAllByText("All changes to this canvas"))[0]).toHaveAttribute(
+      "href",
+      expect.stringContaining("canvasId=c1"),
+    );
     await user.click(screen.getByRole("link", { name: "Happy Otter" }));
     expect(await screen.findByRole("dialog", { name: "Happy Otter" })).toBeInTheDocument();
   });
@@ -1056,7 +1064,7 @@ describe("admin dashboard", () => {
       "GET /api/admin/canvases": () => canvasPage([ROW]),
       "GET /api/canvases": () => json({ canvases: [] }),
     });
-    renderAt("/admin");
+    renderAt("/");
     expect(await screen.findByRole("link", { name: "Admin" })).toBeInTheDocument();
   });
 

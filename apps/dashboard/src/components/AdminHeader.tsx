@@ -1,20 +1,9 @@
 import type { ReactNode } from "react";
-import { PageHeader } from "./Surface.js";
-import { TabNav, type TabNavItem } from "./TabNav.js";
-
-const ADMIN_TABS: ReadonlyArray<TabNavItem> = [
-  { to: "/admin", label: "Overview", end: true },
-  { to: "/admin/canvases", label: "Canvases" },
-  { to: "/admin/users", label: "People" },
-  { to: "/admin/activity", label: "Activity" },
-  { to: "/admin/connections", label: "Connections" },
-  { to: "/admin/settings", label: "Configuration" },
-];
-
 export function AdminHeader({
   title,
   description,
   eyebrow,
+  actions,
 }: {
   title: string;
   description: string;
@@ -22,16 +11,18 @@ export function AdminHeader({
    *  governance surface that reuses owner-list primitives still reads unmistakably
    *  as the admin, cross-owner view. */
   eyebrow?: ReactNode;
+  actions?: ReactNode;
 }) {
   return (
-    <div className="space-y-2">
-      <PageHeader
-        title={title}
-        description={description}
-        eyebrow={eyebrow}
-        className="border-b-0 pb-0"
-      />
-      <TabNav items={ADMIN_TABS} aria-label="Admin sections" className="border-b border-border" />
-    </div>
+    <header className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h1 className="text-2xl leading-tight font-semibold tracking-tight text-fg">{title}</h1>
+          {eyebrow && <span className="text-xs text-subtle">{eyebrow}</span>}
+        </div>
+        <p className="mt-1 text-sm text-muted">{description}</p>
+      </div>
+      {actions}
+    </header>
   );
 }
