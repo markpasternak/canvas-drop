@@ -21,13 +21,7 @@ import { SlugField } from "../components/SlugField.js";
 import { InlineNotice, PageHeader } from "../components/Surface.js";
 import { Toggle } from "../components/Toggle.js";
 import { ApiError, api, type DraftView } from "../lib/api.js";
-import {
-  archivePath,
-  DEFAULT_UPLOAD_ARCHIVE_LIMITS,
-  formatMb,
-  readUploadArchive,
-  uploadArchiveMaxBytes,
-} from "../lib/canvas-archive.js";
+import { DEFAULT_UPLOAD_ARCHIVE_LIMITS } from "../lib/canvas-archive.js";
 import { cn } from "../lib/cn.js";
 import {
   applyCreateAudience,
@@ -46,6 +40,14 @@ import {
 } from "../lib/create-recovery.js";
 import { deployCurl } from "../lib/deploy-curl.js";
 import { draftUsesScripts } from "../lib/file-kind.js";
+import {
+  checkLocalReferences,
+  checkPaths,
+  expandUpload,
+  type ImportFile,
+  inspectProject,
+  scanProject,
+} from "../lib/project-inspection.js";
 import { useMe } from "../lib/queries.js";
 import type { SlugStatus } from "../lib/use-slug-availability.js";
 import { useUnsavedChanges } from "../lib/use-unsaved-changes.js";
@@ -129,6 +131,60 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   );
   const [html, setHtml] = useState(recovered?.html ?? "");
   const [upload, setUpload] = useState<SelectedUpload | null>(recovered?.upload ?? null);
+  const limits = me?.deployLimits ?? DEFAULT_UPLOAD_ARCHIVE_LIMITS;
+  const [folder, setFolder] = useState("");
+  const [target, setTarget] = useState("");
+  const [allFiles, setAllFiles] = useState<ImportFile[] | null>(null);
+  const [diagnostics, setDiagnostics] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    setAllFiles(null);
+    setFolder("");
+    setTarget("");
+    if (upload)
+      void expandUpload(upload, limits).then(
+        (files) => {
+          if (active) setAllFiles(files);
+        },
+        (e) => {
+          if (active) setError(e.message);
+        },
+      );
+    return () => {
+      active = false;
+    };
+  }, [limits, upload]);
+  const project = useMemo(
+    () => (allFiles ? inspectProject(allFiles, folder) : null),
+    [allFiles, folder],
+  );
+  const pathMode = me?.urlMode === "path";
+  useEffect(() => {
+    let active = true;
+    setDiagnostics([]);
+    if (project)
+      void scanProject(project.files, pathMode).then(
+        (issues) => {
+          if (active) setDiagnostics(issues);
+        },
+        () => {
+          if (active)
+            setDiagnostics([
+              "Some files could not be checked. Select your project again if the files moved.",
+            ]);
+        },
+      );
+    return () => {
+      active = false;
+    };
+  }, [project, pathMode]);
+  const pasteIssues = useMemo(
+    () =>
+      method === "paste"
+        ? checkLocalReferences("index.html", html, new Set(["index.html"]), pathMode)
+        : [],
+    [html, method, pathMode],
+  );
   const preview = useMemo(
     () => (method === "paste" ? createDocumentPreview(html) : null),
     [html, method],
@@ -342,35 +398,12 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
 
   async function createPaste() {
     if (!html.trim()) return;
-    await stageDraft([{ path: "index.html", body: new Blob([html], { type: "text/html" }) }]);
-  }
-
-  async function createWithUpload(kind: "folder" | "zip", files: File[]) {
-    if (busyRef.current) return;
     try {
-      if (kind === "zip") {
-        const file = files[0];
-        if (!file) return;
-        const limits = me?.deployLimits ?? DEFAULT_UPLOAD_ARCHIVE_LIMITS;
-        if (file.size > uploadArchiveMaxBytes(limits))
-          throw new Error(
-            `ZIP uploads are limited to ${formatMb(uploadArchiveMaxBytes(limits))}, with ${formatMb(limits.maxCanvasBytes)} of expanded canvas files.`,
-          );
-        const entries = readUploadArchive(new Uint8Array(await file.arrayBuffer()), limits);
-        await stageDraft(
-          entries.map((entry) => ({ path: entry.path, body: new Blob([entry.bytes]) })),
-        );
-      } else {
-        const paths = canvasRelativePaths(files);
-        await stageDraft(
-          files.flatMap((body, i) => {
-            const path = archivePath(paths[i] ?? body.name);
-            return path ? [{ path, body }] : [];
-          }),
-        );
-      }
-    } catch (err) {
-      fail(err);
+      await stageDraft(
+        checkPaths([{ path: "index.html", body: new Blob([html], { type: "text/html" }) }], limits),
+      );
+    } catch (e) {
+      fail(e);
     }
   }
 
@@ -419,6 +452,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   function selectFiles(files: File[]) {
     if (busyRef.current) return;
     setUpload(null);
+    setAllFiles(null);
     setError(null);
     if (!files.length) return;
     const first = files[0];
@@ -649,6 +683,14 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               <CreatePreview html={html} preview={preview} />
             </div>
           )}
+          {method === "paste" && pasteIssues.length > 0 && (
+            <div className="text-sm text-muted break-all">
+              {pasteIssues.map((issue) => (
+                <p key={issue}>{issue}</p>
+              ))}
+              <p>Upload files together if this page needs other assets.</p>
+            </div>
+          )}
           {method === "upload" && (
             <div className="space-y-4">
               <p className="text-sm text-muted">
@@ -685,8 +727,66 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                       Clear selection
                     </Button>
                   </div>
+                  {project && (
+                    <div className="space-y-2 text-sm" aria-live="polite">
+                      {project.choices.length > 0 && (
+                        <label htmlFor={`${workspaceId}-0`} className="block space-y-1">
+                          Folder to import
+                          <NativeSelect
+                            id={`${workspaceId}-0`}
+                            value={folder}
+                            onChange={(event) => {
+                              setTarget("");
+                              setFolder(event.target.value);
+                            }}
+                          >
+                            <option value="">All files</option>
+                            {project.choices.map((dir) => (
+                              <option key={dir} value={dir}>
+                                {dir}
+                              </option>
+                            ))}
+                          </NativeSelect>
+                        </label>
+                      )}
+                      {project.source && (
+                        <p className="text-warning">
+                          This looks like source code. Canvas Drop serves static files and won’t run
+                          a build. Select your built folder, such as dist or build, to leave out the
+                          source.
+                        </p>
+                      )}
+                      <p className="break-all">
+                        {project.files.length} {project.files.length === 1 ? "file" : "files"} ·{" "}
+                        {project.total.toLocaleString()} bytes ·{" "}
+                        {project.entry ? `Opens ${project.entry}` : "No unique home page"}
+                      </p>
+                      {!project.entry && (
+                        <label htmlFor={`${workspaceId}-1`} className="block space-y-1">
+                          Link directly to a file
+                          <NativeSelect
+                            id={`${workspaceId}-1`}
+                            value={target}
+                            onChange={(event) => setTarget(event.target.value)}
+                          >
+                            <option value="">Choose a file or add index.html</option>
+                            {project.files.map((file) => (
+                              <option key={file.path} value={file.path}>
+                                {file.path}
+                              </option>
+                            ))}
+                          </NativeSelect>
+                        </label>
+                      )}
+                      {diagnostics.map((issue) => (
+                        <p key={issue} className="break-all text-muted">
+                          {issue}
+                        </p>
+                      ))}
+                    </div>
+                  )}
                   <ul className="max-h-40 overflow-auto text-xs font-mono text-muted">
-                    {upload.paths.map((path) => (
+                    {(project ? project.files.map((f) => f.path) : upload.paths).map((path) => (
                       <li key={path} className="break-all py-1">
                         {path}
                       </li>
@@ -792,11 +892,16 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                 ? createApiOnly
                 : method === "paste"
                   ? createPaste
-                  : () => upload && createWithUpload(upload.kind, upload.files)
+                  : () => project && stageDraft(project.files)
             }
             loading={busy}
             disabled={
-              blocked || (method === "paste" ? !html.trim() : method === "upload" ? !upload : false)
+              blocked ||
+              (method === "paste"
+                ? !html.trim()
+                : method === "upload"
+                  ? !project || !(project.entry || target)
+                  : false)
             }
           >
             {method === "api" ? (

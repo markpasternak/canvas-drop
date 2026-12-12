@@ -234,6 +234,19 @@ describe("draft-first creation and recovery", () => {
     });
     expect(screen.getByLabelText("HTML")).toHaveValue("");
   });
+  it("requires a real file for a project without a home page", async () => {
+    const calls = mockFetch();
+    renderNew("/new?method=upload");
+    await screen.findByRole("button", { name: "Choose files" });
+    chooseFiles([new File(["abc"], "seats.csv")]);
+    const file = await screen.findByLabelText(/Link directly/);
+    const submit = screen.getByRole("button", { name: "Create draft" });
+    expect(submit).toBeDisabled();
+    await userEvent.selectOptions(file, "seats.csv");
+    expect(submit).toBeEnabled();
+    expect(calls.filter((c) => c.method !== "GET")).toHaveLength(0);
+  });
+
   it("preserves folder paths and never calls live deployment endpoints", async () => {
     const calls = mockFetch();
     const upload = vi
