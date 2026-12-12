@@ -8,6 +8,7 @@ import { createMiddleware } from "hono/factory";
 import { SESSION_COOKIE } from "../auth/session.js";
 import { resolveRequest } from "../routing/resolve-request.js";
 import { escapeHtml } from "./error-pages.js";
+import { homepageHeadline, roadmapMonths, roadmapStreams } from "./landing-content.js";
 import { LANDING_LAYOUT } from "./landing-design.js";
 import { baseSecurityHeaders } from "./security-headers.js";
 import { SITE_STYLES, SITE_THEME_SCRIPT, siteFooter, siteHeader } from "./site-chrome.js";
@@ -20,19 +21,14 @@ import type { AppEnv } from "./types.js";
 /** Instance-specific copy. A self-hoster edits this one constant to re-flavor. */
 const SITE = {
   name: "canvas-drop",
-  domain: "canvas-drop.com",
-  /** Hero promise: one line, product-true. */
-  tagline: "Publish what you make with AI as a canvas for your team.",
-  /** Big headline. Two short clauses read well at display scale. */
-  headline: "Make it with AI. Share it as a canvas.",
-  /** Sub-headline beneath the H1. */
+  headline: homepageHeadline,
   subhead:
-    "Share a web app, a page or a recording with named viewers and editors. Publish updates at the same link.",
+    "Publish a web app for your team. Choose who can use or edit it. Keep the same link with every update.",
   /** Open-source project URL. */
   githubUrl: "https://github.com/markpasternak/canvas-drop",
   /** SEO/meta description (plain text, ≤ ~160 chars). */
   metaDescription:
-    "Publish web tools as canvases with stable links, organization sign-in and version history. Open source and self-hosted, with MCP for your AI agent.",
+    "Publish a web app for your team. Choose who can use or edit it and keep one link through every update. Open source and self-hosted.",
 } as const;
 
 /** The six runtime primitives (BUILD_BRIEF §11) plus the separately gated authoring capability. */
@@ -55,7 +51,7 @@ const BACKEND_CAPABILITIES: ReadonlyArray<{
     name: "Files",
     tag: "files",
     blurb:
-      "Let people upload files to a canvas. Set who can read or change them; attachments follow their parent record’s access.",
+      "Let people upload files to a canvas. Set who can read or change them. Attachments follow their parent record’s access.",
     glyph: "M6 3h8l4 4v14H6zM14 3v4h4",
   },
   {
@@ -100,22 +96,6 @@ const BACKEND_CAPABILITIES: ReadonlyArray<{
   },
 ];
 
-/** Three editorial value props for the band under the hero. */
-const VALUES: ReadonlyArray<{ title: string; body: string }> = [
-  {
-    title: "Let your agent publish the canvas",
-    body: "Bring HTML or files from an AI chat, cloud workspace, or laptop. Your agent can create and update canvases over MCP with the same permissions you have in the dashboard.",
-  },
-  {
-    title: "Keep the link as your canvas changes",
-    body: "Work on a draft while colleagues use the published canvas. Preview and publish updates at the same URL, or make an earlier version current again.",
-  },
-  {
-    title: "Use your organization’s sign-in",
-    body: "Give people and teams viewer or editor access to each canvas. Open it to your whole organization, or publish a public link when your admin allows it.",
-  },
-];
-
 /** The per-canvas access ladder (the sharing model, plan 003). Rendered as a marketing
  *  visual. The landing is the widest-reaching surface for the team + invite story. Order
  *  reads top-down the way the Share tab does: the people-and-teams list first (it always
@@ -123,10 +103,10 @@ const VALUES: ReadonlyArray<{ title: string; body: string }> = [
 const LADDER: ReadonlyArray<{ rung: string; who: string; tag?: string; feature?: boolean }> = [
   {
     rung: "People & teams",
-    who: "Add colleagues and teams as viewers or editors. Their access stays in place whichever option you choose below.",
+    who: "Viewers can use the tool. Editors can also change files, manage access and publish updates.",
     feature: true,
   },
-  { rung: "Restricted", who: "Nobody else. With no one added, that's just you." },
+  { rung: "Restricted", who: "Only you and the people or teams you add." },
   { rung: "Whole org", who: "Anyone signed in to your organization." },
   {
     rung: "Public link",
@@ -232,7 +212,7 @@ const TEAM: ReadonlyArray<{ title: string; body: string }> = [
   },
   {
     title: "Editors & ownership",
-    body: "Editors help manage, edit, and publish a canvas. Deletion, ownership transfer, and enabling guest AI remain owner-only. Owners can hand work to an editor; admins can reassign it when someone leaves.",
+    body: "Editors help manage, edit, and publish a canvas. Deletion, ownership transfer, and enabling guest AI remain owner-only. Owners can hand work to an editor. Admins can reassign it when someone leaves.",
   },
   {
     title: "Org sign-in (SSO)",
@@ -252,7 +232,7 @@ const TEAM: ReadonlyArray<{ title: string; body: string }> = [
   },
   {
     title: "Investigate and act",
-    body: "Check why someone has access, review administrative activity, and preview bulk actions. Restore deleted work during retention or purge it afterward; backups follow their own policy.",
+    body: "Check why someone has access, review administrative activity, and preview bulk actions. Restore deleted work during retention or purge it afterward. Backups follow their own policy.",
   },
   {
     title: "Connections you can operate",
@@ -292,7 +272,7 @@ const PRIVACY: ReadonlyArray<{ title: string; body: string }> = [
  */
 function head(origin: string): string {
   const base = origin.replace(/\/$/, "");
-  const title = `${SITE.name} · ${SITE.tagline}`;
+  const title = `${SITE.name} · ${SITE.headline.join(" ")}`;
   const desc = SITE.metaDescription;
   const url = `${base}/`;
   const jsonLd = JSON.stringify({
@@ -391,6 +371,34 @@ function capabilityCard(p: (typeof BACKEND_CAPABILITIES)[number]): string {
 </div>`;
 }
 
+/** Static illustration of the sample app. The address and audience are illustrative,
+ * never links into a tenant or a request for a visitor's account information. */
+function roadmapExample(): string {
+  const months = roadmapMonths.map((month) => `<span>${month}</span>`).join("");
+  const streams = roadmapStreams
+    .map(
+      ([name, start, end, color]) =>
+        `<div class="roadmap-stream"><span>${escapeHtml(name)}</span>
+      <div class="roadmap-track"><span style="grid-column:${start + 1}/${end + 1};background:${color}"></span></div>
+    </div>`,
+    )
+    .join("\n");
+  return `<div class="roadmap" role="img" aria-label="Example canvas at /c/roadmap, shared with the Product team. The roadmap shows five projects scheduled from July to December.">
+    <div class="roadmap-address">
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg><span><span class="roadmap-host">team.example.com</span>/c/roadmap</span></span>
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1m0-15a3.5 3.5 0 0 1 0 6.5m2 3a5 5 0 0 1 4 5V20"/></svg>Product team</span>
+    </div>
+    <div class="roadmap-body">
+      <strong>Roadmap · H2</strong>
+      <div class="roadmap-range">${roadmapStreams.length} workstreams · Jul → Dec</div>
+      <div class="roadmap-chart">
+        <div class="roadmap-months">${months}</div>
+        ${streams}
+      </div>
+    </div>
+  </div>`;
+}
+
 /** Render the full landing page HTML. `origin` is `config.baseUrl` (for absolute OG URLs). */
 export function renderLandingPage(
   origin = "",
@@ -410,10 +418,6 @@ export function renderLandingPage(
       ? { href: "/auth/login", label: "Sign in with your org", short: "Sign in" }
       : { href: "/", label: "Open canvas-drop", short: "Open app" };
 
-  const values = VALUES.map(
-    (v) => `<div class="value"><h3>${escapeHtml(v.title)}</h3><p>${escapeHtml(v.body)}</p></div>`,
-  ).join("\n");
-
   // editorial is the attribute-free base (matches the SPA's applySkin, which removes the
   // attribute for editorial). Only the alternates stamp data-skin, so there's no surface
   // divergence and no [data-skin="editorial"] rule is ever needed. The tag + the override
@@ -429,32 +433,23 @@ ${siteHeader({ action: { href: cta.href, label: cta.short } })}
   <section class="hero" aria-label="Introducing canvas-drop">
     <div class="wrap hero-inner">
       <div class="hero-copy">
-        <h1>Make it with AI.<br><span class="accent">Share it as a canvas.</span></h1>
-      <div class="hero-description">
-        <p class="lede">${escapeHtml(SITE.subhead)}</p>
-        <div class="cta-row"><a class="btn btn-primary" href="${cta.href}">${cta.label} ${arrow}</a><a class="btn btn-ghost" href="/docs/self-hosting/install">Set up your instance</a></div>
-        <p class="cue">Self-hosted and MIT licensed. <a href="/docs/agents/mcp">Connect your AI agent.</a></p>
+        <h1>${escapeHtml(SITE.headline[0])}<br> <span class="accent">${escapeHtml(SITE.headline[1])}</span></h1>
+        <div class="hero-description">
+          <p class="lede">${escapeHtml(SITE.subhead)}</p>
+          <div class="cta-row"><a class="btn btn-primary" href="${cta.href}">${cta.label} ${arrow}</a><a class="btn btn-ghost" href="/docs/self-hosting/install">Set up your instance</a></div>
+          <p class="cue">Self-hosted and MIT licensed. <a href="/docs/agents/mcp">Connect your AI agent.</a></p>
+        </div>
       </div>
-      </div>
-      <figure class="recording">
-        <img src="${assetSrc("landing-sundown")}" alt="A frame from Sundown, with birds crossing a mountain lake at sunset" width="2000" height="720" fetchpriority="high">
-        <figcaption>
-          <div class="recording-file"><strong>Sundown.mp4</strong><code>/c/sundown</code></div>
-          <p>Share the first cut with your team. When you publish a new cut, the same link plays it.</p>
-          <a class="text-link" href="/docs/authoring/create-and-publish#upload-a-recording">How to share a recording ${arrow}</a>
-        </figcaption>
-      </figure>
+      ${roadmapExample()}
     </div>
   </section>
-  <nav class="wrap start-paths" aria-label="Get started">
-    <div><h2>Make a canvas</h2><p>Try the workshop planner in a Restricted draft.</p><a href="/new?method=workshop">Open the example in Create ${arrow}</a></div>
-    <div><h2>Evaluate Canvas Drop</h2><p>Run a local instance and bring a working project.</p><a href="/docs/self-hosting/install">Install guide ${arrow}</a> <a href="/examples/workshop-planner.zip" download>Download the example ZIP</a></div>
-    <div><h2>Use an agent</h2><p>Connect once and check your account before sharing a draft.</p><a href="/docs/agents/mcp">Connect with MCP ${arrow}</a></div>
-  </nav>
   <section class="tour wrap" aria-label="Product walkthrough">
     <div class="carousel" data-embla aria-roledescription="carousel" aria-label="Product tour">
       <div class="tour-heading">
-        <h2>See what your canvas can become.</h2>
+        <div class="tour-intro">
+          <h2>What can you publish?</h2>
+          <p>Bring a web app, a dashboard, a presentation or a website as HTML and assets. You can also <a href="/docs/authoring/create-and-publish#upload-a-recording">share a recording</a>. Each project is a canvas with its own link.</p>
+        </div>
         <div class="tour-controls" data-embla-controls hidden>
           <div class="tour-picker"><span id="tour-picker-label">Explore</span>
             <select aria-label="Choose walkthrough topic" data-embla-select>${TOUR.map((t, i) => `<option value="${i}">${escapeHtml(t.label)}</option>`).join("")}</select>
@@ -473,24 +468,64 @@ ${siteHeader({ action: { href: cta.href, label: cta.short } })}
       <div class="viewport" data-embla-viewport tabindex="0" role="region" aria-label="Product screens" aria-describedby="tour-instructions"><div class="embla-container">${TOUR.map(tourSlide).join("\n")}</div></div>
       <p id="tour-instructions" class="tour-note"><span data-embla-instructions>Scroll sideways to explore.</span> Actual product screens with example content, shown in the Editorial skin.</p>
     </div>
+    <details class="capabilities">
+      <summary>Add data, AI and live updates</summary>
+      <p class="s-sub">Six built-in capabilities are available through the <a href="/docs/sdk/overview">browser SDK</a>. Enable the ones you need. Authoring is a separate opt-in.</p>
+      <div class="prims">${BACKEND_CAPABILITIES.map(capabilityCard).join("\n")}</div>
+    </details>
   </section>
-  <section class="section" id="how-it-works" aria-label="From files to a shared canvas"><div class="wrap values">${values}</div></section>
-  <section class="section section-tint">
+  <section class="section section-tint" id="how-it-works" aria-labelledby="access-heading">
     <div class="wrap split">
-      <div><h2 class="s-head">Choose who can use<br>and edit your canvas.</h2><p class="s-sub">Start with the people and teams who need your canvas. Add them as viewers or editors, then decide whether to open it to your whole organization or anyone with the link.</p><p class="ladder-note">The people and teams you add keep their access when you change General access. Invite colleagues before their first visit; they use your organization’s sign-in, with no separate password to manage.</p><a class="text-link section-link" href="/docs/authoring/sharing">How canvas sharing works ${arrow}</a></div>
+      <div>
+        <h2 class="s-head" id="access-heading">Choose who can use or edit your tool.</h2>
+        <p class="s-sub">Each canvas starts Restricted. Add people or teams as viewers or editors. Invite colleagues before their first visit. They use your organization’s sign-in, with no separate password to manage.</p>
+        <p class="ladder-note">The people and teams you add keep their access when you change General access.</p>
+        <a class="text-link section-link" href="/docs/authoring/sharing">How sharing works ${arrow}</a>
+      </div>
       <div class="ladder">${LADDER.map(ladderRung).join("\n")}</div>
     </div>
   </section>
-  <section class="section">
-    <div class="wrap"><h2 class="s-head">Give your canvas<br>the backend it needs.</h2><p class="s-sub">Six built-in capabilities let your canvas save data, accept uploads, call AI and work live with other people. Use them through the browser SDK after enabling access; authoring is a separate opt-in.</p><div class="prims">${BACKEND_CAPABILITIES.map(capabilityCard).join("\n")}</div></div>
-  </section>
-  <section class="section section-tint">
+  <section class="section" aria-labelledby="versions-heading">
     <div class="wrap split">
-      <div><h2 class="s-head">Make room for canvases<br>across your organization.</h2><p class="s-sub">Use the sign-in your organization already has. Keep ownership clear, review access, and hand over canvases when people change roles.</p><div class="feats">${TEAM.map(featItem).join("\n")}</div></div>
-      <div><h2 class="s-head">Run Canvas Drop<br>on your infrastructure.</h2><p class="s-sub">The source is yours under the MIT license. Run the Docker image on a VPS or in your cloud, with your choice of database and file storage.</p><div class="feats">${PRIVACY.map(featItem).join("\n")}</div><div class="cta-row"><a class="btn btn-outline" href="${escapeHtml(SITE.githubUrl)}" target="_blank" rel="noopener noreferrer">${ghIcon} View on GitHub</a><a class="btn btn-outline" href="/docs/self-hosting/install">Self-host guide ${arrow}</a></div></div>
+      <div>
+        <h2 class="s-head" id="versions-heading">Update the tool. Keep the link.</h2>
+        <p class="s-sub">A launch date moves. Adjust your roadmap in a draft while the team keeps using the published version. When you publish, the same link opens the updated plan.</p>
+        <a class="text-link section-link" href="/docs/authoring/editor#versions">Explore version history ${arrow}</a>
+      </div>
+      <div class="changes">
+        <h3>Work on a draft</h3>
+        <p>Edit files in the browser or ask your AI agent to make the change through MCP. The agent has the same permissions you do.</p>
+        <h3>Check before you publish</h3>
+        <p>Preview at phone and desktop widths. Review the changed files and who can open the result.</p>
+        <h3>Recover an earlier version</h3>
+        <p>Restore one file to your draft or make an earlier version live again. Saved app data stays in place.</p>
+      </div>
     </div>
   </section>
-  <section class="section closing"><div class="wrap closing-inner"><div><h2 class="s-head">Make your next creation<br>a canvas people use.</h2><p class="s-sub">Bring your HTML or files, or connect your AI agent. Publish a canvas and share its link with your team.</p></div><div class="cta-row"><a class="btn btn-primary" href="${cta.href}">${cta.label} ${arrow}</a><a class="text-link" href="/docs/authoring/create-and-publish">Create your first canvas ${arrow}</a></div></div></section>
+  <section class="section section-tint" aria-labelledby="hosting-heading">
+    <div class="wrap">
+      <h2 class="s-head" id="hosting-heading">Run Canvas Drop on your infrastructure.</h2>
+      <p class="s-sub">Run the Docker image on a VPS or in your cloud. The source is available under the MIT license. Use your existing sign-in and choose where files and data live. Canvas Drop loads no third-party tracking.</p>
+      <div class="cta-row">
+        <a class="btn btn-outline" href="/docs/self-hosting/install">Self-host guide ${arrow}</a>
+        <a class="btn btn-outline" href="${escapeHtml(SITE.githubUrl)}" target="_blank" rel="noopener noreferrer">${ghIcon} View on GitHub</a>
+      </div>
+      <div class="split operations">
+        <div><h3>Manage your organization</h3>${TEAM.map(featItem).join("\n")}</div>
+        <div><h3>Privacy and storage</h3>${PRIVACY.map(featItem).join("\n")}</div>
+      </div>
+    </div>
+  </section>
+  <section class="section closing">
+    <div class="wrap closing-inner">
+      <div>
+        <h2 class="s-head">Publish your first tool.</h2>
+        <p class="s-sub">Start with your own files or try the Workshop planner in a restricted draft.</p>
+        <div class="starter-links"><a class="text-link" href="/new?method=workshop">Open the example in Create ${arrow}</a><a class="text-link" href="/examples/workshop-planner.zip" download>Download the example ZIP</a></div>
+      </div>
+      <div class="cta-row"><a class="btn btn-primary" href="${cta.href}">${cta.label} ${arrow}</a><a class="text-link" href="/docs/authoring/create-and-publish">Create your first canvas ${arrow}</a></div>
+    </div>
+  </section>
 </main>
 ${siteFooter()}
 <script src="${assetFileSrc("landing-carousel.js")}" defer></script>

@@ -1,4 +1,5 @@
 import { escapeHtml } from "./error-pages.js";
+import { homepageHeadline, socialCaption } from "./landing-content.js";
 
 /**
  * Favicon / icon `<link>`s for the self-rendered public pages (landing, legal,
@@ -58,6 +59,9 @@ export function ogMeta(opts: {
   const base = opts.origin.replace(/\/$/, "");
   const url = escapeHtml(`${base}${opts.path}`);
   const image = escapeHtml(`${base}/og.png`);
+  const imageAlt = escapeHtml(
+    `Canvas Drop. ${homepageHeadline.join(" ")} ${socialCaption} Open source, self-hostable, MIT.`,
+  );
   const t = escapeHtml(opts.title);
   const d = escapeHtml(stripTags(opts.description).replace(/\s+/g, " ").trim());
   return `<meta name="description" content="${d}">
@@ -71,9 +75,10 @@ export function ogMeta(opts: {
 <meta property="og:image" content="${image}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="canvas-drop: drop it in, share it out">
+<meta property="og:image:alt" content="${imageAlt}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${t}">
 <meta name="twitter:description" content="${d}">
-<meta name="twitter:image" content="${image}">`;
+<meta name="twitter:image" content="${image}">
+<meta name="twitter:image:alt" content="${imageAlt}">`;
 }

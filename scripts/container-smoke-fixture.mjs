@@ -152,7 +152,7 @@ if (mode === "seed") {
     ["/docs/mermaid.js", "application/javascript"],
     ["/docs/assets/landing-carousel.js", "application/javascript"],
     ["/docs/assets/landing-dashboard.webp", "image/webp"],
-    ["/docs/assets/landing-sundown.webp", "image/webp"],
+    ["/docs/assets/tour-media.webp", "image/webp"],
     ["/og.png", "image/png"],
     ["/skill.zip", "application/zip"],
   ]) {
@@ -162,7 +162,10 @@ if (mode === "seed") {
     });
     assert.equal(response.status, 200, `${path} is missing from the image`);
     assert.ok(response.headers.get("content-type")?.startsWith(type), `${path} content type`);
-    assert.ok((await response.arrayBuffer()).byteLength > 100, `${path} is empty`);
+    const body = await response.arrayBuffer();
+    assert.ok(body.byteLength > 100, `${path} is empty`);
+    if (path === "/welcome")
+      assert.match(new TextDecoder().decode(body), /Share the tools[\s\S]+Roadmap · H2/);
   }
   const discovery = await fetch(`${origin}/.well-known/oauth-authorization-server`, {
     headers,

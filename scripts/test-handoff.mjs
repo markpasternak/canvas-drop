@@ -137,16 +137,23 @@ async function landingStory(browser, run) {
         if (r.method() !== "GET") writes.push(r.method());
       });
       await page.goto(path, { waitUntil: "networkidle" });
-      const example = page.locator(".hero figure");
-      const guide = example.getByRole("link", { name: "How to share a recording" });
-      assert.equal(await page.locator("[data-workshop],.hero button,.hero video").count(), 0);
+      const example = page.getByRole("img", { name: /Example canvas at \/c\/roadmap/ });
+      const guide = page.getByRole("link", { name: "share a recording", exact: true });
+      assert.equal(
+        await page
+          .locator("[data-workshop],.start-paths,.hero button,.hero video,.hero iframe")
+          .count(),
+        0,
+      );
       assert.equal(
         await guide.getAttribute("href"),
         "/docs/authoring/create-and-publish#upload-a-recording",
       );
-      assert.ok(
-        await example.locator("img").evaluate((img) => img.complete && img.naturalWidth === 2000),
-      );
+      assert.ok(await example.isVisible());
+      assert.equal(await example.locator(".roadmap-track span").count(), 5);
+      assert.equal(await example.locator("a,button,input,[tabindex]").count(), 0);
+      assert.equal(await page.locator(".tour .slide").count(), 12);
+      assert.equal(await page.locator("[data-embla-controls]").isVisible(), script);
       assert.ok(await guide.isVisible());
       for (const skin of ["editorial", "studio", "workshop", "canvas"]) {
         await page.evaluate((s) => {
@@ -157,23 +164,40 @@ async function landingStory(browser, run) {
           await page.setViewportSize({ width, height: 844 });
           await page.emulateMedia({ colorScheme: width % 3 === 0 ? "dark" : "light" });
           await page.evaluate(() => document.fonts.ready);
-          assert.ok(
-            await example.evaluate(
-              (el) =>
+          const layout = await example.evaluate((el) => {
+            const heading = document.querySelector(".hero h1");
+            const tracks = [...el.querySelectorAll(".roadmap-track span")];
+            return {
+              fits:
                 el.scrollWidth <= el.clientWidth + 1 &&
                 document.documentElement.scrollWidth <= innerWidth,
-            ),
-            `landing overflow at ${skin} ${width}`,
+              lines: Math.round(
+                heading.clientHeight / parseFloat(getComputedStyle(heading).lineHeight),
+              ),
+              bars: tracks.every((bar) => bar.offsetWidth > 0 && bar.offsetHeight > 0),
+            };
+          });
+          assert.deepEqual(
+            layout,
+            { fits: true, lines: 2, bars: true },
+            `landing layout at ${skin} ${width}`,
           );
         }
       }
       await page.setViewportSize({ width: 390, height: 844 });
+      const features = page.locator(".capabilities summary");
+      await features.focus();
+      await page.keyboard.press("Enter");
+      assert.ok(await page.locator(".capabilities .prims").isVisible());
       await guide.focus();
       await page.keyboard.press("Enter");
       await page.waitForURL(/create-and-publish#upload-a-recording$/);
       await page.locator("#upload-a-recording").waitFor();
       assert.deepEqual(writes, []);
-      console.log("Recording guide works across 4 skins and 6 widths with script", script);
+      console.log(
+        "Team roadmap, walkthrough and recording guide work across 4 skins and 6 widths with script",
+        script,
+      );
     } finally {
       await context.close();
     }

@@ -1,9 +1,10 @@
 # Project status
 
-The [recording example](plans/2026-12-12-009-fix-static-recording-hero-plan.md)
-on the welcome page replaces the seat simulation with a still and a direct
-link to the guide. The [layout notes](solutions/2026-12-12-recording-landing.md)
-cover script-free navigation and the screenshot tour.
+The [team tools homepage](plans/2026-12-12-010-feat-team-tools-homepage-plan.md)
+leads with a sample roadmap, the people who can see it and a stable link.
+The walkthrough covers supported files and recordings, followed by access,
+version history and self-hosting. See the [layout notes](solutions/2026-12-12-team-tools-homepage.md)
+for small screens, scripts and design skins.
 
 [Resumable uploads](plans/2026-12-12-008-feat-resumable-large-uploads-plan.md)
 cover Create, editor changes, direct publication, keyed HTTP and MCP
