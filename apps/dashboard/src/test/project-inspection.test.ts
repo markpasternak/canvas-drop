@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { checkLocalReferences, checkPaths, inspectProject } from "../lib/project-inspection.js";
+import {
+  checkLocalReferences,
+  checkPaths,
+  inspectProject,
+  scanProject,
+} from "../lib/project-inspection.js";
 
 describe("static project preflight", () => {
   const file = (path: string) => ({ path, body: new Blob(["xx"]) });
@@ -26,6 +31,14 @@ describe("static project preflight", () => {
       total: 4,
     });
     expect(inspectProject([file("a.png")], "").entry).toBeUndefined();
+  });
+  it("resolves relative links in a sole nested home page from the served root", async () => {
+    const files = [
+      { path: "dist/index.html", body: new Blob(['<script src="bundle.js"></script>']) },
+      file("dist/bundle.js"),
+    ];
+    expect((await scanProject(files, true)).join(" ")).toContain("bundle.js");
+    expect(await scanProject(inspectProject(files, "dist/").files, true)).toEqual([]);
   });
   it("checks paths without running code, including relative URLs, case and path mode", () => {
     const issues = checkLocalReferences(

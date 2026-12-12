@@ -247,6 +247,30 @@ describe("draft-first creation and recovery", () => {
     expect(calls.filter((c) => c.method !== "GET")).toHaveLength(0);
   });
 
+  it("keeps an explicit dist folder through same-tab preparation recovery", async () => {
+    mockFetch();
+    const save = vi.spyOn(api, "uploadDraftFile").mockResolvedValue(DRAFT);
+    const { router } = renderNew("/new?method=upload");
+    await screen.findByRole("button", { name: "Choose files" });
+    const inputs = ["index.html", "package.json", "dist/index.html", "dist/app.js"].map((path) => {
+      const file = new File(["x"], path.split("/").pop() ?? "x");
+      Object.defineProperty(file, "webkitRelativePath", { value: `site/${path}` });
+      return file;
+    });
+    chooseFiles(inputs);
+    await userEvent.selectOptions(await screen.findByLabelText(/Folder to import/), "dist/");
+    void router.navigate({ to: "/teams" });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Keep preparation and leave" }),
+    );
+    await waitFor(() => expect(screen.queryByLabelText(/Folder to import/)).toBeNull());
+    await waitFor(() => expect(router.state.isLoading).toBe(false));
+    void router.navigate({ to: "/new" });
+    expect(await screen.findByLabelText(/Folder to import/)).toHaveValue("dist/");
+    await userEvent.click(screen.getByRole("button", { name: "Create draft" }));
+    await screen.findByRole("heading", { name: "Your draft is ready" });
+    expect(save.mock.calls.map((c) => c[1])).toEqual(["index.html", "app.js"]);
+  });
   it("preserves folder paths and never calls live deployment endpoints", async () => {
     const calls = mockFetch();
     const upload = vi

@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -35,6 +35,14 @@ describe("LocalDriver", () => {
     );
     expect((await d.list("")).sort()).toEqual([live, staged]);
     expect(await d.size(live)).toBe(bytes.length);
+  });
+  it("includes files left by a crashed writer during permanent purge only", async () => {
+    const d = new LocalDriver(dir);
+    const key = ".canvas-write-994e5228-75ef-44a8-a094-ec15e9b5b947";
+    await writeFile(join(dir, key), "unfinished");
+    expect(await d.list("")).toEqual([]);
+    await d.deleteMany(await d.list("", { includePendingWrites: true }));
+    expect(await readdir(dir)).toEqual([]);
   });
   it("rejects keys that escape the storage root", async () => {
     const d = new LocalDriver(dir);

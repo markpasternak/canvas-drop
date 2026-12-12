@@ -1731,6 +1731,21 @@ export const api = {
   rollback: (id: string, version: number) =>
     request<Canvas & { version: number }>(`/api/canvases/${id}/rollback`, jsonBody({ version })),
 
+  importDraft: (
+    id: string,
+    operation:
+      | { action: "begin"; files: { path: string; hash: string; size: number }[] }
+      | { action: "batch"; uploadId: string; blobs: { hash: string; base64: string }[] }
+      | { action: "commit" | "cancel" | "inspect"; uploadId: string },
+  ) =>
+    request<{
+      uploadId?: string;
+      missingHashes?: string[];
+      revision?: number;
+      accepted?: string[];
+      added?: number;
+    }>(`/api/canvases/${id}/draft/import`, jsonBody(operation)),
+
   // --- In-browser editor / draft (M5) ---
   getDraft: (id: string) => request<DraftView>(`/api/canvases/${id}/draft`),
 

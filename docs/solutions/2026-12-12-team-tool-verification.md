@@ -23,3 +23,26 @@ and checks font and SDK contents, docs and legal pages. The library reflowed at
 320, 390, 768, 1024, 1280 and 1440 pixels. Saving a first edit changes the
 draft timestamp before the canvas timestamp changes. The example marker
 therefore checks both, and clears on a draft save even before publication.
+
+## U2 · Project imports
+
+The built browser test created a Restricted, unpublished draft for each
+fixture. With 125 distinct KiB files the local run used three import requests,
+195,869 JSON bytes for 128,000 source bytes and 369 ms. For 2,000 files it
+used 18 requests, 3,134,694 JSON bytes for 2,048,000 source bytes and
+4,375 ms. Timing includes hashing through the draft-ready screen. Counts
+exclude canvas creation, inspection of the saved draft and preview reads.
+A forced lost commit response recovered after reload with one canvas and
+no second batch or commit. Different files were refused. These measurements
+describe the local fixtures, not a production load test.
+
+Review caught a same-tab folder selection reset, a publisher missing the
+upload-session dependency in its sweep, and a purge that could finish before
+the final copy. Unfinished objects stay outside the legacy blob prefix.
+A leased import keeps its manifest through expiry and blocks permanent purge.
+Local writes replace complete files atomically. Cleanup includes interrupted
+temporary writes. Restore checks the staging hash. A stale warning from a
+concurrent live deployment survives the draft update. The test matrix also
+covers an editor losing access during copy, cancellation, mismatched sizes,
+duplicate paths, conflict attribution and the separation from keyed deployment.
+The Postgres and S3-compatible import test runs in CI.

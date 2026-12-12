@@ -89,10 +89,10 @@ export async function purgeCanvas(
     if (!options.dryRun && !(await deps.canvases.claimPurge(id, canvas.updatedAt, cutoff, now)))
       return result("changed");
     const [keys, shotKeys, fileKeys, importKeys] = await Promise.all([
-      deps.storage.list(canvasBlobPrefix(id)),
-      deps.storage.list(screenshotPrefix(id)),
-      deps.storage.list(canvasFilesPrefix(id)),
-      deps.storage.list(importPrefix(id)),
+      deps.storage.list(canvasBlobPrefix(id), { includePendingWrites: true }),
+      deps.storage.list(screenshotPrefix(id), { includePendingWrites: true }),
+      deps.storage.list(canvasFilesPrefix(id), { includePendingWrites: true }),
+      deps.storage.list(importPrefix(id), { includePendingWrites: true }),
     ]);
     if (!options.dryRun) {
       await deps.storage.deleteMany([...keys, ...shotKeys, ...fileKeys, ...importKeys]);

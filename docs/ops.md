@@ -218,3 +218,12 @@ The boot log line `publication tokens minted …` reports how many rows the repa
 touched; it is absent when nothing needed repair. The same repair runs at the end of
 `restore`, so a backup taken before 0043 restores cleanly. Upgrade notes per release
 live in the install guide (`docs/site/self-hosting/install.md`).
+
+### Unfinished draft imports
+
+A draft upload session lasts 15 minutes. Its temporary objects are stored under
+`draft-imports/{canvasId}/`. Run the usual `pnpm purge` maintenance command
+to reclaim abandoned staging and expired sessions. Dry runs leave staging alone.
+A commit in progress defers permanent cleanup. A later maintenance pass can
+retry it. The restored backup verifier checks the hashes of both staged and
+permanent content-addressed objects.

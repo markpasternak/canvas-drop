@@ -130,6 +130,7 @@ export function inspectProject(input: ImportFile[], prefix: string) {
 export async function scanProject(files: ImportFile[], pathMode: boolean) {
   const paths = new Set(files.map((f) => f.path));
   const results = new Set<string>();
+  const entry = inspectProject(files, "").entry;
   let remaining = 524288;
   let inspected = 0;
   for (const { path, body } of files) {
@@ -142,7 +143,12 @@ export async function scanProject(files: ImportFile[], pathMode: boolean) {
     const prefix = body.slice(0, Math.min(remaining, 262144));
     if (prefix.size < body.size) results.add(`Only the first part of ${path} was checked.`);
     remaining -= prefix.size;
-    for (const issue of checkLocalReferences(path, await prefix.text(), paths, pathMode))
+    for (const issue of checkLocalReferences(
+      path === entry ? "index.html" : path,
+      await prefix.text(),
+      paths,
+      pathMode,
+    ))
       results.add(issue);
     if (results.size >= 6) break;
   }

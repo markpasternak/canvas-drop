@@ -155,6 +155,143 @@ async function samples(page, { dashboard, server }) {
   assert.notEqual(await estimate.textContent(), original);
 }
 
+async function importProjects(page, { dashboard, server }) {
+  page.setDefaultTimeout(60000);
+  const input = "input[type=file]:not([webkitdirectory])";
+  let actions = [];
+  let created = [];
+  let transferBytes = 0;
+  const observe = (request) => {
+    if (request.url().endsWith("/draft/import")) {
+      actions.push(request.postDataJSON().action);
+      transferBytes += request.postDataBuffer()?.length ?? 0;
+    }
+  };
+  const creation = async (response) => {
+    if (
+      response.url().endsWith("/api/canvases") &&
+      response.request().method() === "POST" &&
+      response.ok()
+    )
+      created.push((await response.json()).id);
+  };
+  page.on("request", observe);
+  page.on("response", creation);
+  const fill = async (files) => {
+    await page.locator(input).first().setInputFiles(files);
+    await page
+      .getByText(/Opens index.html/)
+      .first()
+      .waitFor();
+  };
+  const ready = () => page.getByRole("heading", { name: "Your draft is ready" }).waitFor();
+  const start = () => page.getByRole("button", { name: "Create draft" }).click();
+  const generate = (n) =>
+    Array.from({ length: n }, (_, i) => ({
+      name: i ? `item-${i}.txt` : "index.html",
+      mimeType: i ? "text/plain" : "text/html",
+      buffer: Buffer.from(
+        (i ? String(i) : "<h1>Workshop · 124</h1>".replace("·", "-")).padEnd(1024, " "),
+      ),
+    }));
+  try {
+    for (const n of [125, 2000]) {
+      await page.goto(`${dashboard}/new?method=upload`);
+      await fill(generate(n));
+      if (n === 125)
+        for (const width of [320, 390, 768, 1024, 1280, 1440]) {
+          await page.setViewportSize({ width, height: 844 });
+          await page.emulateMedia({ colorScheme: width % 3 === 0 ? "dark" : "light" });
+          await page.keyboard.press("Tab");
+          assert.ok(
+            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            `import overflow at ${width}`,
+          );
+        }
+      actions = [];
+      created = [];
+      transferBytes = 0;
+      const before = Date.now();
+      await start();
+      await ready();
+      console.log(
+        `Draft import: ${n} files, ${n * 1024} source bytes, ${transferBytes} JSON bytes, ${actions.length} requests, ${Date.now() - before} ms`,
+      );
+      assert.equal(created.length, 1);
+      assert.equal(actions[0], "begin");
+      assert.equal(actions.at(-1), "commit");
+      assert.ok(actions.length <= (n === 125 ? 10 : 120));
+      const url = `${server}/api/canvases/${created[0]}`;
+      assert.equal((await (await page.request.get(url)).json()).currentVersionId, null);
+      assert.equal((await (await page.request.get(`${url}/draft`)).json()).files.length, n);
+    }
+    // Deliver commit to the server but lose the response, then reload.
+    await page.goto(`${dashboard}/new?method=upload`);
+    actions = [];
+    created = [];
+    const files = generate(3);
+    await fill(files);
+    const route = "**/draft/import";
+    await page.route(route, async (intercepted) => {
+      if (intercepted.request().postDataJSON().action !== "commit") return intercepted.continue();
+      const committed = await intercepted.fetch();
+      assert.ok(committed.ok());
+      await intercepted.abort();
+    });
+    await start();
+    await page.getByRole("button", { name: "Retry draft upload" }).waitFor();
+    await page.unroute(route);
+    const changed = `**/api/canvases/${created[0]}`;
+    await page.route(changed, async (intercepted) => {
+      const response = await intercepted.fetch();
+      await intercepted.fulfill({ response, json: { ...(await response.json()), role: "editor" } });
+    });
+    await page.getByRole("button", { name: "Retry draft upload" }).click();
+    await page
+      .getByText(/The canvas changed/)
+      .first()
+      .waitFor();
+    await page.unroute(changed);
+    assert.deepEqual(actions, ["begin", "batch", "commit"]);
+    const storage = await page.evaluate(() => JSON.stringify(sessionStorage));
+    assert.ok(
+      !storage.includes("di_") && !storage.includes("index.html") && !storage.includes("uploadId"),
+    );
+    assert.ok(!page.url().includes("di_"));
+    await page.reload();
+    await fill(generate(4));
+    const resume = () => page.getByRole("button", { name: "Resume draft import" }).click();
+    await resume();
+    await page
+      .getByText(/files don’t match/)
+      .first()
+      .waitFor();
+    await fill(files);
+    await page.route(changed, (r) =>
+      r.fulfill({ status: 429, headers: { "Retry-After": "60" }, json: { code: "rate_limited" } }),
+    );
+    await resume();
+    await page.getByText(/Upload resumes at/).waitFor();
+    await page.getByRole("button", { name: "Pause upload" }).click();
+    await page
+      .getByText(/Upload paused/)
+      .first()
+      .waitFor();
+    await page.unroute(changed);
+    await resume();
+    await ready();
+    assert.equal(created.length, 1);
+    assert.deepEqual(actions, ["begin", "batch", "commit", "begin"]);
+    assert.ok(
+      !(await page.evaluate(() => JSON.stringify(sessionStorage))).includes("canvas-drop:import:"),
+    );
+  } finally {
+    page.off("request", observe);
+    page.off("response", creation);
+    page.setDefaultTimeout(15000);
+  }
+}
+
 let browser;
 try {
   browser = await launchChromiumWithChromeFallback(chromium);
@@ -187,6 +324,7 @@ try {
     );
     assert.ok(save.ok(), "could not edit the starter");
     assert.ok(!(await list()).find((item) => item.id === example.id).starterExample);
+    await importProjects(page, run);
   });
   console.log("handoff passed");
 } finally {

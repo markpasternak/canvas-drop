@@ -39,6 +39,13 @@ import {
   writeCreateRecovery,
 } from "../lib/create-recovery.js";
 import { deployCurl } from "../lib/deploy-curl.js";
+import {
+  type ImportProgress,
+  inspectFiles,
+  readMarker,
+  saveMarker,
+  transferProject,
+} from "../lib/draft-import.js";
 import { draftUsesScripts } from "../lib/file-kind.js";
 import {
   checkLocalReferences,
@@ -99,11 +106,15 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   const search = useSearch({ strict: false }) as { method?: string };
   const navigate = useNavigate();
 
+  const [resume, setResume] = useState(() => readMarker(accountId));
+  const [transfer, setTransfer] = useState<ImportProgress | null>(null);
+  const markerRef = useRef(resume);
+  const activeHandle = useRef<string | null>(null);
   const initial =
     search.method === "folder" || search.method === "zip"
       ? "upload"
       : (METHODS.find((m) => m.id === search.method)?.id ?? "paste");
-  const [method, setMethod] = useState<Method>(recovered?.method ?? initial);
+  const [method, setMethod] = useState<Method>(resume ? "upload" : (recovered?.method ?? initial));
   const [title, setTitle] = useState(recovered?.title ?? "");
   const [titleEdited, setTitleEdited] = useState(recovered?.titleEdited ?? false);
   // Optional custom slug (plan 004). `slug` is the cosmetic-normalized value; `status`
@@ -132,15 +143,13 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   const [html, setHtml] = useState(recovered?.html ?? "");
   const [upload, setUpload] = useState<SelectedUpload | null>(recovered?.upload ?? null);
   const limits = me?.deployLimits ?? DEFAULT_UPLOAD_ARCHIVE_LIMITS;
-  const [folder, setFolder] = useState("");
-  const [target, setTarget] = useState("");
+  const [folder, setFolder] = useState(recovered?.folder ?? "");
+  const [target, setTarget] = useState(recovered?.target ?? "");
   const [allFiles, setAllFiles] = useState<ImportFile[] | null>(null);
   const [diagnostics, setDiagnostics] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
     setAllFiles(null);
-    setFolder("");
-    setTarget("");
     if (upload)
       void expandUpload(upload, limits).then(
         (files) => {
@@ -267,16 +276,32 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
       backendEnabled,
       audience,
       upload,
+      folder,
+      target,
       pending: pendingRef.current,
     });
   });
 
   function discardInput() {
+    const handle = activeHandle.current;
+    if (handle && pendingRef.current)
+      void api
+        .importDraft(pendingRef.current.canvas.id, { action: "cancel", uploadId: handle })
+        .catch(() => {
+          /* expires on the server */
+        });
+    activeHandle.current = null;
+    markerRef.current = null;
+    saveMarker(accountId, null);
+    setResume(null);
+    setTransfer(null);
     clearCreateRecovery();
     setTitle("");
     setTitleEdited(false);
     setHtml("");
     setUpload(null);
+    setFolder("");
+    setTarget("");
     setSlug({ slug: "", status: "idle" });
     setFormKey((key) => key + 1);
     setWorkspace(undefined);
@@ -344,6 +369,44 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     setError(null);
     setProgress(Math.floor(((pendingRef.current?.next ?? 0) * 100) / files.length));
     try {
+      const modern = method === "upload" && me?.draftImports && !!globalThis.crypto?.subtle;
+      if ((resume || markerRef.current) && !modern)
+        throw new Error("Resume this import on the original instance over HTTPS or localhost.");
+      if (modern)
+        setTransfer({
+          phase: "Checking",
+          count: 0,
+          bytes: 0,
+          total: files.reduce((sum, f) => sum + f.body.size, 0),
+        });
+      const checked = modern ? await inspectFiles(files, signal) : null;
+      signal.throwIfAborted();
+      if (checked && markerRef.current && checked.digest !== markerRef.current.digest)
+        throw new Error(
+          "The files don’t match the interrupted upload. Select the same folder and contents, or start a new draft.",
+        );
+      const retryId = resume?.id ?? pendingRef.current?.canvas.id;
+      if (checked && retryId) {
+        const canvas = await withCooldown(() => api.getCanvas(retryId));
+        signal.throwIfAborted();
+        if (
+          canvas.role !== "owner" ||
+          canvas.publicationState !== "draft" ||
+          canvas.access !== "private"
+        )
+          throw new Error(
+            "The canvas changed. Open the saved draft to review its current settings.",
+          );
+        setWorkspace(canvas.orgId);
+        setTitle(canvas.title);
+        setTitleEdited(true);
+        pendingRef.current = {
+          canvas: { ...canvas, apiKey: pendingRef.current?.canvas.apiKey },
+          files,
+          next: 0,
+          uncertain: false,
+        };
+      }
       if (!pendingRef.current) {
         const canvas = await api.createCanvas({
           title: canvasTitle || undefined,
@@ -354,43 +417,74 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
         pendingRef.current = { canvas, files, next: 0, uncertain: false };
       }
       const pending = pendingRef.current;
-      for (; pending.next < pending.files.length; pending.next++) {
-        const file = pending.files[pending.next];
-        if (!file) continue;
-        if (pending.uncertain) {
-          const current = await withCooldown(() => api.getDraft(pending.canvas.id));
-          const existing = current.files.find((entry) => entry.path === file.path);
-          if (existing) {
-            const hash = Array.from(
-              new Uint8Array(await crypto.subtle.digest("SHA-256", await file.body.arrayBuffer())),
-              (byte) => byte.toString(16).padStart(2, "0"),
-            ).join("");
-            if (existing.hash !== hash)
-              throw new Error(
-                `${file.path} changed in the saved draft. Open it to compare before replacing anything.`,
-              );
-            pending.uncertain = false;
-            setProgress(Math.floor(((pending.next + 1) * 100) / pending.files.length));
-            continue;
-          }
-        }
-        pending.uncertain = true;
-        await withCooldown(() =>
-          api.uploadDraftFile(pending.canvas.id, file.path, file.body, "none"),
-        );
-        pending.uncertain = false;
-        setProgress(Math.floor(((pending.next + 1) * 100) / pending.files.length));
+      let imported: DraftView | undefined;
+      if (checked) {
+        const remember = (marker: NonNullable<typeof resume>) => {
+          markerRef.current = marker;
+          saveMarker(accountId, marker);
+        };
+        const marker = markerRef.current ?? { id: pending.canvas.id, digest: checked.digest };
+        remember(marker);
+        imported = await transferProject(checked, marker, {
+          signal,
+          run: withCooldown,
+          started: (updated, handle) => {
+            remember(updated);
+            activeHandle.current = handle;
+          },
+          update: (progress) => {
+            pending.next = progress.count;
+            setProgress(Math.floor((progress.count * 100) / files.length));
+            setTransfer(progress);
+          },
+        });
       }
-      const draft = await withCooldown(() => api.getDraft(pending.canvas.id));
+      if (!checked)
+        for (; pending.next < pending.files.length; pending.next++) {
+          const file = pending.files[pending.next];
+          if (!file) continue;
+          if (pending.uncertain) {
+            const current = await withCooldown(() => api.getDraft(pending.canvas.id));
+            const existing = current.files.find((entry) => entry.path === file.path);
+            if (existing) {
+              const hash = Array.from(
+                new Uint8Array(
+                  await crypto.subtle.digest("SHA-256", await file.body.arrayBuffer()),
+                ),
+                (byte) => byte.toString(16).padStart(2, "0"),
+              ).join("");
+              if (existing.hash !== hash)
+                throw new Error(
+                  `${file.path} changed in the saved draft. Open it to compare before replacing anything.`,
+                );
+              pending.uncertain = false;
+              setProgress(Math.floor(((pending.next + 1) * 100) / pending.files.length));
+              continue;
+            }
+          }
+          pending.uncertain = true;
+          await withCooldown(() =>
+            api.uploadDraftFile(pending.canvas.id, file.path, file.body, "none"),
+          );
+          pending.uncertain = false;
+          setProgress(Math.floor(((pending.next + 1) * 100) / pending.files.length));
+        }
+      const draft = imported ?? (await withCooldown(() => api.getDraft(pending.canvas.id)));
       signal.throwIfAborted();
       completedRef.current = true;
       clearCreateRecovery();
+      saveMarker(accountId, null);
+      if (method !== "upload") setTarget("");
       setPrepared({ canvas: pending.canvas, draft });
       busyRef.current = false;
       setBusy(false);
       setProgress(null);
     } catch (err) {
-      fail(err);
+      fail(
+        signal.aborted
+          ? new Error("Upload paused. Retry to recheck the files already received.")
+          : err,
+      );
     } finally {
       uploadController.current = null;
     }
@@ -452,7 +546,10 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   function selectFiles(files: File[]) {
     if (busyRef.current) return;
     setUpload(null);
+    setFolder("");
+    setTarget("");
     setAllFiles(null);
+    setTransfer(null);
     setError(null);
     if (!files.length) return;
     const first = files[0];
@@ -518,7 +615,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               <dt className="text-xs text-muted">Content</dt>
               <dd className="text-sm">
                 {prepared.draft.files.length} {prepared.draft.files.length === 1 ? "file" : "files"}{" "}
-                · <code>{prepared.draft.entry?.path ?? "No entry page"}</code>
+                · <code>{prepared.draft.entry?.path ?? (target || "No entry page")}</code>
               </dd>
             </div>
             <div>
@@ -551,16 +648,22 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
             autoComplete="new-password"
           />
         )}
-        <div className="h-[min(60dvh,36rem)] min-h-72">
-          <DraftPreview
-            canvasId={prepared.canvas.id}
-            refreshKey={previewKey}
-            onRefresh={() => setPreviewKey((key) => key + 1)}
-            fullscreen={previewFullscreen}
-            onToggleFullscreen={() => setPreviewFullscreen((open) => !open)}
-            usesScripts={draftUsesScripts(prepared.draft.files)}
-          />
-        </div>
+        {target && !prepared.draft.entry?.path ? (
+          <p className="text-sm break-all">
+            The file link will open <code>{target}</code>. This project has no home page.
+          </p>
+        ) : (
+          <div className="h-[min(60dvh,36rem)] min-h-72">
+            <DraftPreview
+              canvasId={prepared.canvas.id}
+              refreshKey={previewKey}
+              onRefresh={() => setPreviewKey((key) => key + 1)}
+              fullscreen={previewFullscreen}
+              onToggleFullscreen={() => setPreviewFullscreen((open) => !open)}
+              usesScripts={draftUsesScripts(prepared.draft.files)}
+            />
+          </div>
+        )}
         <p className="text-sm text-muted">
           Your draft stays unpublished until you confirm Publish. Signed-in backend features can
           only run after publication.
@@ -600,8 +703,10 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           {error}
           {pendingRef.current && (
             <p className="mt-2">
-              Confirmed {pendingRef.current.next} of {pendingRef.current.files.length} files in the
-              unpublished draft. Retry here or{" "}
+              {transfer
+                ? "Staged files are attached only when the import finishes."
+                : `Confirmed ${pendingRef.current.next} of ${pendingRef.current.files.length} files in the unpublished draft.`}{" "}
+              Retry here or{" "}
               <a className="underline" href={`/canvases/${pendingRef.current.canvas.id}/editor`}>
                 open the saved draft
               </a>{" "}
@@ -610,12 +715,50 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           )}
         </InlineNotice>
       )}
-      {resumeTime && pendingRef.current && (
+      {resume && !pendingRef.current && (
+        <section
+          aria-label="Interrupted import"
+          className="space-y-2 border-b border-border pb-4 text-sm"
+        >
+          <p>
+            Resume an interrupted import. Select the same project again. The original title,
+            workspace and settings stay in place.
+          </p>
+          <a className="underline" href={`/canvases/${resume.id}/editor`}>
+            Open the saved draft
+          </a>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={discardInput}>
+            Start a new draft
+          </Button>
+        </section>
+      )}
+      {transfer && (
+        <section aria-label="Import progress" className="flex flex-wrap gap-3 items-center">
+          <p role="status" className="text-sm">
+            {busy ? transfer.phase : "Interrupted"} · {transfer.count} of{" "}
+            {pendingRef.current?.files.length ?? project?.files.length ?? 0} files confirmed ·{" "}
+            {transfer.bytes.toLocaleString()} of {transfer.total.toLocaleString()} bytes
+          </p>
+          {busy && !resumeTime && transfer.phase !== "Finishing" && (
+            <Button variant="secondary" onClick={() => uploadController.current?.abort()}>
+              Pause upload
+            </Button>
+          )}
+          {!busy && pendingRef.current && (
+            <Button variant="secondary" onClick={discardInput}>
+              Cancel import and keep draft
+            </Button>
+          )}
+        </section>
+      )}
+      {resumeTime && (
         <div className="flex flex-wrap items-center gap-3">
           <p role="status" className="text-sm text-fg">
-            Saved {pendingRef.current.next} of {pendingRef.current.files.length} files. Waiting for
-            the server’s request limit to reset. Upload resumes at {resumeTime.toLocaleTimeString()}
-            .
+            {pendingRef.current && !transfer
+              ? `Saved ${pendingRef.current.next} of ${pendingRef.current.files.length} files. `
+              : ""}
+            Waiting for the server’s request limit to reset. Upload resumes at{" "}
+            {resumeTime.toLocaleTimeString()}.
           </p>
           <Button variant="secondary" onClick={() => uploadController.current?.abort()}>
             Pause upload
@@ -648,6 +791,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                 <button
                   key={m.id}
                   type="button"
+                  disabled={!!resume && m.id !== "upload"}
                   aria-pressed={method === m.id}
                   onClick={() => {
                     setMethod(m.id);
@@ -723,7 +867,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                         KB
                       </span>
                     </p>
-                    <Button size="sm" variant="ghost" onClick={() => setUpload(null)}>
+                    <Button size="sm" variant="ghost" onClick={() => selectFiles([])}>
                       Clear selection
                     </Button>
                   </div>
@@ -748,6 +892,12 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                             ))}
                           </NativeSelect>
                         </label>
+                      )}
+                      {project.entry?.includes("/") && (
+                        <p className="text-sm break-all text-muted">
+                          The home page opens at the root. Relative links inside {project.entry} may
+                          break. Choose its folder to import the site from there.
+                        </p>
                       )}
                       {project.source && (
                         <p className="text-warning">
@@ -811,80 +961,84 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
             />
           )}
         </section>
-        <div className="grid gap-7 border-t border-border pt-6 lg:grid-cols-2">
-          <div className="space-y-5">
-            <Field
-              label="Title"
-              hint="optional"
-              value={canvasTitle}
-              onChange={(e) => {
-                setTitleEdited(true);
-                setTitle(e.target.value);
-              }}
-              placeholder="My prototype"
-              maxLength={200}
-            />
-            <label htmlFor={workspaceId} className="block space-y-1.5">
-              <span className="text-sm font-medium text-fg">Workspace</span>
-              <NativeSelect
-                id={workspaceId}
-                value={homeOrgId ?? ""}
-                onChange={(e) => {
-                  setWorkspace(e.target.value === "" ? null : e.target.value);
-                  setAudience(resetAudienceForDestination);
-                }}
-              >
-                <option value="">Personal</option>
-                {orgs.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </NativeSelect>
-              <span className="block text-xs text-muted">
-                Where this canvas lives. You can change sharing later; the workspace is fixed after
-                creation.
-              </span>
-            </label>
-          </div>
-          {method !== "api" && (
-            <CreateAudience
-              workspaceName={orgs.find((org) => org.id === homeOrgId)?.name}
-              canPublishPublic={me?.canPublishPublic ?? false}
-              audience={audience}
-              onChoice={(choice) => setAudience({ ...defaultCreateAudience(), choice })}
-              onListed={(listed) => setAudience((current) => ({ ...current, listed }))}
-              onRequirePassword={(requirePassword) =>
-                setAudience((current) => ({
-                  ...current,
-                  requirePassword,
-                  password: requirePassword ? current.password : "",
-                }))
-              }
-              onPassword={(password) => setAudience((current) => ({ ...current, password }))}
-            />
-          )}
-        </div>
-        <details className="space-y-5 border-t border-border pt-5">
-          <summary className="cursor-pointer text-sm font-medium text-fg">
-            Optional settings
-          </summary>
-          <div className="grid gap-6 lg:grid-cols-2">
-            <SlugField
-              key={formKey}
-              canvasId={pendingRef.current?.canvas.id}
-              initialValue={formKey === 0 ? recovered?.slug : ""}
-              instance={me ? { urlMode: me.urlMode, baseUrl: me.baseUrl } : undefined}
-              onResolved={setSlug}
-            />
-            <Toggle
-              label="Enable backend (optional)"
-              description="Add data, files, AI, and realtime. Off by default. You can change this later in Backend."
-              checked={backendEnabled}
-              onChange={setBackendEnabled}
-            />
-          </div>
-        </details>
+        {!resume && (
+          <>
+            <div className="grid gap-7 border-t border-border pt-6 lg:grid-cols-2">
+              <div className="space-y-5">
+                <Field
+                  label="Title"
+                  hint="optional"
+                  value={canvasTitle}
+                  onChange={(e) => {
+                    setTitleEdited(true);
+                    setTitle(e.target.value);
+                  }}
+                  placeholder="My prototype"
+                  maxLength={200}
+                />
+                <label htmlFor={workspaceId} className="block space-y-1.5">
+                  <span className="text-sm font-medium text-fg">Workspace</span>
+                  <NativeSelect
+                    id={workspaceId}
+                    value={homeOrgId ?? ""}
+                    onChange={(e) => {
+                      setWorkspace(e.target.value === "" ? null : e.target.value);
+                      setAudience(resetAudienceForDestination);
+                    }}
+                  >
+                    <option value="">Personal</option>
+                    {orgs.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                  <span className="block text-xs text-muted">
+                    Where this canvas lives. You can change sharing later; the workspace is fixed
+                    after creation.
+                  </span>
+                </label>
+              </div>
+              {method !== "api" && (
+                <CreateAudience
+                  workspaceName={orgs.find((org) => org.id === homeOrgId)?.name}
+                  canPublishPublic={me?.canPublishPublic ?? false}
+                  audience={audience}
+                  onChoice={(choice) => setAudience({ ...defaultCreateAudience(), choice })}
+                  onListed={(listed) => setAudience((current) => ({ ...current, listed }))}
+                  onRequirePassword={(requirePassword) =>
+                    setAudience((current) => ({
+                      ...current,
+                      requirePassword,
+                      password: requirePassword ? current.password : "",
+                    }))
+                  }
+                  onPassword={(password) => setAudience((current) => ({ ...current, password }))}
+                />
+              )}
+            </div>
+            <details className="space-y-5 border-t border-border pt-5">
+              <summary className="cursor-pointer text-sm font-medium text-fg">
+                Optional settings
+              </summary>
+              <div className="grid gap-6 lg:grid-cols-2">
+                <SlugField
+                  key={formKey}
+                  canvasId={pendingRef.current?.canvas.id}
+                  initialValue={formKey === 0 ? recovered?.slug : ""}
+                  instance={me ? { urlMode: me.urlMode, baseUrl: me.baseUrl } : undefined}
+                  onResolved={setSlug}
+                />
+                <Toggle
+                  label="Enable backend (optional)"
+                  description="Add data, files, AI, and realtime. Off by default. You can change this later in Backend."
+                  checked={backendEnabled}
+                  onChange={setBackendEnabled}
+                />
+              </div>
+            </details>
+          </>
+        )}
         <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 border-t border-border bg-canvas py-4">
           <Button
             onClick={
@@ -900,7 +1054,8 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               (method === "paste"
                 ? !html.trim()
                 : method === "upload"
-                  ? !project || !(project.entry || target)
+                  ? !project?.files.length ||
+                    !(project.entry || project.files.some((f) => f.path === target))
                   : false)
             }
           >
@@ -911,7 +1066,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               </>
             ) : (
               <>
-                Create draft
+                {resume ? "Resume draft import" : "Create draft"}
                 <ArrowRight size={16} aria-hidden />
               </>
             )}

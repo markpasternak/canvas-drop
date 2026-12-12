@@ -124,16 +124,16 @@ export class LocalDriver implements StorageDriver {
     }
   }
 
-  async list(prefix: string): Promise<string[]> {
+  async list(prefix: string, options?: { includePendingWrites?: boolean }): Promise<string[]> {
     const out: string[] = [];
-    for await (const full of this.walk(this.root)) {
+    for await (const full of this.walk(this.root, options?.includePendingWrites ?? false)) {
       const key = relative(this.root, full).split(sep).join("/");
       if (key.startsWith(prefix)) out.push(key);
     }
     return out.sort();
   }
 
-  private async *walk(dir: string): AsyncGenerator<string> {
+  private async *walk(dir: string, includePending: boolean): AsyncGenerator<string> {
     let entries: Dirent[];
     try {
       entries = await readdir(dir, { withFileTypes: true });
@@ -146,10 +146,11 @@ export class LocalDriver implements StorageDriver {
       throw new StorageError(`readdir failed for ${dir}: ${(err as Error).message}`, "list_failed");
     }
     for (const entry of entries) {
-      if (entry.isFile() && /^\.canvas-write-[a-f0-9-]{36}$/.test(entry.name)) continue;
+      if (!includePending && entry.isFile() && /^\.canvas-write-[a-f0-9-]{36}$/.test(entry.name))
+        continue;
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
-        yield* this.walk(full);
+        yield* this.walk(full, includePending);
       } else {
         yield full;
       }
