@@ -6,7 +6,7 @@
 # they are separate off-the-shelf containers wired by docker-compose.yml.
 
 # ── builder ───────────────────────────────────────────────────────────────────
-FROM node:26.13.0-slim AS builder
+FROM node:26.15.0-slim AS builder
 WORKDIR /app
 
 # better-sqlite3 13 and @node-rs/argon2 ship N-API prebuilts for the supported
@@ -24,7 +24,7 @@ RUN pnpm install --frozen-lockfile
 RUN pnpm build
 
 # ── runtime ───────────────────────────────────────────────────────────────────
-FROM node:26.13.0-slim AS runtime
+FROM node:26.15.0-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV CANVAS_DROP_PORT=3000

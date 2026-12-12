@@ -308,6 +308,7 @@ Effective = available and enabled. Each tuning var is an integer ≥ 1. See
 | Variable | Default | Notes |
 |----------|---------|-------|
 | `CANVAS_DROP_SCREENSHOTS` | `off` | `on` \| `off`. Availability switch. |
+| `CANVAS_DROP_SCREENSHOTS_SANDBOX` | `off` | Set to `on` to require the [bundled Chromium sandbox](screenshots#worker-settings). |
 | `CANVAS_DROP_SCREENSHOTS_CONCURRENCY` | `1` | Concurrent render workers. |
 | `CANVAS_DROP_SCREENSHOTS_TIMEOUT_MS` | `20000` | Per-render timeout. |
 | `CANVAS_DROP_SCREENSHOTS_RECYCLE_EVERY` | `50` | Renders before a worker is recycled. |

@@ -27,7 +27,7 @@ const SITE = {
   headline: "Make it with AI. Share it as a canvas.",
   /** Sub-headline beneath the H1. */
   subhead:
-    "Each canvas is a live web page or app for named viewers and editors. Publish updates at the same link.",
+    "Share a web app, a page or a recording with named viewers and editors. Publish updates at the same link.",
   /** Open-source project URL. */
   githubUrl: "https://github.com/markpasternak/canvas-drop",
   /** SEO/meta description (plain text, ≤ ~160 chars). */
@@ -151,6 +151,13 @@ const TOUR: ReadonlyArray<{ img: string; label: string; title: string; caption: 
     title: "Improve the canvas. Keep its link.",
     caption:
       "Edit a draft, check local links and preview it at phone or desktop widths. Compare published versions and restore one file to the draft.",
+  },
+  {
+    img: "tour-media",
+    label: "Video & audio",
+    title: "Share a recording at one stable link.",
+    caption:
+      "Preview an MP4 or audio file before uploading it. Play and seek in the editor, then publish. Replace the file at the same path to keep the link.",
   },
   {
     img: "tour-sharing",

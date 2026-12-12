@@ -21,6 +21,7 @@ const OUT = join(ASSETS_DIR, "tour.webp");
 const FRAMES = [
   "landing-dashboard.webp",
   "tour-editor.webp",
+  "tour-media.webp",
   "tour-sharing.webp",
   "tour-people.webp",
   "tour-capabilities.webp",

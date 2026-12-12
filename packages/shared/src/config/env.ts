@@ -162,6 +162,7 @@ const rawSchema = z
     // cost on the single VPS), so it is opt-in. Tuning values bound the worker's
     // memory/retry behavior; see docs/plans/2026-06-16-004-feat-canvas-screenshots-plan.md.
     CANVAS_DROP_SCREENSHOTS: z.enum(["on", "off"]).optional().default("off"),
+    CANVAS_DROP_SCREENSHOTS_SANDBOX: z.enum(["on", "off"]).default("off"),
     CANVAS_DROP_SCREENSHOTS_CONCURRENCY: posInt(1),
     CANVAS_DROP_SCREENSHOTS_TIMEOUT_MS: posInt(20_000),
     CANVAS_DROP_SCREENSHOTS_RECYCLE_EVERY: posInt(50),
@@ -543,6 +544,7 @@ const rawSchema = z
         // feature actually runs is `available AND adminEnabled` — see
         // adminSettingsService.effectiveScreenshotsEnabled (plan 004 / U12). Default off.
         available: r.CANVAS_DROP_SCREENSHOTS === "on",
+        chromiumSandbox: r.CANVAS_DROP_SCREENSHOTS_SANDBOX === "on",
         concurrency: r.CANVAS_DROP_SCREENSHOTS_CONCURRENCY,
         timeoutMs: r.CANVAS_DROP_SCREENSHOTS_TIMEOUT_MS,
         recycleEvery: r.CANVAS_DROP_SCREENSHOTS_RECYCLE_EVERY,

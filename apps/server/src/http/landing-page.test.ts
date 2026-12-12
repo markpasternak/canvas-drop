@@ -159,6 +159,8 @@ describe("landing page — rendered content", () => {
     expect(html).toContain('aria-label="Choose walkthrough topic"');
     expect(html).toContain('<option value="0">Your workspace</option>');
     expect(html).toContain('<option value="1">Edit &amp; publish</option>');
+    expect(html).toContain('<option value="2">Video &amp; audio</option>');
+    expect(html).toContain("Preview an MP4 or audio file");
     expect(html).toContain('href="/docs/self-hosting/install">Self-host guide');
   });
 
@@ -168,13 +170,19 @@ describe("landing page — rendered content", () => {
       html.indexOf('<div class="carousel"'),
       html.indexOf('id="how-it-works"'),
     );
-    expect(tour.match(/aria-roledescription="slide"/g)).toHaveLength(11);
-    expect(tour.match(/View full-size screenshot/g)).toHaveLength(11);
+    expect(tour.match(/aria-roledescription="slide"/g)).toHaveLength(12);
+    expect(tour.match(/View full-size screenshot/g)).toHaveLength(12);
+    const images = Array.from(
+      tour.matchAll(/<img src="(\/docs\/assets\/[\w-]+\.webp\?v=[a-f0-9]{8})"/g),
+      (match) => match[1],
+    );
+    expect(new Set(images).size).toBe(12);
+    for (const src of images) expect(tour).toContain(`href="${src}"`);
     expect(tour).toContain("data-embla-controls hidden");
     expect(tour).not.toContain('aria-hidden="true" role="group"');
     expect(tour).not.toContain(" inert");
     expect(tour.match(/loading="eager"/g)).toHaveLength(1);
-    expect(tour.match(/loading="lazy"/g)).toHaveLength(10);
+    expect(tour.match(/loading="lazy"/g)).toHaveLength(11);
     expect(tour).toContain('fetchpriority="high"');
     expect(tour).toContain('tabindex="0" role="region" aria-label="Product screens"');
     expect(tour).toContain('aria-describedby="tour-instructions"');
@@ -190,6 +198,7 @@ describe("landing page — rendered content", () => {
       "landing-gallery",
       "landing-dashboard",
       "tour-editor",
+      "tour-media",
       "tour-sharing",
       "tour-people",
     ])
@@ -202,7 +211,7 @@ describe("landing page — rendered content", () => {
     expect(html).toContain("hidden data-step");
     expect(html).not.toContain("Dashboards, calculators, roadmaps, and the next useful idea.");
     expect(html).toContain("Make it with AI.");
-    expect(html).toContain("Each canvas is a live web page or app");
+    expect(html).toContain("Share a web app, a page or a recording");
     expect(html).toContain("named viewers and editors");
     expect(html).toContain("Restricted by default");
   });

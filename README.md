@@ -10,7 +10,7 @@ Publish web tools from your laptop, cloud workspace, or AI agent. Give them a st
 [Explore the product](https://canvas-drop.com) · [Read the docs](https://canvas-drop.com/docs) · [Try it locally](#try-it-locally)
 
 <p align="center">
-  <img src="docs/site/assets/tour.webp" alt="Animated product tour: the canvas library, shared tools, editor, gallery, sharing, backend capabilities, usage, teams, and administration. Screens use example content." width="100%">
+  <img src="docs/site/assets/tour.webp" alt="Animated product tour: the canvas library, shared tools, editor, media playback, gallery, sharing, backend capabilities, usage, teams, and administration. Screens use example content." width="100%">
 </p>
 
 A useful tool should not depend on who has the latest ZIP, which chat created it, or who can open its cloud workspace. canvas-drop gives those artifacts a shared home: a live URL, named viewers and editors, and a version history you can recover from. Keep building in the tools you already use; publish here when someone else needs to use the result.
@@ -20,6 +20,7 @@ Self-hosted on your infrastructure. MIT licensed. No telemetry or phone-home.
 ## Why use it?
 
 - **Share the result, wherever you built it.** Upload a folder or ZIP, paste HTML, or publish from an agent. Updates keep the same address, so colleagues can keep using their existing link.
+- **Host a recording.** [Preview video or audio](docs/site/authoring/create-and-publish.md#upload-a-recording) before you upload it. Publish a single MP4 and the canvas link plays it directly. Replace it at the same path to keep the link.
 - **Decide who gets access.** Start Restricted, add people or teams as viewers or editors, or share with your whole org. Admins can allow public links for static content. Named users sign in through your configured authentication.
 - **Improve a tool while people use it.** Work in an autosaved draft, preview it, then review the changed files and audience before publishing. Recover an earlier version when you need to.
 - **Turn something useful into a starting point.** Find tools shared with you, list selected canvases in your instance's gallery, and let colleagues clone templates. Hand over ownership when someone else takes a tool forward.
@@ -35,7 +36,7 @@ For apps that need their own server code, build jobs, or database schema, use an
 
 ## Try it locally
 
-You need **Node 26.13 or newer in the 26.x LTS line** and **pnpm 12**.
+You need **Node 26.15 or newer in the 26.x LTS line** and **pnpm 12**.
 
 ```bash
 git clone https://github.com/markpasternak/canvas-drop.git

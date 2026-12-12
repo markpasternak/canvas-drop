@@ -21,7 +21,7 @@ even when automatic capture is off.
   canvas, a signed-out chat app can see a title, description or custom cover only
   when the [link preview settings](#link-previews-for-non-public-canvases) allow it.
   An automatic screenshot is never included in a gated link preview.
-- **Capture is sandboxed.** While a canvas is being captured, its backend primitives
+- **Capture has network and API restrictions.** While a canvas is being captured, its backend primitives
   (AI, realtime, network) are neutered — a capture makes no AI spend and no outbound
   network calls. Dialogs are dismissed and a hard timeout bounds a slow/looping canvas.
   The capture browser itself can only reach this instance: it runs behind a proxy that
@@ -111,10 +111,18 @@ Set the env flag on the running container/instance:
 CANVAS_DROP_SCREENSHOTS=on
 ```
 
-Optional tuning (all have sensible defaults):
+For a production worker, run as a non-root account and test the bundled
+Chromium with `CANVAS_DROP_SCREENSHOTS_SANDBOX=on`. This adds Chromium's
+process sandbox to the capture restrictions. The worker reports a launch
+failure if the host cannot provide it. Check the service account's browser
+installation and OS policy before enabling captures. Keep Playwright and its
+matching browser up to date together. Test a new capture after every upgrade.
+
+### Worker settings
 
 | Variable | Default | What it does |
 |---|---|---|
+| `CANVAS_DROP_SCREENSHOTS_SANDBOX` | `off` | Set to `on` to require the bundled Chromium sandbox and disable system browser fallback. |
 | `CANVAS_DROP_SCREENSHOTS_CONCURRENCY` | `1` | Captures processed at once (one browser, N contexts) |
 | `CANVAS_DROP_SCREENSHOTS_TIMEOUT_MS` | `20000` | Hard per-capture wall-clock timeout |
 | `CANVAS_DROP_SCREENSHOTS_RECYCLE_EVERY` | `50` | Relaunch the browser after this many jobs |
