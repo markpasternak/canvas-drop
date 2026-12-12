@@ -25,6 +25,16 @@ import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
 import { type searchDraftInput, searchFiles } from "./search.js";
 
+export const publishReview = z.object({
+  expectedCanvasUpdatedAt: z.number().int().nonnegative(),
+  expectedDraftUpdatedAt: z.number().int().nonnegative(),
+  expectedPublicationToken: z.string().min(1).max(512),
+});
+const reviewChanged = () =>
+  new DeployError(
+    "PUBLICATION_CHANGED",
+    "The draft or published version changed. Review the current files before publishing.",
+  );
 export const restoreFileShape = {
   version: z.number().int().positive(),
   versionId: z.string().min(1),
@@ -199,7 +209,9 @@ export function draftService(deps: DraftServiceDeps) {
     async describe(
       draft: Draft,
       liveManifest: Manifest | null,
+      current?: Pick<Canvas, "publicationToken" | "updatedAt">,
     ): Promise<{
+      review?: z.infer<typeof publishReview>;
       files: DraftFileView[];
       stale: boolean;
       baseVersionId: string | null;
@@ -242,6 +254,13 @@ export function draftService(deps: DraftServiceDeps) {
       }
       changes.sort((a, b) => a.path.localeCompare(b.path));
       return {
+        review: current
+          ? {
+              expectedDraftUpdatedAt: draft.updatedAt,
+              expectedPublicationToken: current.publicationToken,
+              expectedCanvasUpdatedAt: current.updatedAt,
+            }
+          : undefined,
         files,
         stale: draft.stale,
         baseVersionId: draft.baseVersionId,
@@ -521,8 +540,20 @@ export function draftService(deps: DraftServiceDeps) {
      * is a manifest + pointer operation, not a byte copy. After publishing, the
      * draft equals the live version (stale cleared, base = the new version).
      */
-    async publish(canvas: Canvas, actorId: string): Promise<PublishResult> {
+    async publish(
+      canvas: Canvas,
+      actorId: string,
+      review?: z.infer<typeof publishReview>,
+      orgIds: Set<string> = new Set(),
+    ): Promise<PublishResult> {
       const draft = await service.getOrCreate(canvas);
+      if (
+        review &&
+        (review.expectedCanvasUpdatedAt !== canvas.updatedAt ||
+          review.expectedDraftUpdatedAt !== draft.updatedAt ||
+          review.expectedPublicationToken !== canvas.publicationToken)
+      )
+        throw reviewChanged();
       // A version is content, not authorship: the frozen manifest drops writer stamps.
       const manifest = stripEntryMeta(draft.manifest as Manifest);
       const { fileCount, totalBytes } = manifestStats(manifest);
@@ -534,7 +565,21 @@ export function draftService(deps: DraftServiceDeps) {
         fileCount,
         totalBytes,
       });
-      await deps.canvases.setCurrentVersion(canvas.id, version.id);
+      // Recheck the reviewed snapshot in the *same* statement that moves
+      // the live pointer. A concurrent save must leave no publish side effects.
+      const activated = await deps.canvases.activateVersion(canvas.id, version.id, {
+        check: {
+          actor: actorId,
+          scope: { tenancyActive: !!deps.config.org.name, viewerOrgIds: orgIds },
+        },
+        expectedCanvasUpdatedAt: review?.expectedCanvasUpdatedAt,
+        expectedToken: review?.expectedPublicationToken,
+        expectedDraftUpdatedAt: review?.expectedDraftUpdatedAt,
+      });
+      if (!activated) {
+        await deps.versions.deleteReadyNonCurrentById(canvas.id, version.id);
+        throw reviewChanged();
+      }
       deps.audit.recordAudit({
         action: "publish",
         actorId,

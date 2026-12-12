@@ -400,6 +400,7 @@ export function canvasesRepository(client: DbClient) {
   // biome-ignore lint/suspicious/noExplicitAny: dual-dialect db seam
   const db = client.db as any;
   const t = client.dialect === "sqlite" ? sqliteSchema.canvases : pgSchema.canvases;
+  const draftsT = client.dialect === "sqlite" ? sqliteSchema.drafts : pgSchema.drafts;
   const versionsT = client.dialect === "sqlite" ? sqliteSchema.versions : pgSchema.versions;
   const usersT = client.dialect === "sqlite" ? sqliteSchema.users : pgSchema.users;
   const pins = client.dialect === "sqlite" ? sqliteSchema.canvasPins : pgSchema.canvasPins;
@@ -639,12 +640,73 @@ export function canvasesRepository(client: DbClient) {
     }
   }
 
+  // Share the final actor, tenancy and membership check across guarded
+  // publication and attaching a file from history.
+  async function writableFor(input: { actor: string; scope: EditorScope; canvasId: string }) {
+    const members = client.dialect === "sqlite" ? sqliteSchema.orgMembers : pgSchema.orgMembers;
+    // org_members is only a roster. Match the current verified email and
+    // operator domain mapping as well, just as the live resolver does.
+    const domains = client.dialect === "sqlite" ? sqliteSchema.orgDomains : pgSchema.orgDomains;
+    const [actor] = await db
+      .select({ email: usersT.email })
+      .from(usersT)
+      .where(eq(usersT.id, input.actor))
+      .limit(1);
+    if (!actor) return null;
+    const domain = domainOfEmail(actor.email);
+    const activeActor = db
+      .select({ one: sql`1` })
+      .from(usersT)
+      .where(
+        and(eq(usersT.id, input.actor), eq(usersT.email, actor.email), eq(usersT.isBlocked, false)),
+      );
+    // Only accept grants under the request's original scope. If any membership
+    // used to resolve it has since disappeared, require a fresh request.
+    const unchangedMemberships = [...input.scope.viewerOrgIds].map((orgId) =>
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(members)
+          .innerJoin(domains, eq(domains.orgId, members.orgId))
+          .where(
+            and(
+              eq(members.userId, input.actor),
+              eq(members.orgId, orgId),
+              domain ? eq(domains.domain, domain) : sql`false`,
+            ),
+          ),
+      ),
+    );
+    const writable = db
+      .select({ one: sql`1` })
+      .from(t)
+      .where(
+        and(
+          eq(t.id, input.canvasId),
+          eq(t.status, "active"),
+          exists(activeActor),
+          or(
+            eq(t.ownerId, input.actor),
+            and(editedByPredicate(input.actor, input.scope), ...unchangedMemberships),
+          ),
+        ),
+      );
+    // A Drizzle query is thenable. Return the SQL predicate, not a result set.
+    return exists(writable);
+  }
   /** KTD3 — see the `activateVersion` method doc on the returned repository object. */
   async function activateVersion(
     id: string,
     versionId: string,
-    opts: { expectedToken?: string },
+    opts: {
+      expectedToken?: string;
+      expectedDraftUpdatedAt?: number;
+      expectedCanvasUpdatedAt?: number;
+      check?: { actor: string; scope: EditorScope };
+    },
   ): Promise<string | null> {
+    const writable = opts.check ? await writableFor({ ...opts.check, canvasId: id }) : undefined;
+    if (opts.check && !writable) return null;
     const rows = (await db
       .update(t)
       .set(
@@ -658,7 +720,25 @@ export function canvasesRepository(client: DbClient) {
         and(
           eq(t.id, id),
           isNull(t.purgeStartedAt),
+          writable ?? undefined,
+          opts.check ? eq(t.status, "active") : undefined,
+          opts.expectedCanvasUpdatedAt === undefined
+            ? undefined
+            : eq(t.updatedAt, opts.expectedCanvasUpdatedAt),
           opts.expectedToken === undefined ? undefined : eq(t.publicationToken, opts.expectedToken),
+          opts.expectedDraftUpdatedAt === undefined
+            ? undefined
+            : exists(
+                db
+                  .select({ ok: sql`1` })
+                  .from(draftsT)
+                  .where(
+                    and(
+                      eq(draftsT.canvasId, id),
+                      eq(draftsT.updatedAt, opts.expectedDraftUpdatedAt),
+                    ),
+                  ),
+              ),
           exists(
             db
               .select({ ok: sql`1` })
@@ -1137,58 +1217,8 @@ export function canvasesRepository(client: DbClient) {
             eq(versionsT.status, "ready"),
           ),
         );
-      const members = client.dialect === "sqlite" ? sqliteSchema.orgMembers : pgSchema.orgMembers;
-      // org_members is only a roster. Match the current verified email and
-      // operator domain mapping as well, just as the live resolver does.
-      const domains = client.dialect === "sqlite" ? sqliteSchema.orgDomains : pgSchema.orgDomains;
-      const [actor] = await db
-        .select({ email: usersT.email })
-        .from(usersT)
-        .where(eq(usersT.id, input.actor))
-        .limit(1);
-      if (!actor) return null;
-      const domain = domainOfEmail(actor.email);
-      const activeActor = db
-        .select({ one: sql`1` })
-        .from(usersT)
-        .where(
-          and(
-            eq(usersT.id, input.actor),
-            eq(usersT.email, actor.email),
-            eq(usersT.isBlocked, false),
-          ),
-        );
-      // Only accept grants under the request's original scope. If any membership
-      // used to resolve it has since disappeared, require a fresh request.
-      const unchangedMemberships = [...input.scope.viewerOrgIds].map((orgId) =>
-        exists(
-          db
-            .select({ one: sql`1` })
-            .from(members)
-            .innerJoin(domains, eq(domains.orgId, members.orgId))
-            .where(
-              and(
-                eq(members.userId, input.actor),
-                eq(members.orgId, orgId),
-                domain ? eq(domains.domain, domain) : sql`false`,
-              ),
-            ),
-        ),
-      );
-      const writable = db
-        .select({ one: sql`1` })
-        .from(t)
-        .where(
-          and(
-            eq(t.id, input.canvasId),
-            eq(t.status, "active"),
-            exists(activeActor),
-            or(
-              eq(t.ownerId, input.actor),
-              and(editedByPredicate(input.actor, input.scope), ...unchangedMemberships),
-            ),
-          ),
-        );
+      const writable = await writableFor(input);
+      if (!writable) return null;
       const rows = await db
         .update(drafts)
         .set({ manifest: input.manifest, updatedAt: Math.max(input.revision + 1, Date.now()) })
@@ -1197,7 +1227,7 @@ export function canvasesRepository(client: DbClient) {
             eq(drafts.id, input.draftId),
             eq(drafts.canvasId, input.canvasId),
             eq(drafts.updatedAt, input.revision),
-            exists(writable),
+            writable,
             exists(client.dialect === "sqlite" ? source : source.for("share")),
           ),
         )

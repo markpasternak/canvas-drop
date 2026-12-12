@@ -380,6 +380,11 @@ export interface DraftView {
   updatedAt: number;
   /** The draft differs from the live published version (unpublished changes). */
   dirty: boolean;
+  review?: {
+    expectedCanvasUpdatedAt: number;
+    expectedDraftUpdatedAt: number;
+    expectedPublicationToken: string;
+  };
   /** Saved file changes against the current live version, from the shared HTTP/MCP projection. */
   changes?: Array<{ path: string; kind: "added" | "modified" | "deleted" }>;
   /** The same home-page resolution used when serving the published canvas. */
@@ -1815,9 +1820,12 @@ export const api = {
     request<Canvas>(`/api/canvases/${id}/unpublish`, { method: "POST" }),
 
   getPublishedFiles: (id: string) =>
-    request<{ version: number | null; entry?: RootEntry; files: (DraftFile & { url: string })[] }>(
-      `/api/canvases/${id}/published-files`,
-    ),
+    request<{
+      version: number | null;
+      versionId?: string;
+      entry?: RootEntry;
+      files: (DraftFile & { url: string })[];
+    }>(`/api/canvases/${id}/published-files`),
 
   listVersions: (id: string) =>
     request<{ versions: VersionInfo[] }>(`/api/canvases/${id}/versions`).then((r) => r.versions),
@@ -1828,7 +1836,12 @@ export const api = {
       `/api/canvases/${id}/versions/${v.number}/inspect?versionId=${encodeURIComponent(v.versionId ?? "")}`,
       { signal, cache: "no-store" },
     ),
-  versionText: (id: string, v: VersionInfo, path: string, signal?: AbortSignal) =>
+  versionText: (
+    id: string,
+    v: Pick<VersionInfo, "versionId" | "number">,
+    path: string,
+    signal?: AbortSignal,
+  ) =>
     request<{ versionId: string; path: string; preview: HistoryFile["preview"]; text?: string }>(
       `/api/canvases/${id}/versions/${v.number}/inspect?versionId=${encodeURIComponent(v.versionId ?? "")}&path=${encodeURIComponent(path)}`,
       { signal, cache: "no-store" },
@@ -2062,8 +2075,20 @@ export const api = {
       },
     }),
 
-  publishDraft: (id: string) =>
-    request<PublishResult>(`/api/canvases/${id}/publish`, { method: "POST" }),
+  publishDraft: (
+    id: string,
+    review?: { revision: number; token?: string; canvasRevision: number },
+  ) =>
+    request<PublishResult>(`/api/canvases/${id}/publish`, {
+      method: "POST",
+      headers: review?.token
+        ? {
+            "If-Canvas-Revision": String(review.canvasRevision),
+            "If-Draft-Revision": String(review.revision),
+            "If-Publication-Token": review.token,
+          }
+        : {},
+    }),
 
   restoreDraftFile: (
     id: string,

@@ -369,9 +369,35 @@ describe("draftApiRoutes", () => {
       headers: SO,
       body: enc("<h1>publish me</h1>"),
     });
-    const pub = await app.request(`/api/canvases/${canvas.id}/publish`, {
+    const view = await jsonOf<{ updatedAt: number }>(
+      await app.request(`/api/canvases/${canvas.id}/draft`),
+    );
+    const reviewHeaders = {
+      ...SO,
+      "If-Draft-Revision": String(view.updatedAt),
+      "If-Canvas-Revision": String(canvas.updatedAt),
+      "If-Publication-Token": canvas.publicationToken,
+    };
+    const endpoint = `/api/canvases/${canvas.id}/publish`;
+    expect(
+      (
+        await app.request(endpoint, {
+          method: "POST",
+          headers: { ...SO, "If-Draft-Revision": "0" },
+        })
+      ).status,
+    ).toBe(400);
+    for (const override of [{ "If-Draft-Revision": "0" }, { "If-Publication-Token": "wrong" }]) {
+      const stale = await app.request(endpoint, {
+        method: "POST",
+        headers: { ...reviewHeaders, ...override },
+      });
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toMatchObject({ code: "PUBLICATION_CHANGED" });
+    }
+    const pub = await app.request(endpoint, {
       method: "POST",
-      headers: SO,
+      headers: reviewHeaders,
     });
     expect(pub.status).toBe(200);
     expect((await jsonOf<{ version: number }>(pub)).version).toBe(1);
@@ -521,6 +547,40 @@ describe("draftApiRoutes", () => {
     expect(live).not.toBeNull();
   });
 
+  it.each(DIALECTS)(
+    "pins the document and late relative scripts to the same draft [%s]",
+    async (dialect) => {
+      const { appAs, owner, other, canvas } = await setup(dialect);
+      const app = appAs(owner.id),
+        prefix = `/api/canvases/${canvas.id}`;
+      const save = (path: string, body: string) =>
+        app.request(`${prefix}/draft/file?path=${path}`, {
+          method: "PUT",
+          headers: SO,
+          body: enc(body),
+        });
+      await save("index.html", '<script src="assets/load.js"></script>');
+      const current = await jsonOf<{ updatedAt: number }>(await save("assets/load.js", "old()"));
+      const root = `${prefix}/preview-run/${current.updatedAt}/`;
+      expect((await appAs(other.id).request(root)).status).toBe(404);
+      expect((await app.request(root)).status).toBe(200);
+      expect(await (await app.request(`${root}assets/load.js`)).text()).toBe("old()");
+      const latest = await jsonOf<{ updatedAt: number }>(
+        await save("assets/load.js", "newVersion()"),
+      );
+      for (const url of [root, `${root}assets/load.js`]) {
+        const late = await app.request(url);
+        expect(late.status).toBe(409);
+        expect(late.headers.get("cache-control")).toBe("no-store");
+        expect(await late.text()).not.toContain("newVersion");
+      }
+      expect(
+        await (
+          await app.request(`${prefix}/preview-run/${latest.updatedAt}/assets/load.js`)
+        ).text(),
+      ).toBe("newVersion()");
+    },
+  );
   it("preview ?edit=1 injects the on-page editing shim into the HTML entry, not other files", async () => {
     const { appAs, owner, canvas } = await setup();
     const app = appAs(owner.id);

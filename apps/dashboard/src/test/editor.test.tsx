@@ -688,10 +688,30 @@ describe("Editor route", () => {
     await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
   });
 
+  it("asks again if another deletion appears against the live baseline", async () => {
+    let saved = draftView({
+      dirty: true,
+      stale: true,
+      changes: [{ path: "a.js", kind: "deleted" }],
+    });
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/draft": () => json(saved),
+      "GET /api/canvases/c1/draft/file": () => new Response("x"),
+    });
+    renderEditor();
+    await userEvent.click(await screen.findByRole("button", { name: "Review and publish" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("a.js");
+    saved = draftView({ ...saved, changes: [{ path: "b.js", kind: "deleted" }] });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Publish update" }));
+    expect(await within(dialog).findByText("b.js")).toBeVisible();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
   it("publishes after a metadata-only save without asking to review identical content again", async () => {
     let saved = draftView({ dirty: true });
     const calls = mockFetch({
-      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1": () => json({ ...CANVAS, publicationToken: "observed" }),
       "GET /api/canvases/c1/draft": () => json(saved),
       "GET /api/canvases/c1/draft/file": () => new Response("x"),
       "POST /api/canvases/c1/publish": () => json({ version: 2 }),
@@ -709,6 +729,9 @@ describe("Editor route", () => {
     });
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish update" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
+    const guards = new Headers(calls.find((c) => c.method === "POST")?.headers);
+    expect(guards.get("If-Draft-Revision")).toBe("99");
+    expect(guards.get("If-Publication-Token")).toBe("observed");
     expect(screen.queryByText(/the draft or its access changed/i)).toBeNull();
   });
 

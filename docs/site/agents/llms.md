@@ -214,7 +214,10 @@ Working notes:
   the current hash and last writer. Without `expectedHash` the write still fails
   `DRAFT_CONFLICT` when a different user wrote the file last, so two editors never
   overwrite each other silently. `write_draft_file` with `create: true` refuses an
-  existing path (`PATH_EXISTS`). `publish_draft` snapshots the draft into a live
+  existing path (`PATH_EXISTS`). For an approved publication, review a full
+  `get_draft` response and pass its `review` object unchanged to `publish_draft`
+  with `id`. Read and review again on `PUBLICATION_CHANGED`.
+  `publish_draft` snapshots the draft into a live
   version and returns `{version, versionId, fileCount, totalBytes}`.
 - `update_canvas` fields: `title` (max 200), `description` (max 2000, or `null`),
   `tags` (max 20, each max 50 chars; one set serves list filtering and the gallery),

@@ -6,7 +6,7 @@ import { accessRoleSchema } from "../canvas/role.js";
 import { searchShape } from "../canvas/search.js";
 import { MAX_SLUG_ALIASES } from "../canvas/slug-aliases.js";
 import { searchDraftInput } from "../draft/search.js";
-import { restoreFileShape } from "../draft/service.js";
+import { publishReview, restoreFileShape } from "../draft/service.js";
 import { draftImportRequest } from "../upload/draft-import.js";
 import { partOperation } from "../upload/parts.js";
 import type { ToolName } from "./tool-roles.js";
@@ -807,8 +807,8 @@ const descriptors = {
     description:
       "Publish the DRAFT of a canvas you own or edit as a new live version (the editor's Publish button). " +
       "Fails DISABLED if an admin has taken down the canvas, or NOT_ACTIVE if it is archived. " +
-      "Returns the new version details.",
-    inputSchema: z.object({ id: z.string() }),
+      "For a guarded publish pass the review object from get_draft. Review again on PUBLICATION_CHANGED. Returns the new version details.",
+    inputSchema: z.object({ id: z.string(), review: publishReview.optional() }),
   },
   restore_draft_file: {
     annotations: change,

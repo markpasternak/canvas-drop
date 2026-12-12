@@ -16,6 +16,7 @@ import { useMe } from "../lib/queries.js";
 import { Button } from "./Button.js";
 import { CanvasAudience } from "./CanvasAudience.js";
 import { Dialog } from "./Dialog.js";
+import { ReviewChange } from "./ReviewChange.js";
 import { useToast } from "./Toast.js";
 
 interface Review {
@@ -25,11 +26,12 @@ interface Review {
 }
 
 /** Check content, its comparison baseline and audience again before submitting.
- * Publishing retains the existing server snapshot semantics; this is a review, not a lock. */
+ * The server checks both revisions once more at activation. */
 function fingerprint({ canvas, draft, grants }: Review) {
   return JSON.stringify([
     canvas.role,
     grants?.map(({ id, kind, role }) => JSON.stringify([id, kind, role])).sort(),
+    draft.changes?.map((c) => JSON.stringify([c.path, c.kind])).sort(),
     draft.baseVersionId,
     draft.stale,
     draft.files
@@ -38,6 +40,7 @@ function fingerprint({ canvas, draft, grants }: Review) {
     canvas.title,
     canvas.url,
     canvas.currentVersionId,
+    canvas.publicationToken,
     canvas.status,
     canvas.access,
     canvas.orgId,
@@ -47,13 +50,12 @@ function fingerprint({ canvas, draft, grants }: Review) {
   ]);
 }
 
-const changeLabels = { added: "Added", modified: "Changed", deleted: "Removed" };
-
 /** Mounted only while reviewing. A separate short-lived query keeps refreshes from
  * replacing the editor's file buffer, and never reuses a previous review on reopen. */
 export function PublishReviewDialog({
   canvasId,
   onClose,
+  onJump,
   onPublished,
   plannedAudience,
   selectedFile,
@@ -61,6 +63,7 @@ export function PublishReviewDialog({
 }: {
   canvasId: string;
   onClose: () => void;
+  onJump?: (path: string, line?: number, hash?: string) => void;
   onPublished?: (result: PublishResult) => void | Promise<void>;
   selectedFile?: string;
   previewedMedia?: { path: string; hash?: string };
@@ -72,6 +75,12 @@ export function PublishReviewDialog({
     queryKey: ["publish-review", canvasId],
     queryFn: async (): Promise<Review> => {
       const [draft, canvas] = await Promise.all([api.getDraft(canvasId), api.getCanvas(canvasId)]);
+      if (
+        draft.review &&
+        (draft.review.expectedCanvasUpdatedAt !== canvas.updatedAt ||
+          draft.review.expectedPublicationToken !== canvas.publicationToken)
+      )
+        throw Error("Review changed");
       const grants = plannedAudience ? (await api.listAllowlist(canvasId)).entries : undefined;
       if (plannedAudience && !grants?.some((g) => g.kind === "owner"))
         throw new Error("Cannot verify sharing");
@@ -90,6 +99,7 @@ export function PublishReviewDialog({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const review = query.isError ? undefined : query.data;
+  const files = new Map(review?.draft.files.map((f) => [f.path, f]));
   const busy = checking || query.isFetching || publish.isPending;
   const creationChanged =
     !!plannedAudience &&
@@ -128,11 +138,22 @@ export function PublishReviewDialog({
         setNotice("The draft or its access changed. Review the updated details before publishing.");
         return;
       }
-      const result = await publish.mutateAsync();
+      const result = await publish.mutateAsync({
+        canvasRevision: latest.data.canvas.updatedAt,
+        revision: latest.data.draft.updatedAt,
+        token: latest.data.canvas.publicationToken,
+      });
       toast(`Published version ${result.version}`);
       await onPublished?.(result);
       onClose();
     } catch (err) {
+      if (err instanceof ApiError && err.code === "PUBLICATION_CHANGED") {
+        setNotice(
+          "Someone updated the draft or published version. Check the latest changes before publishing.",
+        );
+        await query.refetch();
+        return;
+      }
       setError(err instanceof ApiError ? err.hint : "The server response did not arrive.");
     } finally {
       submitting.current = false;
@@ -242,16 +263,28 @@ export function PublishReviewDialog({
                   // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable changes need keyboard scrolling inside the focus-trapped dialog
                   tabIndex={0}
                   aria-label="Changed files"
-                  className="max-h-44 overflow-y-auto overscroll-contain divide-y divide-border rounded-md border border-border"
+                  className="max-h-72 overflow-y-auto overscroll-contain divide-y divide-border rounded-md border border-border"
                 >
                   {review.draft.changes.map((change) => (
-                    <li
-                      key={change.path}
-                      className="flex items-start justify-between gap-3 px-3 py-2 text-xs"
-                    >
-                      <code className="min-w-0 break-all text-fg">{change.path}</code>
-                      <span className="shrink-0 text-muted">{changeLabels[change.kind]}</span>
-                    </li>
+                    <ReviewChange
+                      key={JSON.stringify([
+                        change.path,
+                        review.draft.updatedAt,
+                        review.canvas.currentVersionId,
+                      ])}
+                      id={canvasId}
+                      liveId={review.canvas.currentVersionId}
+                      change={change}
+                      file={files.get(change.path)}
+                      jump={
+                        !busy && onJump
+                          ? (path, line) => {
+                              onClose();
+                              onJump(path, line, files.get(path)?.hash);
+                            }
+                          : undefined
+                      }
+                    />
                   ))}
                 </ul>
               )}

@@ -85,7 +85,10 @@ are safe to retry. To replace a file, review `read_draft_file` and put its
 On `DRAFT_CONFLICT` or `DRAFT_BUSY`, review the draft again.
 
 Stop here for a draft request. Nothing has gone live. To publish after approval,
-review `get_draft`, then call `publish_draft`. Publishing keeps the access rules.
+read the full `get_draft` result without a search filter. Review the files and
+changes, then pass the returned object as `publish_draft({id, review: draft.review})`.
+On `PUBLICATION_CHANGED`, read the latest draft and confirm the changes again.
+Publishing keeps the access rules.
 Only change the audience when requested separately.
 
 ### Update one live file
@@ -335,7 +338,7 @@ reporting a send. Neither tool guarantees silence.
 
 Minimum role: editor. These mirror the browser editor: a per-canvas draft that
 `publish_draft` snapshots into a live version. DraftView is
-`{files: [{path, size, mime, hash, updatedBy, updatedByName, updatedAt}], stale, baseVersionId, updatedAt, dirty, changes: [{path, kind}], entry}`,
+`{files: [{path, size, mime, hash, updatedBy, updatedByName, updatedAt}], stale, baseVersionId, updatedAt, dirty, changes: [{path, kind}], entry, review: {expectedCanvasUpdatedAt, expectedDraftUpdatedAt, expectedPublicationToken}}`,
 where `changes` compares saved files with live (`added`, `modified`, `deleted`),
 `entry` describes the home page (`path`, `reason`), `dirty` means the draft differs
 from live and `stale` means live moved on since
@@ -349,7 +352,7 @@ the draft was based.
 | `write_draft_file` | `id`, `path`, `content`, `encoding?` (`utf8` default \| `base64`), `create?`, `expectedHash?` | DraftView. `create: true` refuses to overwrite (`PATH_EXISTS`). `expectedHash` is the `hash` you loaded, or the literal `none` for a path you believe absent; a mismatch fails with `DRAFT_CONFLICT: … (path= currentHash= updatedBy= updatedByName= updatedAt=)`: re-read and retry with the current hash. Without `expectedHash` the write still fails with `DRAFT_CONFLICT` if a different user wrote that file last. Two editors in different files never conflict. |
 | `delete_draft_file` | `id`, `path`, `expectedHash?` | DraftView. |
 | `rename_draft_file` | `id`, `from`, `to`, `expectedHash?` (checked on `from`) | DraftView. |
-| `publish_draft` | `id` | `{version, versionId, fileCount, totalBytes}`. `NOT_ACTIVE: unarchive this canvas before publishing`, `EMPTY_DEPLOY`, `DISABLED`. |
+| `publish_draft` | `id`, `review?` from get_draft | `PUBLICATION_CHANGED` means the review is stale.  `{version, versionId, fileCount, totalBytes}`. `NOT_ACTIVE: unarchive this canvas before publishing`, `EMPTY_DEPLOY`, `DISABLED`. |
 | `restore_draft_file` | `id`, `version`, `versionId`, `path`, `expectedHash` | Copy one historical file to the draft at the same path. Use the hash from `get_draft` or `"none"` for a missing file. Recheck the draft after a conflict. Returns DraftView. Leaves other files and the live version unchanged. |
 | `restore_draft` | `id`, `version` (integer > 0) | DraftView, reset to that version's files. |
 

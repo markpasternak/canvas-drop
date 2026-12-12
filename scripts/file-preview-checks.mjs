@@ -183,4 +183,35 @@ export async function filePreviewChecks(page, { server, dashboard: site }) {
   console.log(
     "Image gallery, isolated SVG, published comparison, references and GIF controls passed",
   );
+  // Preserve the actual sandboxed form while the editor autosaves, then
+  // intentionally run the new source. No form value is copied to the parent.
+  const source = (label) =>
+    `<h1>${label}</h1>\n<input aria-label="Scenario">\n<script>document.body.dataset.started="yes"</script>`;
+  await put("index.html", source("Morning"));
+  await page.reload();
+  await tree.waitFor();
+  await select("index.html");
+  await button("Split").click();
+  await button("Run scripts").click();
+  const iframe = page.frameLocator('[title="Draft preview"]');
+  await iframe.getByLabel("Scenario").fill("Local value");
+  const cm = page.locator(".cm-content");
+  await cm.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(source("Evening"));
+  await button("Run latest").waitFor();
+  assert.equal(await iframe.getByLabel("Scenario").inputValue(), "Local value");
+  assert.equal(await iframe.locator("h1").textContent(), "Morning");
+  await button("Run latest").click();
+  await iframe.getByText("Evening").waitFor();
+  assert.equal(await iframe.getByLabel("Scenario").inputValue(), "");
+  await button("Review and publish").click();
+  const review = page.getByRole("dialog", { name: "Review before publishing" });
+  await review.getByRole("button", { name: /index.html.*Changed/ }).click();
+  await review.getByText("<h1>Test</h1>", { exact: true }).waitFor();
+  await review.getByText("<h1>Evening</h1>", { exact: true }).waitFor();
+  await review.getByRole("button", { name: "Open line 1", exact: true }).click();
+  await review.waitFor({ state: "detached" });
+  await page.locator(".cm-focused").waitFor();
+  console.log("Sandbox state across autosave, explicit rerun and reviewed line navigation passed");
 }

@@ -1563,6 +1563,7 @@ export function managementRoutes(deps: ManagementDeps) {
     const live = await liveManifest(deps.versions, cv.currentVersionId);
     return c.json({
       version: live?.number ?? null,
+      versionId: live ? cv.currentVersionId : undefined,
       entry: live ? rootEntry(live.manifest) : undefined,
       files: live ? manifestFiles(live.manifest, canvasUrl(deps.config, cv.slug)) : [],
     });
