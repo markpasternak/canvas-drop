@@ -164,7 +164,7 @@ export function ActionRow({
           <div className="max-w-2xl text-sm leading-relaxed text-muted">{description}</div>
         )}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5">{children}</div>
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">{children}</div>
     </div>
   );
 }

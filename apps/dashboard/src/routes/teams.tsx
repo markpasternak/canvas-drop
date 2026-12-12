@@ -39,16 +39,21 @@ export default function Teams() {
   const orgs = me?.orgs ?? [];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
+        className="border-b-0 pb-0"
         title="Teams"
-        description="A team is a group you share canvases with. Share a canvas with a team from its Share tab, and anyone on the team can open it."
+        description="Add a team in Share to give its members access to a canvas."
       />
 
       <Section
         id="your-teams"
         title="Your teams"
-        description="Create a personal team and add people by email, or attach a team to an org you belong to."
+        description={
+          orgs.length > 0
+            ? "Choose Personal or an organization, then add people by email."
+            : "Create a personal team, then add people by email."
+        }
       >
         {isError && (
           <ReadError
@@ -83,10 +88,11 @@ function YourTeams({ teams, orgs }: { teams: Team[]; orgs: Array<{ id: string; n
 
   async function submit() {
     const value = name.trim();
-    if (!value) return;
+    if (!value || create.isPending) return;
     try {
       await create.mutateAsync({ orgId: orgId === "" ? null : orgId, name: value });
       setName("");
+      setSearch("");
       toast("Team created");
     } catch (err) {
       toast(err instanceof ApiError ? err.hint : "Couldn't create that team", "error");
@@ -95,16 +101,17 @@ function YourTeams({ teams, orgs }: { teams: Team[]; orgs: Array<{ id: string; n
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border p-3">
+      <div className="flex flex-wrap items-end gap-3 [&>div]:min-w-0 [&>div]:flex-1 [&>div]:basis-44">
         {orgs.length > 0 && (
           <label
             htmlFor={teamTypeId}
-            className="flex flex-col gap-1 text-xs font-medium text-muted"
+            className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-fg max-sm:w-full"
           >
             Team type
             <NativeSelect
               id={teamTypeId}
               controlSize="md"
+              disabled={create.isPending}
               value={orgId}
               onChange={(e) => setOrgId(e.target.value)}
               aria-label="Team type"
@@ -120,6 +127,7 @@ function YourTeams({ teams, orgs }: { teams: Team[]; orgs: Array<{ id: string; n
         )}
         <Field
           label="New team name"
+          disabled={create.isPending}
           placeholder="Family, Design, …"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -131,8 +139,7 @@ function YourTeams({ teams, orgs }: { teams: Team[]; orgs: Array<{ id: string; n
           }}
         />
         <Button
-          size="sm"
-          variant="secondary"
+          variant="primary"
           loading={create.isPending}
           disabled={!name.trim()}
           onClick={submit}
@@ -149,7 +156,10 @@ function YourTeams({ teams, orgs }: { teams: Team[]; orgs: Array<{ id: string; n
             value={search}
             onChange={setSearch}
           />
-          <Link to="/shared" className="text-sm text-accent hover:underline">
+          <Link
+            to="/shared"
+            className="cd-touch-target inline-flex items-center text-sm text-accent hover:underline"
+          >
             Open Shared canvases
           </Link>
           <p className="w-full text-xs text-muted">
@@ -167,7 +177,12 @@ function YourTeams({ teams, orgs }: { teams: Team[]; orgs: Array<{ id: string; n
         </ul>
       )}
       {teams.length > 0 && visible.length === 0 && (
-        <p className="text-sm text-muted">No teams match. Try another name.</p>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <p role="status">No teams match. Try another name.</p>
+          <Button size="sm" variant="secondary" onClick={() => setSearch("")}>
+            Clear team search
+          </Button>
+        </div>
       )}
     </div>
   );
@@ -324,10 +339,10 @@ function TeamRoster({ team }: { team: Team }) {
 
   async function addPerson() {
     const value = email.trim();
-    if (!value) return;
+    if (!value || add.isPending) return;
     try {
       const r = await add.mutateAsync(value);
-      setEmail("");
+      setEmail((current) => (current.trim() === value ? "" : current));
       const feedback = addPersonFeedback("team", r.status, r.emailDelivery);
       toast(feedback.message, feedback.tone);
     } catch (err) {
@@ -394,7 +409,7 @@ function TeamRoster({ team }: { team: Team }) {
       )}
 
       {isLoading ? (
-        <Skeleton className="h-8" />
+        <Skeleton className="h-8" label="Loading team members" />
       ) : isError ? (
         <ReadError
           title="Couldn't load this team's members"

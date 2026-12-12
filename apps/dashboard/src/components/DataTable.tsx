@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 /** A single header cell. `align: "right"` mirrors the numeric columns; `srOnly`
  *  carries the accessible name for the actions gutter (no visible label). */
@@ -33,7 +33,7 @@ export function DataTable({
   isEmpty?: boolean;
 }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div className="cd-directory min-w-0 overflow-x-auto rounded-lg border border-border">
       <table className="w-full text-left text-sm">
         <thead className="border-border border-b bg-surface-sunken text-xs text-muted">
           <tr>
@@ -43,6 +43,7 @@ export function DataTable({
                 // legitimate fallback key when the caller gives no explicit one.
                 key={col.key ?? i}
                 className={`px-3 py-2 font-medium${col.align === "right" ? " text-right" : ""}`}
+                scope="col"
                 aria-label={col.srOnly}
               >
                 {col.header}
@@ -63,5 +64,28 @@ export function DataTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** The column header remains in the same table at every width. Repeat a
+ * short visual label beside values when the row wraps on a small screen. */
+export function DirectoryCell({
+  field,
+  label,
+  children,
+  ...props
+}: ComponentProps<"td"> & {
+  field: "select" | "name" | "owner" | "access" | "status" | "metric" | "action";
+  label?: string;
+}) {
+  return (
+    <td data-field={field} {...props}>
+      {label && (
+        <span aria-hidden className="cd-directory-label text-xs font-medium text-muted">
+          {label}
+        </span>
+      )}
+      {children}
+    </td>
   );
 }

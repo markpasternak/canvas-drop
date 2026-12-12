@@ -179,7 +179,8 @@ describe("create flow — source-first ordering (U16)", () => {
     await user.click(await screen.findByRole("button", { name: /use the api/i }));
 
     // The curl deploy snippet is surfaced up front (before any key exists).
-    expect(await screen.findByText(/what you'll run/i)).toBeInTheDocument();
+    expect(await screen.findByText("Deploy command")).toBeInTheDocument();
+    expect(screen.getByText(/publishes a live version/)).toBeVisible();
     const preCreate = document.body.textContent ?? "";
     expect(preCreate).toContain("/v1/canvases/");
     expect(preCreate).toContain("deploy");

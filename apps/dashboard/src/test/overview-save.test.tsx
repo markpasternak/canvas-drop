@@ -84,11 +84,11 @@ function mockFetch(handlers: Record<string, () => Response>) {
   return calls;
 }
 
-function renderOverview() {
+function renderOverview(path = "/canvases/c1") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: ["/canvases/c1"] }),
+    history: createMemoryHistory({ initialEntries: [path] }),
   });
   render(
     <ThemeProvider>
@@ -109,6 +109,16 @@ afterEach(() => {
 });
 
 describe("Overview details recovery", () => {
+  it("opens the details disclosure for a bookmark and respects a manual collapse", async () => {
+    mockFetch({});
+    const user = userEvent.setup();
+    renderOverview("/canvases/c1#basics");
+    const summary = await screen.findByText("Edit details");
+    await vi.waitFor(() => expect(summary.closest("details")).toHaveFocus());
+    expect(screen.getByLabelText("Title")).toBeVisible();
+    await user.click(summary);
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+  });
   it("keeps failed version facts unavailable and supports retry without false empty claims", async () => {
     let failed = true;
     mockFetch({

@@ -40,7 +40,7 @@ function ErrorShell({
             <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted">{message}</p>
           </div>
           <details className="text-sm text-muted">
-            <summary className="cursor-pointer">Technical details</summary>
+            <summary className="cd-touch-target cursor-pointer py-2">Technical details</summary>
             <dl className="mt-3 grid gap-3 border-t border-border pt-3">
               <div>
                 <dt>Status</dt>
@@ -61,7 +61,7 @@ function ErrorShell({
           {children}
           <Link
             to="/"
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-border-strong bg-surface px-3.5 text-sm font-medium text-fg transition-all duration-100 [transition-timing-function:var(--ease-out)] hover:bg-surface-hover active:translate-y-px"
+            className="cd-touch-target inline-flex h-9 items-center justify-center gap-2 rounded-md border border-border-strong bg-surface px-3.5 text-sm font-medium text-fg transition-all duration-100 [transition-timing-function:var(--ease-out)] hover:bg-surface-hover active:translate-y-px"
           >
             <HouseLine size={16} aria-hidden />
             Home
@@ -99,7 +99,7 @@ export function DashboardRouteErrorState({ reset }: ErrorComponentProps) {
       <button
         type="button"
         onClick={reset}
-        className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-accent px-3.5 text-sm font-semibold text-accent-fg shadow-[var(--shadow-panel)] transition-all duration-100 [transition-timing-function:var(--ease-out)] hover:bg-accent-hover active:translate-y-px"
+        className="cd-touch-target inline-flex h-9 items-center justify-center gap-2 rounded-md bg-accent px-3.5 text-sm font-semibold text-accent-fg shadow-[var(--shadow-panel)] transition-all duration-100 [transition-timing-function:var(--ease-out)] hover:bg-accent-hover active:translate-y-px"
       >
         <ArrowClockwise size={16} weight="bold" aria-hidden />
         Try again

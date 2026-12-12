@@ -23,7 +23,7 @@ import { useCanvas, useVersions } from "../lib/queries.js";
  * Confirm-and-await, not optimistic, since it changes the live canvas for all. */
 export default function Versions() {
   const { id } = useParams({ strict: false }) as { id: string };
-  const { data: versions, isLoading, isError, refetch } = useVersions(id);
+  const { data: versions, isLoading, isError, isFetching, refetch } = useVersions(id);
   const { data: canvas } = useCanvas(id);
   const rollback = useRollback(id);
   const restore = useRestoreToDraft(id);
@@ -47,13 +47,23 @@ export default function Versions() {
     return (
       <TabContentFrame>
         {[0, 1].map((i) => (
-          <Skeleton key={i} className="h-14" />
+          <Skeleton
+            key={i}
+            className="h-20"
+            label={i === 0 ? "Loading version history" : undefined}
+          />
         ))}
       </TabContentFrame>
     );
   }
   if (isError) {
-    return <ReadError title="Couldn't load versions" onRetry={() => void refetch()} />;
+    return (
+      <ReadError
+        title="Couldn't load versions"
+        retrying={isFetching}
+        onRetry={() => void refetch()}
+      />
+    );
   }
   if (!versions || versions.length === 0) {
     return (
@@ -62,7 +72,9 @@ export default function Versions() {
         description={
           isActive
             ? "Publish the draft or add a new version to start the version history."
-            : "Unarchive this canvas to publish again."
+            : isDisabled
+              ? "Publishing is unavailable while this canvas is disabled."
+              : "Unarchive this canvas to publish again."
         }
         action={isActive ? <DeployButton canvasId={id} label="New version" /> : undefined}
       />
@@ -121,8 +133,10 @@ export default function Versions() {
         title="Version history"
         description={`${versions.length} ${versions.length === 1 ? "version" : "versions"} kept for this canvas.${
           isActive
-            ? " Inspect a file to restore just that file. Restore to draft replaces the entire draft. Make current immediately changes the live canvas."
-            : " Unarchive to publish or change the current version."
+            ? " Inspect to restore one file. Restore to draft replaces the entire draft. Make current changes the live canvas immediately."
+            : isDisabled
+              ? " This canvas is read-only while disabled."
+              : " Unarchive to publish or change the current version."
         }`}
       >
         {!isDisabled && versions.some((v) => !v.current && v.status === "ready") && (
@@ -148,29 +162,34 @@ export default function Versions() {
             </Button>
           </div>
         )}
-        <ul className="space-y-2">
+        <ul className="divide-y divide-border border-y border-border">
           {versions.map((v) => (
             <li
               key={v.number}
               className={cn(
-                "flex flex-col gap-3 rounded-lg border px-4 py-3 transition-colors sm:flex-row sm:items-center sm:gap-4",
-                v.current ? "border-border-strong bg-surface-raised" : "border-border bg-surface",
+                "flex min-w-0 flex-col gap-3 py-4 transition-colors lg:flex-row lg:items-center lg:gap-4",
+                v.current && "bg-surface/60",
               )}
             >
               {!isDisabled && !v.current && v.status === "ready" && (
-                <input
-                  type="checkbox"
-                  aria-label={`Select version ${v.number}`}
-                  checked={selected.includes(v.number)}
-                  onChange={(e) =>
-                    setSelected(
-                      e.target.checked
-                        ? [...selected, v.number]
-                        : selected.filter((n) => n !== v.number),
-                    )
-                  }
-                  className="h-4 w-4 shrink-0 accent-[var(--color-accent)]"
-                />
+                <label className="cd-touch-target inline-flex w-fit shrink-0 items-center gap-2 text-sm text-muted">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select version ${v.number}`}
+                    checked={selected.includes(v.number)}
+                    onChange={(e) =>
+                      setSelected(
+                        e.target.checked
+                          ? [...selected, v.number]
+                          : selected.filter((n) => n !== v.number),
+                      )
+                    }
+                    className="h-4 w-4 shrink-0 accent-accent"
+                  />
+                  <span aria-hidden className="lg:hidden">
+                    Select version {v.number}
+                  </span>
+                </label>
               )}
               <div className="min-w-0 flex-1 space-y-1">
                 {/* Primary line: version identity + status, baseline-aligned on one row. */}
@@ -180,7 +199,7 @@ export default function Versions() {
                 </div>
                 {/* Secondary line: calm source + meta as a single muted run. */}
                 <div
-                  className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-subtle"
+                  className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted [overflow-wrap:anywhere]"
                   title={fullTime(v.createdAt)}
                 >
                   <span className="font-medium text-muted">{sourceLabel(v.source)}</span>
@@ -204,7 +223,7 @@ export default function Versions() {
                 </div>
               </div>
               {v.status === "ready" && (
-                <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 lg:max-w-[65%] lg:justify-end">
                   <Button
                     variant="secondary"
                     size="sm"
@@ -215,7 +234,7 @@ export default function Versions() {
                   </Button>
                   <a
                     href={`/api/canvases/${id}/versions/${v.number}/download`}
-                    className="inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-border-strong bg-surface-raised px-3 text-[0.8125rem] font-medium text-fg transition-all duration-100 [transition-timing-function:var(--ease-out)] hover:bg-surface-hover active:translate-y-px"
+                    className="cd-touch-target inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-border-strong bg-surface-raised px-3 text-[0.8125rem] font-medium text-fg transition-all duration-100 [transition-timing-function:var(--ease-out)] hover:bg-surface-hover active:translate-y-px"
                     title="Download all files in this version as a ZIP archive"
                   >
                     <DownloadSimple size={15} aria-hidden />

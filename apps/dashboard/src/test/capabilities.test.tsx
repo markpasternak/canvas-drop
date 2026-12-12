@@ -286,6 +286,7 @@ describe("capabilities tab", () => {
       expect(patch?.method).toBe("PATCH");
       expect(patch?.body).toContain('"backendEnabled":true');
     });
+    expect(await screen.findByText("Backend settings saved")).toBeVisible();
   });
 
   it("backend on: toggling a feature off PATCHes that flag", async () => {

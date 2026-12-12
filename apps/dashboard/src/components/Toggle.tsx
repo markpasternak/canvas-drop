@@ -22,7 +22,7 @@ export function Toggle({
   const descId = useId();
   return (
     <div className="flex items-start justify-between gap-4">
-      <div className="space-y-0.5">
+      <div className="min-w-0 space-y-0.5 [overflow-wrap:anywhere]">
         <span id={labelId} className="block text-sm font-medium text-fg">
           {label}
         </span>

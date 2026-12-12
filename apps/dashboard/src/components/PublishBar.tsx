@@ -22,6 +22,7 @@ export type LocalDirtyState = "clean" | "unsaved" | "failed" | "conflict";
 
 export interface PublishBarProps {
   dirty: boolean;
+  unavailable?: boolean;
   stale: boolean;
   /** Local buffer state — takes precedence over the server `dirty` in the status line. */
   localDirty?: LocalDirtyState;
@@ -49,6 +50,7 @@ export interface PublishBarProps {
  */
 export function PublishBar({
   dirty,
+  unavailable,
   stale,
   localDirty = "clean",
   saving,
@@ -70,7 +72,7 @@ export function PublishBar({
   // Local buffer truth first: never claim "All changes published" while an edit
   // sits unsaved in the buffer (or a save just failed and needs a retry).
   const status = saving
-    ? { label: "Saving...", tone: "text-subtle", icon: FloppyDisk }
+    ? { label: "Saving to draft…", tone: "text-muted", icon: FloppyDisk }
     : localDirty === "conflict"
       ? {
           label: "Save conflict — another editor changed this file",
@@ -81,19 +83,29 @@ export function PublishBar({
         ? { label: "Save failed — changes not saved", tone: "text-danger", icon: WarningCircle }
         : localDirty === "unsaved"
           ? { label: "Unsaved changes", tone: "text-muted", icon: FloppyDisk }
-          : dirty
-            ? { label: "Unpublished changes", tone: "text-muted", icon: FloppyDisk }
-            : stale
-              ? { label: "Behind the published version", tone: "text-warning", icon: WarningCircle }
-              : {
-                  label: hasPublishedVersion ? "All changes published" : "Not published yet",
-                  tone: "text-subtle",
+          : unavailable
+            ? { label: "Draft status unavailable", tone: "text-warning", icon: WarningCircle }
+            : dirty
+              ? {
+                  label: "Saved to draft · Unpublished changes",
+                  tone: "text-accent",
                   icon: CheckCircle,
-                };
+                }
+              : stale
+                ? {
+                    label: "Behind the published version",
+                    tone: "text-warning",
+                    icon: WarningCircle,
+                  }
+                : {
+                    label: hasPublishedVersion ? "All changes published" : "Not published yet",
+                    tone: "text-subtle",
+                    icon: CheckCircle,
+                  };
   const StatusIcon = status.icon;
 
   return (
-    <div className="sticky top-18 z-20 -mx-2 rounded-xl border border-border bg-surface px-2 py-2 shadow-[var(--shadow-panel)] sm:px-3 md:mx-0 lg:top-4">
+    <div className="sticky top-16 z-20 -mx-2 border-b border-border bg-canvas px-2 py-2 sm:rounded-lg sm:border sm:bg-surface sm:px-3 md:mx-0 lg:top-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-x-2 gap-y-1">
           {stale && (
@@ -116,7 +128,7 @@ export function PublishBar({
           {selectedPath && (
             <span
               title={selectedPath}
-              className="min-w-0 max-w-[24rem] flex-1 basis-20 truncate border-l border-border pl-2 font-mono text-xs text-subtle"
+              className="hidden min-w-0 max-w-[24rem] flex-1 basis-20 truncate border-l border-border pl-2 font-mono text-xs text-subtle sm:block"
             >
               {selectedPath}
             </span>
@@ -200,10 +212,8 @@ function PaneButton({
       type="button"
       aria-pressed={active}
       className={cn(
-        "inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors duration-100 [transition-timing-function:var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40",
-        active
-          ? "bg-accent-subtle text-accent"
-          : "border border-border bg-surface text-muted hover:bg-surface-hover hover:text-fg",
+        "inline-flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-x-1.5 rounded-md px-1 text-xs font-medium transition-colors duration-100 [transition-timing-function:var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40",
+        active ? "bg-accent-subtle text-accent" : "text-muted hover:bg-surface-hover hover:text-fg",
         className,
       )}
       {...props}

@@ -124,11 +124,12 @@ export function VersionInspection({
       {old.data && !old.isError && (
         <>
           <div className="flex flex-wrap items-end gap-4">
-            <label htmlFor={fileSelectId} className="min-w-0 flex-1 space-y-1 text-sm">
+            <label htmlFor={fileSelectId} className="min-w-0 flex-1 basis-56 space-y-1 text-sm">
               <span className="block text-muted">File in this version</span>
               <NativeSelect
                 id={fileSelectId}
                 aria-label="Version file"
+                wrapperClassName="w-full"
                 value={selected ?? ""}
                 onChange={(event) => setPath(event.target.value || null)}
                 className="min-h-11"

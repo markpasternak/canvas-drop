@@ -196,6 +196,127 @@ async function phoneSharing(page) {
   await page.setViewportSize({ width: 390, height: 844 });
 }
 
+async function dailyTasks(page, server, canvas) {
+  await page.goto(`${server}/new?method=api`);
+  const methods = page.getByRole("region", { name: "Creation method" });
+  const workspace = page.getByRole("combobox", { name: /^Workspace/ });
+  await workspace.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const positions = await methods
+    .getByRole("button", { pressed: false })
+    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+  const current = await methods.getByRole("button", { pressed: true }).boundingBox();
+  assert.equal(positions.length, 2);
+  assert.ok(current && positions.every((y) => Math.abs(y - current.y) < 2));
+  const field = await workspace.boundingBox();
+  const submit = await page
+    .getByRole("button", { name: "Create canvas", exact: true })
+    .boundingBox();
+  assert.ok(field && submit && field.y + field.height < submit.y && submit.y < 844);
+
+  await page.goto(`${server}${canvas}/settings`);
+  await page.getByRole("link", { name: "Edit title and description" }).press("Enter");
+  const details = page.locator("#basics");
+  await page.waitForFunction(() => {
+    const section = document.getElementById("basics");
+    return section?.open && document.activeElement === section;
+  });
+  const title = await details.getByLabel("Title", { exact: true }).boundingBox();
+  assert.ok(title && title.y >= 64 && title.y + title.height <= 844);
+  await details.locator("summary").press("Enter");
+  assert.equal(await details.getAttribute("open"), null);
+
+  // The keyboard hold must be cancellable, with a legible cue even without
+  // the progress animation. No destructive request may reach the fixture.
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto(`${server}${canvas}/settings`);
+  const remove = page.getByRole("button", { name: "Delete canvas", exact: true });
+  await remove.click();
+  const dialog = page.getByRole("dialog", { name: "Delete this canvas?" });
+  const hold = dialog.getByRole("button", { name: "Hold to delete" });
+  const before = await hold.boundingBox();
+  let attempted = false;
+  const guarded = `${server}/api${canvas}`;
+  await page.route(guarded, (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    attempted = true;
+    return route.abort();
+  });
+  await hold.focus();
+  await page.keyboard.down("Space");
+  try {
+    const cue = dialog.locator(".cd-hold-cue");
+    const result = await cue.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        visible:
+          style.clipPath === "none" && el.clientWidth > 50 && el.scrollWidth <= el.clientWidth,
+        width: el.parentElement.offsetWidth,
+      };
+    });
+    assert.ok(result.visible && Math.abs(result.width - before.width) < 2);
+    assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  } finally {
+    await page.keyboard.up("Space");
+  }
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(attempted, false);
+  await page.unroute(guarded);
+
+  for (const path of ["/admin/canvases", "/admin/users"]) {
+    await page.goto(server + path);
+    const table = page.getByRole("table").first();
+    const row = table.locator("tbody tr").first();
+    const actions = row.getByRole("button", { name: /^Actions for / });
+    await actions.waitFor();
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      const layout = await table.evaluate(async (table) => {
+        await document.fonts.ready;
+        const row = table.tBodies[0].rows[0];
+        const bounds = table.parentElement.getBoundingClientRect();
+        return {
+          overflow: table.parentElement.scrollWidth - table.parentElement.clientWidth,
+          cells: row.cells.length,
+          headers: table.tHead.rows[0].cells.length,
+          within: [...row.querySelectorAll("button,a,input")].every((el) => {
+            const rect = el.getBoundingClientRect();
+            return !rect.width || (rect.left >= bounds.left && rect.right <= bounds.right);
+          }),
+          stacked: row.querySelector(".cd-directory-label").getClientRects().length > 0,
+        };
+      });
+      assert.equal(layout.cells, layout.headers);
+      assert.ok(
+        layout.overflow <= 1 && layout.within,
+        `${path} at ${width}px ${JSON.stringify(layout)}`,
+      );
+      assert.equal(layout.stacked, width < 1000);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    if (path === "/admin/canvases") {
+      await page.getByText("Table display", { exact: true }).click();
+      const density = page.getByRole("checkbox", { name: "Compact rows" });
+      await density.check();
+      const compact = await row.boundingBox();
+      await density.press("Space");
+      await page.waitForFunction(({ row, height }) => row.getBoundingClientRect().height > height, {
+        row: await row.elementHandle(),
+        height: compact.height,
+      });
+      assert.equal(await density.isChecked(), false);
+      await density.check();
+    }
+    await actions.press("Enter");
+    await page.getByRole("menu").waitFor();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(
+      (el) => el === document.activeElement,
+      await actions.elementHandle(),
+    );
+  }
+}
+
 export async function verifyDesign(browser, { server }, example) {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -260,7 +381,8 @@ export async function verifyDesign(browser, { server }, example) {
         assert.match(figures, /tabular-nums/);
       }
     }
-    console.log("Page titles and UI typography passed on four skins");
+    await dailyTasks(page, server, canvas);
+    console.log("Page titles, UI typography and daily controls passed");
   } finally {
     await page.close();
   }

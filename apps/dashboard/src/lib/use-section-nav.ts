@@ -2,6 +2,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 export function revealSection(section: HTMLElement) {
+  if (section instanceof HTMLDetailsElement) section.open = true;
   section.tabIndex = -1;
   section.focus({ preventScroll: true });
   section.scrollIntoView?.({ behavior: "instant", block: "start" });
@@ -19,6 +20,45 @@ export function revealSection(section: HTMLElement) {
 export function useSectionNav(ids: readonly string[], ready: boolean) {
   const [active, setActive] = useState(ids[0] ?? "");
   const suppressUntil = useRef(0);
+  useSectionDestination(ids, ready);
+
+  useEffect(() => {
+    if (!ready) return;
+    const compute = () => {
+      if (Date.now() < suppressUntil.current) return;
+      const doc = document.documentElement;
+      const scrollable = doc.scrollHeight > window.innerHeight + 4;
+      // Bottom guard: reaching the end always lands on the final section.
+      if (scrollable && window.scrollY + window.innerHeight >= doc.scrollHeight - 2) {
+        setActive(ids[ids.length - 1] ?? "");
+        return;
+      }
+      const line = 96; // just below the sticky top bar (h-14) + a little breathing room
+      let current = ids[0] ?? "";
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= line) current = id;
+      }
+      setActive(current);
+    };
+    compute();
+    window.addEventListener("scroll", compute, { passive: true });
+    window.addEventListener("resize", compute);
+    return () => {
+      window.removeEventListener("scroll", compute);
+      window.removeEventListener("resize", compute);
+    };
+  }, [ids, ready]);
+
+  const select = (id: string) => {
+    setActive(id);
+    suppressUntil.current = Date.now() + 700;
+  };
+
+  return { active, select };
+}
+
+export function useSectionDestination(ids: readonly string[], ready: boolean) {
   const fragment = useRouterState({ select: (state) => state.location.hash });
   const destination = ready && ids.includes(fragment) ? fragment : "";
   const visited = useRef("");
@@ -55,39 +95,4 @@ export function useSectionNav(ids: readonly string[], ready: boolean) {
       for (const event of events) window.removeEventListener(event, stop);
     };
   }, [destination, fragment]);
-
-  useEffect(() => {
-    if (!ready) return;
-    const compute = () => {
-      if (Date.now() < suppressUntil.current) return;
-      const doc = document.documentElement;
-      const scrollable = doc.scrollHeight > window.innerHeight + 4;
-      // Bottom guard: reaching the end always lands on the final section.
-      if (scrollable && window.scrollY + window.innerHeight >= doc.scrollHeight - 2) {
-        setActive(ids[ids.length - 1] ?? "");
-        return;
-      }
-      const line = 96; // just below the sticky top bar (h-14) + a little breathing room
-      let current = ids[0] ?? "";
-      for (const id of ids) {
-        const el = document.getElementById(id);
-        if (el && el.getBoundingClientRect().top <= line) current = id;
-      }
-      setActive(current);
-    };
-    compute();
-    window.addEventListener("scroll", compute, { passive: true });
-    window.addEventListener("resize", compute);
-    return () => {
-      window.removeEventListener("scroll", compute);
-      window.removeEventListener("resize", compute);
-    };
-  }, [ids, ready]);
-
-  const select = (id: string) => {
-    setActive(id);
-    suppressUntil.current = Date.now() + 700;
-  };
-
-  return { active, select };
 }

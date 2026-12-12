@@ -17,6 +17,7 @@ import { cn } from "../lib/cn.js";
 import { formatBytes, fullTime, relativeTime, sourceLabel } from "../lib/format.js";
 import { useUpdateSettings } from "../lib/mutations.js";
 import { useCanvas, useDraft, useVersions } from "../lib/queries.js";
+import { useSectionDestination } from "../lib/use-section-nav.js";
 import { useUnsavedChanges } from "../lib/use-unsaved-changes.js";
 
 function rootWorks(entry?: RootEntry): boolean {
@@ -176,7 +177,7 @@ function DraftLink({ id, label }: { id: string; label: string }) {
     <Link
       to="/canvases/$id/editor"
       params={{ id }}
-      className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-md border border-border-strong bg-surface-raised px-3 text-[0.8125rem] font-medium text-fg shadow-[var(--shadow-xs)] transition-colors duration-100 [transition-timing-function:var(--ease-out)] hover:bg-surface-hover"
+      className="cd-touch-target inline-flex h-8 items-center justify-center whitespace-nowrap rounded-md border border-border-strong bg-surface-raised px-3 text-[0.8125rem] font-medium text-fg shadow-[var(--shadow-xs)] transition-colors duration-100 [transition-timing-function:var(--ease-out)] hover:bg-surface-hover"
     >
       {label}
     </Link>
@@ -216,6 +217,7 @@ export default function Overview() {
   const { live } = useSearch({ strict: false }) as { live?: boolean };
   const { data: canvas, isLoading } = useCanvas(id);
   const versionQuery = useVersions(id);
+  useSectionDestination(["basics"], !!canvas);
   const { data: versions, isSuccess: versionsReady } = versionQuery;
   const update = useUpdateSettings(id);
   const [title, setTitle] = useState("");
@@ -259,7 +261,7 @@ export default function Overview() {
   if (isLoading || !canvas) {
     return (
       <TabContentFrame>
-        <Skeleton className="h-16" />
+        <Skeleton className="h-16" label="Loading overview" />
         <Skeleton className="h-16" />
       </TabContentFrame>
     );
@@ -326,7 +328,7 @@ export default function Overview() {
 
       <section
         aria-label="Canvas preview and actions"
-        className="grid gap-6 lg:grid-cols-[1.35fr_1fr] lg:items-center"
+        className="grid gap-4 sm:grid-cols-[1fr_1.2fr] sm:items-center lg:grid-cols-[1.35fr_1fr] lg:gap-6"
       >
         {canvas.status === "active" && canvas.currentVersionId && rootWorks(current?.entry) ? (
           <a
@@ -352,8 +354,8 @@ export default function Overview() {
             <CanvasCover seed={id} title={canvas.title} />
           </div>
         )}
-        <div className="min-w-0 space-y-5">
-          <div className="space-y-2">
+        <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
+          <div className="space-y-1">
             <h2 className="font-semibold text-h2 leading-tight tracking-tight">
               {current
                 ? `Published version ${current.number}`
@@ -370,7 +372,7 @@ export default function Overview() {
             )}
           </div>
           {current && (
-            <p className="text-sm text-muted" title={fullTime(current.createdAt)}>
+            <p className="text-xs tabular-nums text-muted" title={fullTime(current.createdAt)}>
               Published {relativeTime(current.createdAt)} via {sourceLabel(current.source)}.
             </p>
           )}
@@ -381,7 +383,7 @@ export default function Overview() {
               <Link
                 to="/canvases/$id/share"
                 params={{ id }}
-                className="text-sm font-medium text-accent hover:underline"
+                className="cd-touch-target inline-flex items-center text-sm font-medium text-accent hover:underline"
               >
                 Manage access
               </Link>
@@ -465,8 +467,8 @@ export default function Overview() {
           )}
         </dl>
       </section>
-      <details id="basics" className={flatBandClass}>
-        <summary className="cursor-pointer font-semibold text-h2 tracking-tight">
+      <details id="basics" className={cn("scroll-mt-20", flatBandClass)}>
+        <summary className="cd-touch-target cursor-pointer font-semibold text-h2 tracking-tight">
           Edit details
         </summary>
         <p className="mt-2 text-sm text-muted">
@@ -571,7 +573,7 @@ export default function Overview() {
 function DraftSummary({ id }: { id: string }) {
   const { data: draft, isError } = useDraft(id);
   return (
-    <p className="text-sm leading-relaxed text-muted">
+    <p role="status" className="text-sm leading-relaxed text-muted">
       {isError
         ? "Open the editor to review your draft."
         : !draft

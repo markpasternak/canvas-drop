@@ -13,9 +13,19 @@ export function AgentSetup() {
   if (me.isPending) return <p role="status">Reading instance settings…</p>;
   if (me.isError || endpoint === undefined)
     return (
-      <p className="text-sm text-muted">
-        Couldn’t verify the instance settings. Check the connection guide with your administrator.
-      </p>
+      <div role="alert" className="space-y-2 text-sm text-muted">
+        <p>
+          Couldn’t verify the instance settings. Check the connection guide with your administrator.
+        </p>
+        <Button
+          size="sm"
+          variant="secondary"
+          loading={me.isFetching}
+          onClick={() => void me.refetch()}
+        >
+          Retry setup
+        </Button>
+      </div>
     );
   if (!endpoint)
     return (
@@ -76,19 +86,30 @@ function EndpointCheck({ endpoint }: { endpoint: string }) {
             {status === "checking" ? "Checking…" : "Check route"}
           </Button>
         </div>
-        <p role="status">
-          {status === "verified"
-            ? "The instance advertises this endpoint and responds to an MCP request here. Check your account in your client."
-            : status === "unavailable"
-              ? "Couldn’t verify this route. Check the gateway and the configured address with your administrator."
-              : "The route hasn’t been checked. Some gateways expose the dashboard only."}
+        <p
+          role="status"
+          className={
+            status === "verified"
+              ? "text-success"
+              : status === "unavailable"
+                ? "text-warning"
+                : undefined
+          }
+        >
+          {status === "checking"
+            ? "Checking the endpoint and sign-in route…"
+            : status === "verified"
+              ? "The instance advertises this endpoint and responds to an MCP request here. Check your account in your client."
+              : status === "unavailable"
+                ? "Couldn’t verify this route. Check the gateway and the configured address with your administrator."
+                : "The route hasn’t been checked. Some gateways expose the dashboard only."}
         </p>
       </div>
       <p>After authorizing the connection, ask your agent to run a read-only check.</p>
       <code className="block whitespace-pre-wrap text-xs text-fg">{check}</code>
       <CopyButton value={check} label="Copy whoami check" />
       <details>
-        <summary className="cursor-pointer py-2 font-medium text-fg">
+        <summary className="cd-touch-target cursor-pointer py-3 font-medium text-fg">
           Review a draft-only prompt
         </summary>
         <p className="mb-3">{handoff}</p>

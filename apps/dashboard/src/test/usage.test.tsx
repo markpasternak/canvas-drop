@@ -78,6 +78,28 @@ function viewsByDay(total: number): Array<{ dayMs: number; count: number }> {
 }
 
 describe("usage tab", () => {
+  it("distinguishes unavailable totals from a successful empty response", async () => {
+    let offline = true;
+    mockFetch({
+      "GET /api/canvases/c1": () => json({ ...BASE, backendEnabled: false }),
+      "GET /api/canvases/c1/usage": () =>
+        offline
+          ? json({ error: "offline" }, 503)
+          : json({
+              totalViews: 0,
+              uniqueViewers: 0,
+              lastViewedAt: null,
+              viewsByDay: viewsByDay(0),
+            }),
+    });
+    renderUsage();
+    const error = await screen.findByText("Couldn't load usage");
+    expect(error.closest('[role="alert"]')).not.toBeNull();
+    expect(screen.queryByText(/No views yet/)).toBeNull();
+    offline = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/No views yet/)).toBeVisible();
+  });
   it("renders view stats + sparkline and primitive figures when backend is on", async () => {
     mockFetch({
       "GET /api/canvases/c1": () => json({ ...BASE, backendEnabled: true }),

@@ -51,7 +51,7 @@ and operator settings. Static canvas content belongs to its authors.
 
 ## U4 · Daily workflows and release
 
-- [ ] Follow the hierarchy and density changes through setup, Create,
+- [x] Follow the hierarchy and density changes through setup, Create,
   onboarding, overview, editing, versions, usage, Backend, settings, team and
   administration tasks. Polish loading, empty, error, success and interaction
   feedback. Respect reduced motion, narrow widths and keyboard focus.

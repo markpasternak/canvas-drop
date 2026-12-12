@@ -19,13 +19,13 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-surface/70 px-6 py-14 text-center",
+        "flex min-w-0 flex-col items-center justify-center gap-3 px-4 py-8 text-center [overflow-wrap:anywhere] sm:px-6 sm:py-12",
         className,
       )}
     >
       {icon && <div className="text-subtle">{icon}</div>}
-      <div className="space-y-1">
-        <p className="text-sm font-medium text-fg">{title}</p>
+      <div className="max-w-full space-y-1.5">
+        <p className="text-card font-semibold text-fg">{title}</p>
         {description && <p className="mx-auto max-w-sm text-sm text-muted">{description}</p>}
       </div>
       {action}
@@ -109,7 +109,7 @@ export function searchEmptyState(opts: {
       <button
         type="button"
         onClick={opts.onClearSearch}
-        className="text-sm font-medium text-accent transition-colors hover:text-accent-hover"
+        className="cd-touch-target text-sm font-medium text-accent transition-colors hover:text-accent-hover"
       >
         {EMPTY_ACTION_LABELS.search}
       </button>
@@ -127,7 +127,7 @@ export function filteredEmptyState(opts: { onClearFilters: () => void }): EmptyS
       <button
         type="button"
         onClick={opts.onClearFilters}
-        className="text-sm font-medium text-accent transition-colors hover:text-accent-hover"
+        className="cd-touch-target text-sm font-medium text-accent transition-colors hover:text-accent-hover"
       >
         {EMPTY_ACTION_LABELS.filtered}
       </button>
@@ -152,7 +152,7 @@ export function galleryEmptyState(opts: {
         <button
           type="button"
           onClick={opts.onClearFilters}
-          className="text-sm font-medium text-accent transition-colors hover:text-accent-hover"
+          className="cd-touch-target text-sm font-medium text-accent transition-colors hover:text-accent-hover"
         >
           {EMPTY_ACTION_LABELS.galleryClearFilters}
         </button>

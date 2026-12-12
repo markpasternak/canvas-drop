@@ -111,7 +111,7 @@ function renderVersions() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Versions route — redesigned rows + make current", () => {
-  it("renders a balanced bordered row (current flagged) and still switches the current version", async () => {
+  it("marks the current version, offers selection for older versions and confirms a switch", async () => {
     const v1 = { ...VERSION, number: 1, current: true };
     const v2 = { ...VERSION, number: 2, current: false };
     const calls = mockFetch({
@@ -124,12 +124,10 @@ describe("Versions route — redesigned rows + make current", () => {
     });
     renderVersions();
 
-    // Redesigned rows: each version is a bordered list-row carrying its identity,
-    // the current one flagged with the Current badge on its primary line.
     const v1Label = await screen.findByText("v1");
     const row = v1Label.closest("li") as HTMLElement;
-    expect(row.className).toMatch(/border/);
-    expect(row.className).toMatch(/rounded-lg/);
+    expect(within(row).queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Select version 2" })).toBeEnabled();
     expect(within(row).getByText("Current")).toBeInTheDocument();
 
     // Make-current on the non-current version still drives the rollback flow:

@@ -42,7 +42,7 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function mockFetch(handlers: Record<string, () => Response>) {
+function mockFetch(handlers: Record<string, () => Response | Promise<Response>>) {
   const calls: { method: string; url: string; body?: string }[] = [];
   const fn = vi.fn(async (url: string, init?: RequestInit) => {
     const method = (init?.method ?? "GET").toUpperCase();
@@ -213,6 +213,29 @@ describe("settings route", () => {
     );
   });
 
+  it("prevents a second toggle from obscuring a delayed link preview failure", async () => {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json({ ...CANVAS, linkPreview: true }),
+      "PATCH /api/canvases/c1/settings": () => pending,
+    });
+    renderSettings();
+    const user = userEvent.setup();
+    const preview = await screen.findByRole("switch", { name: /show in link previews/i });
+    const app = screen.getByRole("switch", { name: /single-page app mode/i });
+    await user.click(preview);
+    expect(app).toBeDisabled();
+    await user.click(app);
+    finish(json({ code: "VALIDATION", message: "Change denied." }, 422));
+    await waitFor(() => expect(app).toBeEnabled());
+    expect(preview).toHaveAttribute("aria-checked", "true");
+    expect(calls.filter((call) => call.method === "PATCH")).toHaveLength(1);
+    expect(screen.queryByText("Canvas settings saved")).toBeNull();
+    expect(await screen.findByRole("button", { name: /Dismiss notification/ })).toBeVisible();
+  });
   it("toggles single-page app mode via PATCH", async () => {
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
@@ -222,6 +245,7 @@ describe("settings route", () => {
     renderSettings();
 
     await user.click(await screen.findByRole("switch", { name: /single-page app mode/i }));
+    expect(await screen.findByText("Canvas settings saved")).toBeVisible();
 
     await vi.waitFor(() => {
       const patch = calls.find(

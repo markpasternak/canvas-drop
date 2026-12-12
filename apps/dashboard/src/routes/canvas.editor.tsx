@@ -769,7 +769,7 @@ function EditorWorkspace({ id }: { id: string }) {
   if (isLoading) {
     return (
       <TabContentFrame>
-        <Skeleton className="h-64" />
+        <Skeleton className="h-64" label="Loading editor" />
       </TabContentFrame>
     );
   }
@@ -789,7 +789,7 @@ function EditorWorkspace({ id }: { id: string }) {
         onReplace={() => replaceInputRef.current?.click()}
       />
     ) : content.isLoading ? (
-      <Skeleton className="h-full" />
+      <Skeleton className="h-full" label="Loading draft file" />
     ) : content.isError && !dirtyRef.current ? (
       <EmptyState
         title="Couldn’t load this file"
@@ -1226,6 +1226,7 @@ function EditorWorkspace({ id }: { id: string }) {
       )}
       <PublishBar
         dirty={draft.dirty}
+        unavailable={isError || !!lockedOut}
         stale={draft.stale}
         localDirty={localDirty}
         saving={save.isPending}

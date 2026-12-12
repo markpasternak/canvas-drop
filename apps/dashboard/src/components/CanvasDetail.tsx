@@ -47,7 +47,7 @@ export function CanvasDetailChrome({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-2">
           {isLoading ? (
-            <Skeleton className="h-9 w-56" />
+            <Skeleton className="h-9 w-56" label="Loading canvas" />
           ) : (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
               <h1

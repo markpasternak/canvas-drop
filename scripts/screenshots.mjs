@@ -15,6 +15,8 @@
 // Seed generic demo data first so they aren't empty: `pnpm seed:canvases`, then
 // `pnpm seed:demo-apps` (real covers) and `pnpm seed:collaborators` (editors, a viewer,
 // an editor team, and a pending invite on the tour canvas — the people-list shot)
+// For the admin filter, publish one extra synthetic guide locally with Public link
+// and no password on the isolated dev instance. Use only synthetic accounts
 // (neutral tool names, @example.com owners — no real org data, so the shots stay
 // org-agnostic, R11). The landing capture DISCOVERS a canvas id from the
 // dashboard so the canvas-scoped tour screens (editor/sharing/…) work without a

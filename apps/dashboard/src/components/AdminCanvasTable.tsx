@@ -24,7 +24,7 @@ import { rowPrimaryActionClass } from "../lib/row-styles.js";
 import { ActionMenu, ActionMenuItem } from "./ActionMenu.js";
 import { AccessBadge, Badge, ConceptBadge, StatusBadge } from "./Badge.js";
 import { Button } from "./Button.js";
-import { DataTable } from "./DataTable.js";
+import { DataTable, DirectoryCell } from "./DataTable.js";
 import { Dialog } from "./Dialog.js";
 import { Field, TextareaField } from "./Field.js";
 import { useToast } from "./Toast.js";
@@ -389,21 +389,29 @@ export function AdminCanvasTable({
   onOperation?: (action: AdminCanvasOperation, id: string) => void;
 }) {
   return (
-    <div className={compact ? "" : "[&_td]:py-4"}>
+    <div className={compact ? "" : "cd-roomy-rows [&_td]:py-4"}>
       <DataTable
         columns={[
           ...(onSelect
             ? [
                 {
                   header: (
-                    <input
-                      type="checkbox"
-                      aria-label="Select this page"
-                      checked={
-                        canvases.length > 0 && canvases.every((c) => selected.includes(c.id))
-                      }
-                      onChange={(e) => onSelect(e.target.checked ? canvases.map((c) => c.id) : [])}
-                    />
+                    <label className="cd-touch-target inline-flex items-center gap-2">
+                      <input
+                        className="size-4 shrink-0 accent-accent"
+                        type="checkbox"
+                        aria-label="Select this page"
+                        checked={
+                          canvases.length > 0 && canvases.every((c) => selected.includes(c.id))
+                        }
+                        onChange={(e) =>
+                          onSelect(e.target.checked ? canvases.map((c) => c.id) : [])
+                        }
+                      />
+                      <span aria-hidden className="cd-directory-label">
+                        Select this page
+                      </span>
+                    </label>
                   ),
                 },
               ]
@@ -423,25 +431,30 @@ export function AdminCanvasTable({
         {canvases.map((c) => (
           <tr key={c.id} className="align-middle">
             {onSelect && (
-              <td className="px-3 py-2">
-                <input
-                  type="checkbox"
-                  aria-label={`Select ${c.title || c.slug}`}
-                  checked={selected.includes(c.id)}
-                  onChange={(e) =>
-                    onSelect(
-                      e.target.checked ? [...selected, c.id] : selected.filter((id) => id !== c.id),
-                    )
-                  }
-                />
-              </td>
+              <DirectoryCell field="select" className="px-3 py-2">
+                <label className="cd-touch-target inline-flex items-center justify-center">
+                  <input
+                    className="size-4 accent-accent"
+                    type="checkbox"
+                    aria-label={`Select ${c.title || c.slug}`}
+                    checked={selected.includes(c.id)}
+                    onChange={(e) =>
+                      onSelect(
+                        e.target.checked
+                          ? [...selected, c.id]
+                          : selected.filter((id) => id !== c.id),
+                      )
+                    }
+                  />
+                </label>
+              </DirectoryCell>
             )}
-            <td className="px-3 py-2">
-              <div className="flex items-center gap-2">
+            <DirectoryCell field="name" className="px-3 py-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <button
                   type="button"
                   onClick={() => onInspect(c.id)}
-                  className="rounded-sm text-left font-medium text-fg underline-offset-2 transition-colors hover:text-accent hover:underline"
+                  className="cd-touch-target min-w-0 rounded-sm text-left font-semibold text-fg underline-offset-2 transition-colors hover:text-accent hover:underline"
                   aria-label={`Inspect ${c.title || c.slug}`}
                 >
                   {c.title || c.slug}
@@ -476,14 +489,14 @@ export function AdminCanvasTable({
                       : `Deleted ${daysSince(c.deletedAt)}d ago · awaiting purge`}
                 </div>
               )}
-            </td>
+            </DirectoryCell>
             {!hiddenColumns.includes("owner") && (
-              <td className="px-3 py-2 text-muted">
+              <DirectoryCell field="owner" label="Owner" className="px-3 py-2 text-muted">
                 {c.owner && onOwnerClick ? (
                   <button
                     type="button"
                     onClick={() => onOwnerClick?.(c.owner as NonNullable<AdminCanvasRow["owner"]>)}
-                    className="rounded-md px-1 py-0.5 text-left text-accent transition-colors hover:bg-accent-subtle hover:underline"
+                    className="cd-touch-target max-w-full rounded-md text-left text-accent transition-colors hover:bg-accent-subtle hover:underline"
                   >
                     {c.owner.email}
                   </button>
@@ -492,9 +505,9 @@ export function AdminCanvasTable({
                 ) : (
                   "—"
                 )}
-              </td>
+              </DirectoryCell>
             )}
-            <td className="px-3 py-2">
+            <DirectoryCell field="access" label="Access" className="px-3 py-2">
               <div className="max-w-72 space-y-1">
                 <AccessBadge access={c.access} />
                 <p className="text-xs text-muted">
@@ -518,7 +531,9 @@ export function AdminCanvasTable({
                   )}
                 </div>
                 <details>
-                  <summary className="cursor-pointer text-xs text-subtle">Access details</summary>
+                  <summary className="cd-touch-target cursor-pointer text-xs text-muted max-sm:py-3">
+                    Access details
+                  </summary>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {c.context && (
                       <Badge tone="neutral">
@@ -544,8 +559,8 @@ export function AdminCanvasTable({
                   </div>
                 </details>
               </div>
-            </td>
-            <td className="px-3 py-2">
+            </DirectoryCell>
+            <DirectoryCell field="status" label="Status" className="px-3 py-2">
               <StatusBadge status={c.status} />
               <p className="mt-1 text-xs text-muted">
                 {c.publicationState === "published"
@@ -554,21 +569,31 @@ export function AdminCanvasTable({
                     ? "Draft"
                     : "Not live"}
               </p>
-            </td>
+            </DirectoryCell>
             {!hiddenColumns.includes("size") && (
-              <td className="px-3 py-2 text-right tabular-nums text-muted">
+              <DirectoryCell
+                field="metric"
+                label="Size"
+                className="px-3 py-2 text-right tabular-nums text-muted"
+              >
                 {formatBytes(c.sizeBytes)}
-              </td>
+              </DirectoryCell>
             )}
             {!hiddenColumns.includes("usage") && (
-              <td className="px-3 py-2 text-right tabular-nums text-muted">
+              <DirectoryCell
+                field="metric"
+                label="Usage"
+                className="px-3 py-2 text-right tabular-nums text-muted"
+              >
                 {c.usageOps.toLocaleString()}
-              </td>
+              </DirectoryCell>
             )}
             {!hiddenColumns.includes("activity") && (
-              <td className="px-3 py-2 text-muted">{relativeTime(c.lastActivityAt)}</td>
+              <DirectoryCell field="metric" label="Last activity" className="px-3 py-2 text-muted">
+                {relativeTime(c.lastActivityAt)}
+              </DirectoryCell>
             )}
-            <td className="px-3 py-2">
+            <DirectoryCell field="action" className="px-3 py-2">
               {/* Open the canvas's public URL in a new tab — the admin views it as a
                 normal user; access is enforced server-side at view time. Only offered
                 for canvases the admin can actually reach (see adminCanView): another
@@ -589,7 +614,7 @@ export function AdminCanvasTable({
                 )}
                 <RowActions canvas={c} onOperation={onOperation} />
               </div>
-            </td>
+            </DirectoryCell>
           </tr>
         ))}
       </DataTable>

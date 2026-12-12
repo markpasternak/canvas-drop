@@ -112,7 +112,7 @@ export function HoldButton({
           // No hover color-shift: it would mask the fill while you mouse-hold.
           "bg-danger",
           "disabled:pointer-events-none disabled:opacity-50",
-          holding && "[&>.label]:scale-[0.97]",
+          holding && "motion-safe:[&>.label]:scale-[0.97]",
           className,
         )}
       >
@@ -120,7 +120,7 @@ export function HoldButton({
           sweep on light mode, a dark sweep on dark) while the label stays legible. */}
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 left-0 w-full origin-left bg-danger-fg/35"
+          className="cd-hold-fill pointer-events-none absolute inset-y-0 left-0 w-full origin-left bg-danger-fg/35"
           style={{
             transform: holding ? "scaleX(1)" : "scaleX(0)",
             transition: `transform ${holding ? holdMs : 150}ms linear`,
@@ -141,7 +141,7 @@ export function HoldButton({
           the JS timer is unaffected. */}
         {holding && (
           <span className="cd-hold-cue sr-only" role="status">
-            Holding… keep holding to confirm
+            Keep holding…
           </span>
         )}
         <span className="label relative inline-flex items-center gap-2 transition-transform duration-150">
