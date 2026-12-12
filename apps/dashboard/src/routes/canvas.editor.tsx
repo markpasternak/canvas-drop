@@ -9,7 +9,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import { SessionRecovery } from "../components/AccountGuard.js";
 import { ActionMenu, ActionMenuItem } from "../components/ActionMenu.js";
@@ -21,13 +21,13 @@ import { CopyButton } from "../components/CopyButton.js";
 import { canvasRelativePaths } from "../components/DeployFiles.js";
 import { Dialog } from "../components/Dialog.js";
 import { DraftPreview } from "../components/DraftPreview.js";
-import { EditorStatusBar } from "../components/EditorStatusBar.js";
 import { EmptyState } from "../components/EmptyState.js";
 import { Field } from "../components/Field.js";
 import { FileTree } from "../components/FileTree.js";
 import { IconButton } from "../components/IconButton.js";
 import { NonEditableFileView } from "../components/NonEditableFileView.js";
 import { OnPageEditor } from "../components/OnPageEditor.js";
+import { ProjectSearch } from "../components/ProjectSearch.js";
 import { type EditorPane, type LocalDirtyState, PublishBar } from "../components/PublishBar.js";
 import { PublishReviewDialog } from "../components/PublishReviewDialog.js";
 import { ReadError } from "../components/ReadError.js";
@@ -38,6 +38,7 @@ import { TransferStatus, useFileTransfer } from "../components/TransferStatus.js
 import { ApiError, api, type DraftFile, type DraftView } from "../lib/api.js";
 import { useClipboardCopy } from "../lib/clipboard.js";
 import { cn } from "../lib/cn.js";
+import { clearWorkspace, workspaceFor } from "../lib/editor-workspace.js";
 import {
   draftAssetUrl,
   draftUsesScripts,
@@ -59,6 +60,7 @@ import {
 } from "../lib/mutations.js";
 import { confirmedHandoff, type LinkAction } from "../lib/publish-handoff.js";
 import { keys, useCanvas, useDraft, useMe, usePublishedFiles } from "../lib/queries.js";
+import { useMediaQuery } from "../lib/use-media-query.js";
 import { useUnsavedChanges } from "../lib/use-unsaved-changes.js";
 
 const AUTOSAVE_MS = 700;
@@ -122,6 +124,12 @@ export default function Editor() {
 function EditorWorkspace({ id }: { id: string }) {
   const { data: canvas } = useCanvas(id);
   const { data: draft, isLoading, isError, refetch: refetchDraft } = useDraft(id);
+  const account = useMe().data?.id;
+  const workspace = useMemo(() => workspaceFor(account, id), [account, id]);
+  const restored = useRef(false);
+  const [jump, setJump] = useState<{ path: string; line: number }>();
+  const [split, setSplit] = useState(false);
+  const wide = useMediaQuery("(min-width: 60rem)");
   const [selected, setSelected] = useState<string | null>(null);
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
@@ -224,6 +232,8 @@ function EditorWorkspace({ id }: { id: string }) {
   const pathMode = useMe().data?.urlMode !== "subdomain";
   const usesScripts = draft ? draftUsesScripts(draft.files) : false;
   const htmlCount = htmlFiles.length;
+  const sideBySide = wide && split && mode === "code" && previewVisible && htmlCount > 0;
+  const siteOnly = mode === "code" && !sideBySide && previewVisible && pane === "preview";
   // The selected player is the preview. Never mount a second playback session.
   const mediaOnly =
     mode === "code" && htmlCount === 0 && !!selectedFile && !!mediaKind(selectedFile.path);
@@ -260,10 +270,26 @@ function EditorWorkspace({ id }: { id: string }) {
     renameCandidate !== null && renameCandidate !== renaming && existingPaths.has(renameCandidate);
 
   useEffect(() => {
-    if (selected === null && draft && draft.files.length > 0) {
-      setSelected(draft.files[0]?.path ?? null);
+    if (!draft?.files.length || selected !== null) return;
+    const last = restored.current ? undefined : draft.files.find((f) => f.path === workspace.path);
+    restored.current = true;
+    if (last && htmlCount > 0 && (workspace.site || workspace.split)) {
+      setPreviewVisible(true);
+      setSplit(!!workspace.split);
+      setPane(workspace.site ? "preview" : "code");
     }
-  }, [draft, selected]);
+    setSelected(last?.path || draft.files[0]?.path || null);
+  }, [draft, selected, workspace, htmlCount]);
+  useEffect(() => {
+    if (lockedOut || isError) {
+      clearWorkspace(account, id);
+      return;
+    }
+    if (!selectedFile || !account) return;
+    workspace.path = selectedFile.path;
+    workspace.site = pane === "preview" && !split;
+    workspace.split = previewVisible && split;
+  }, [account, id, workspace, selectedFile, lockedOut, isError, pane, previewVisible, split]);
 
   // Track every file's hash from the server's draft view (the conflicted path is left
   // alone until the editor resolves it — see hashesRef). Called SYNCHRONOUSLY from every
@@ -310,9 +336,15 @@ function EditorWorkspace({ id }: { id: string }) {
     }
   }, [mode, onPageAvailable]);
 
+  // A file and its write precondition come from the same revision. A fresh
+  // manifest can arrive while a different file is selected or being saved.
+  const sourceHash =
+    dirtyRef.current && bufferPathRef.current === selected && selected
+      ? hashesRef.current.get(selected)
+      : selectedFile?.hash;
   const content = useQuery({
-    queryKey: keys.draftFile(id, selected ?? ""),
-    queryFn: ({ signal }) => api.getDraftFile(id, selected as string, signal, selectedFile?.hash),
+    queryKey: keys.draftRevision(id, selected ?? "", sourceHash),
+    queryFn: ({ signal }) => api.getDraftFile(id, selected as string, signal, sourceHash),
     enabled: selected !== null && editable,
   });
 
@@ -461,7 +493,8 @@ function EditorWorkspace({ id }: { id: string }) {
     if (!conflict) return;
     const theirs = conflict.theirs ?? "";
     hashesRef.current.set(conflict.path, conflict.currentHash);
-    qc.setQueryData(keys.draftFile(id, conflict.path), theirs);
+    qc.setQueryData(keys.draftRevision(id, conflict.path, conflict.currentHash), theirs);
+    void qc.invalidateQueries({ queryKey: keys.draft(id), exact: true });
     if (bufferPathRef.current === conflict.path) {
       bufferRef.current = theirs;
       loadedRef.current = theirs;
@@ -500,15 +533,22 @@ function EditorWorkspace({ id }: { id: string }) {
     if (dirtyRef.current) timerRef.current = setTimeout(() => void flush(), AUTOSAVE_MS);
   };
 
-  const selectFile = async (path: string) => {
-    if (path === selected) return;
+  const openFile = async (path: string, line?: number) => {
+    if (path === selected && mode === "code") {
+      setPane("code");
+      setJump(line ? { path, line } : undefined);
+      return true;
+    }
     // A failed flush keeps the unsaved edit in the buffer; switching files would
     // overwrite the buffer with the next file's content and lose it for good.
-    if (!(await flush())) return;
+    if (!(await flush())) return false;
     setSelected(path);
+    setJump(line ? { path, line } : undefined);
     setPane("code");
     setMode("code");
+    return true;
   };
+  const selectFile = (path: string) => void openFile(path);
 
   async function uploadFiles(files: File[]) {
     if (files.length === 0 || !(await flush())) return;
@@ -878,12 +918,16 @@ function EditorWorkspace({ id }: { id: string }) {
         readOnly={!!lockedOut || canvas?.status !== "active"}
         path={selected}
         value={bufferPathRef.current === selected ? bufferRef.current : (content.data ?? "")}
+        cursors={workspace.cursors}
+        jump={jump?.path === selected ? jump : undefined}
         onChange={onEditorChange}
         onSave={() => void flush()}
       />
     );
 
-  const workspaceHeight = "h-[calc(100dvh-16rem)] min-h-[26rem]";
+  const workspaceHeight = "min-h-72 flex-1 grid-rows-[minmax(0,1fr)]";
+  const singleMedia = mediaOnly && draft.files.length === 1;
+  const showTree = !siteOnly && (!singleMedia || pane === "files");
   const paneVisible = (target: EditorPane) => pane === target;
   const shareFile =
     draft.entry?.reason === "media"
@@ -953,7 +997,11 @@ function EditorWorkspace({ id }: { id: string }) {
       return;
     }
     if (mode === "onpage" && !(await flush())) return;
-    if (next === "preview") setPreviewVisible(true);
+    if (next === "preview") {
+      setPreviewVisible(true);
+      setSplit(false);
+    }
+    if (next === "code") setSplit(false);
     if (next === "code" || next === "preview") setMode("code");
     setPane(next);
   };
@@ -965,7 +1013,7 @@ function EditorWorkspace({ id }: { id: string }) {
           "flex-col transition-colors",
           "h-full min-w-0",
           paneVisible("files") ? "flex" : "hidden",
-          "@[44rem]/editor:flex",
+          showTree ? "@[44rem]/editor:flex" : "hidden!",
           dropzone.isDragActive && "bg-accent-subtle ring-2 ring-accent ring-inset",
         ),
       })}
@@ -973,7 +1021,7 @@ function EditorWorkspace({ id }: { id: string }) {
       <input {...dropzone.getInputProps()} />
       <PaneHeader
         title="Files"
-        description={`${draft.files.length} in draft`}
+        className="min-h-10! gap-1! px-2! py-1!"
         actions={
           <>
             <IconButton label="Add file" onClick={() => setAddOpen(true)}>
@@ -1081,9 +1129,7 @@ function EditorWorkspace({ id }: { id: string }) {
           "flex-col",
           "h-full min-w-0",
           paneVisible("code") ? "flex" : "hidden",
-          pane === "preview" && previewVisible
-            ? "@[44rem]/editor:hidden @[68rem]/editor:flex"
-            : "@[44rem]/editor:flex",
+          siteOnly ? "hidden!" : "@[44rem]/editor:flex",
         )}
       >
         <PaneHeader
@@ -1092,15 +1138,7 @@ function EditorWorkspace({ id }: { id: string }) {
               {selected ?? "No file selected"}
             </span>
           }
-          description={
-            editable ? (
-              <span className="hidden sm:inline">Autosaves to draft</span>
-            ) : mediaOnly ? (
-              "Draft preview"
-            ) : (
-              "Asset preview"
-            )
-          }
+          className="min-h-10! gap-1! px-2! py-1!"
           actions={
             <>
               {selectedFile && mediaKind(selectedFile.path) && (
@@ -1109,12 +1147,13 @@ function EditorWorkspace({ id }: { id: string }) {
                 </IconButton>
               )}
               {selectedActions}
-              {!mediaOnly && !previewVisible && (
+              {htmlCount > 0 && !previewVisible && (
                 <IconButton
                   label="Show preview"
                   onClick={() => {
                     setPreviewVisible(true);
-                    setPane("preview");
+                    setSplit(wide);
+                    setPane(wide ? "code" : "preview");
                   }}
                 >
                   <Eye size={15} weight="bold" aria-hidden />
@@ -1132,8 +1171,7 @@ function EditorWorkspace({ id }: { id: string }) {
       <section
         className={cn(
           "min-h-0 h-full min-w-0",
-          previewFullscreen || paneVisible("preview") ? "block" : "hidden",
-          paneVisible("preview") ? "@[44rem]/editor:block" : "@[68rem]/editor:block",
+          previewFullscreen || siteOnly || sideBySide ? "block" : "hidden",
         )}
       >
         <DraftPreview
@@ -1143,6 +1181,7 @@ function EditorWorkspace({ id }: { id: string }) {
           fullscreen={previewFullscreen && blocker.status !== "blocked"}
           onToggleFullscreen={() => setPreviewFullscreen((value) => !value)}
           onHide={() => {
+            setSplit(false);
             setPreviewVisible(false);
             setPane("code");
           }}
@@ -1179,7 +1218,7 @@ function EditorWorkspace({ id }: { id: string }) {
     ) : null;
 
   return (
-    <TabContentFrame className="@container/editor min-w-0 space-y-3">
+    <TabContentFrame className="@container/editor flex min-h-0 min-w-0 flex-1 flex-col space-y-0! [&>*:not(.grid)]:shrink-0 [&>*:not(:last-child)]:min-w-0">
       {transfer.progress && <TransferStatus progress={transfer.progress} pause={transfer.pause} />}
 
       {isError && (
@@ -1321,20 +1360,36 @@ function EditorWorkspace({ id }: { id: string }) {
         canPublish={canPublish}
         hasFiles={draft.files.length > 0}
         hasPublishedVersion={!!canvas?.currentVersionId}
-        selectedPath={selected}
+        split={sideBySide}
+        editable={editable}
+        onSplit={async () => {
+          if (mode === "onpage" && !(await flush())) return;
+          setMode("code");
+          setSplit(true);
+          setPane("code");
+          setPreviewVisible(true);
+        }}
+        search={
+          <ProjectSearch
+            id={id}
+            revision={draft.updatedAt}
+            refresh={() => refetchDraft()}
+            files={draft.files}
+            choose={openFile}
+            current={(path) =>
+              bufferPathRef.current === path && dirtyRef.current ? bufferRef.current : undefined
+            }
+          />
+        }
         mediaOnly={mediaOnly}
         surface={mode}
         pane={pane}
         onPaneChange={changePane}
-        onCodeMode={async () => {
-          if (!(await flush())) return;
-          setMode("code");
-          setPane("code");
-        }}
+        onCodeMode={() => void changePane("code")}
         onOnPageMode={() => void enterOnPage()}
         onPageAvailable={onPageAvailable}
         onPageHint={onPageHint}
-        previewAvailable
+        previewAvailable={htmlCount > 0}
         onPublish={onPublish}
       />
       {pageTooLarge && (
@@ -1436,13 +1491,12 @@ function EditorWorkspace({ id }: { id: string }) {
 
       <div
         className={cn(
-          "grid min-w-0 gap-3",
+          "grid min-w-0 grid-cols-[minmax(0,1fr)] [&>section]:rounded-none! [&>section]:border-0! [&>section+section]:border-l!",
           workspaceHeight,
-          mode === "onpage"
-            ? "@[44rem]/editor:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)]"
-            : previewVisible
-              ? "@[44rem]/editor:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)] @[68rem]/editor:grid-cols-[minmax(10rem,14rem)_minmax(0,1.1fr)_minmax(0,1fr)]"
-              : "@[44rem]/editor:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)]",
+          showTree &&
+            (sideBySide
+              ? "grid-cols-[12rem_minmax(0,1.08fr)_minmax(0,1fr)]!"
+              : "@[44rem]/editor:grid-cols-[minmax(10rem,13rem)_minmax(0,1fr)]"),
         )}
       >
         {fileRail}
@@ -1450,9 +1504,6 @@ function EditorWorkspace({ id }: { id: string }) {
         {previewPane}
         {onPagePane}
       </div>
-
-      {/* IDE-style status footer — revealed only by the workshop/canvas skins (CSS-gated). */}
-      <EditorStatusBar path={selected} fileCount={draft.files.length} />
 
       {/* Add file */}
       <Dialog open={addOpen} onClose={() => setAddOpen(false)} title="Add a file">

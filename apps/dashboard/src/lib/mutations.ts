@@ -322,7 +322,10 @@ export function useSaveDraftFile(id: string) {
       // Write the saved content through to the per-file cache: a stale entry would
       // re-seed the editor with pre-edit content on file switch, and the next
       // autosave would clobber the edits that were just saved.
-      qc.setQueryData(keys.draftFile(id, input.path), input.content);
+      qc.setQueryData(
+        keys.draftRevision(id, input.path, draft.files.find((f) => f.path === input.path)?.hash),
+        input.content,
+      );
     },
   });
 }
@@ -403,9 +406,10 @@ export function useRenameDraftFile(id: string) {
       qc.setQueryData(keys.draft(id), draft);
       // Carry the old path's cached content to the new path so re-opening the
       // renamed file doesn't refetch (or worse, show another file's stale entry).
-      const cached = qc.getQueryData<string>(keys.draftFile(id, input.from));
+      const hash = draft.files.find((f) => f.path === input.to)?.hash;
+      const cached = qc.getQueryData<string>(keys.draftRevision(id, input.from, hash));
       qc.removeQueries({ queryKey: keys.draftFile(id, input.from) });
-      if (cached !== undefined) qc.setQueryData(keys.draftFile(id, input.to), cached);
+      if (cached !== undefined) qc.setQueryData(keys.draftRevision(id, input.to, hash), cached);
     },
   });
 }

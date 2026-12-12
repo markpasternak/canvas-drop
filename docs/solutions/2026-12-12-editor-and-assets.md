@@ -9,3 +9,11 @@ Keep the navigation in the shell. A nested width and padding wrapper on Connecti
 A profile update targets a connection, but grants and public access changes target a canvas. Filter both shapes before pagination and project only the permitted metadata. The tests cover exact IDs, collisions and exclusion of policy contents on both databases. Opening an inspector preserves mounted credential fields. An unsaved endpoint policy belongs to the inspector itself and needs the leave guard even on a same-page switch.
 
 Local media tests that check headers alone must cancel unread response bodies. Node 26 reports garbage-collected file handles as errors. Keep the stream open while an assertion needs it and cancel it in teardown.
+
+## Editor workspace
+
+Use the selected revision in the source cache key. A path-only hit can pair yesterday's text with today's precondition when a teammate saves during a file switch. Hold the loaded hash while edits are dirty, seed the acknowledged revision on save and invalidate by path prefix.
+
+Use a server search page for saved source and overlay only the current unsaved buffer locally. A request per asset can drain the management allowance needed for saving. The shared text module stays free of server imports. Search has a maximum of 100 files, 8 MiB and 100 lines per response. Resume by revision and offset, and refresh after a change. The same operation is available to agents through get_draft with a search argument.
+
+Only view preferences live in the account and canvas scoped tab memory. Never cache file bodies or test data there.

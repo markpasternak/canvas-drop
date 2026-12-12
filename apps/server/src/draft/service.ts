@@ -23,6 +23,7 @@ import {
 import { normalizeEntryPath } from "../deploy/validate.js";
 import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
+import { type searchDraftInput, searchFiles } from "./search.js";
 
 export const restoreFileShape = {
   version: z.number().int().positive(),
@@ -187,6 +188,9 @@ export function draftService(deps: DraftServiceDeps) {
   }
 
   const service = {
+    async search(canvas: Canvas, input: z.infer<typeof searchDraftInput>, signal?: AbortSignal) {
+      return searchFiles(deps.storage, canvas.id, await service.getOrCreate(canvas), input, signal);
+    },
     /**
      * Describe a draft for a client — the file list with per-entry hash + writer (so the
      * next save can carry the precondition), the fork-point, and the dirty / stale flags.

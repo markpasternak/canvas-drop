@@ -127,6 +127,118 @@ const draftView = (over: Partial<Record<string, unknown>> = {}) => ({
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Editor route", () => {
+  it("quick open never seeds a new revision with cached older bytes", async () => {
+    const newer = { ...draftView().files[0], hash: "new", path: "index.html" };
+    const style = { ...newer, path: "file.css", hash: "style", mime: "text/css" };
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/draft": () => json(draftView({ files: [style, newer] })),
+      "GET /api/canvases/c1/draft/file": (init) =>
+        new Response(
+          new Headers(init?.headers).get("If-Draft-File-Hash") === "new"
+            ? "collaborator text"
+            : "body {}",
+        ),
+    });
+    const { qc } = renderEditor();
+    qc.setQueryDefaults(keys.draftFiles("c1"), { staleTime: 60000 });
+    qc.setQueryData(keys.draftRevision("c1", "index.html", "old"), "old source");
+    qc.setQueryData(keys.draftFile("c1", "index.html"), "old source");
+    await screen.findByTestId("code-editor");
+    fireEvent.keyDown(document, { ctrlKey: true, key: "p" });
+    const input = await screen.findByRole("searchbox", { name: "Search draft" });
+    fireEvent.change(input, { target: { value: "INDEX" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    await waitFor(() => expect(screen.getByTestId("code-editor")).toHaveValue("collaborator text"));
+    expect(calls.some((c) => c.headers?.["If-Draft-File-Hash"] === "new")).toBe(true);
+  });
+  it("refreshes the file list when search sees another revision and blocks stale line jumps", async () => {
+    let revision = 1;
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/draft": () => json(draftView({ updatedAt: revision })),
+      "GET /api/canvases/c1/draft/file": () => new Response("sample"),
+      "POST /api/canvases/c1/draft/search": () =>
+        revision === 1
+          ? json({ changed: true, revision: ++revision })
+          : json({
+              changed: false,
+              revision,
+              hits: [{ path: "index.html", line: 1, excerpt: "sample" }],
+              nextOffset: null,
+              failed: 0,
+              limited: false,
+              total: 1,
+            }),
+    });
+    const { qc } = renderEditor();
+    await screen.findByTestId("code-editor");
+    fireEvent.keyDown(document, { ctrlKey: true, shiftKey: true, key: "F" });
+    const search = await screen.findByRole("searchbox", { name: "Search draft" });
+    fireEvent.change(search, { target: { value: "sample" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findByText(/Draft changed/);
+    expect(JSON.parse(calls.find((c) => c.method === "POST")?.body ?? "{}")).toMatchObject({
+      revision: 1,
+      query: "sample",
+    });
+    await waitFor(() => expect(qc.getQueryData(keys.draft("c1"))).toMatchObject({ updatedAt: 2 }));
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    const hit = await screen.findByRole("button", { name: /index.html · Line 1/ });
+    act(() => {
+      qc.setQueryData(keys.draft("c1"), draftView({ updatedAt: 3 }));
+    });
+    await waitFor(() => expect(screen.getByText(/Draft changed/)).toBeInTheDocument());
+    expect(hit).not.toBeInTheDocument();
+  });
+  it("quick opens files and searches the current text and saved paths, skipping binary assets", async () => {
+    const files = [
+      ...draftView().files,
+      { path: "print.css", size: 9, mime: "text/css", hash: "h2" },
+      { path: "logo.png", size: 3, mime: "image/png", hash: "h3" },
+    ];
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "POST /api/canvases/c1/draft/search": () =>
+        json({
+          changed: false,
+          hits: files.slice(0, 2).map((f) => ({ path: f.path, line: 2, excerpt: "line keyword" })),
+          nextOffset: null,
+          failed: 0,
+          limited: false,
+          revision: 0,
+          total: 2,
+        }),
+      "GET /api/canvases/c1/draft": () => json(draftView({ files })),
+      "GET /api/canvases/c1/draft/file": () => new Response("header\nline keyword"),
+    });
+    renderEditor();
+    await screen.findByTestId("code-editor");
+    fireEvent.keyDown(document, { ctrlKey: true, key: "p" });
+    const input = await screen.findByRole("searchbox", { name: "Search draft" });
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: "PRINT" } });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.change(screen.getByTestId("code-editor"), { target: { value: "unsaved keyword" } });
+    fireEvent.keyDown(document, { metaKey: true, shiftKey: true, key: "F" });
+    const search = await screen.findByRole("searchbox", { name: "Search draft" });
+    fireEvent.change(search, { target: { value: "keyword" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByRole("button", { name: /print.css · Line 2/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /index.html · Line 1.*unsaved keyword/ }),
+    ).toBeInTheDocument();
+    expect(calls.some((c) => c.url.includes("logo.png"))).toBe(false);
+    expect(JSON.parse(calls.find((c) => c.method === "POST")?.body ?? "{}")).toMatchObject({
+      excludePath: "index.html",
+    });
+    fireEvent.click(screen.getByRole("button", { name: /print.css · Line 2/ }));
+    expect(
+      await screen.findByText("Save or recover your changes before switching files."),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("code-editor")).toHaveValue("unsaved keyword");
+  });
   it("waits for a verified identity before loading the workspace", async () => {
     const calls = mockFetch({ "GET /api/me": () => json({}, 503) });
     renderEditor(true);
@@ -274,7 +386,7 @@ describe("Editor route", () => {
     );
     expect(
       within(screen.getByRole("group", { name: "Editor panes" })).getByRole("button", {
-        name: "Source",
+        name: "Code",
       }),
     ).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Review and publish" })).toBeEnabled();
@@ -288,7 +400,9 @@ describe("Editor route", () => {
       "GET /api/canvases/c1/draft/file": () => new Response("<h1>hi</h1>", { status: 200 }),
     });
     renderEditor();
-    expect(await screen.findByText("index.html")).toBeInTheDocument();
+    expect(
+      await screen.findByText("index.html", { selector: "[aria-label='Draft files'] span" }),
+    ).toBeInTheDocument();
     const editor = await screen.findByTestId("code-editor");
     await waitFor(() => expect((editor as HTMLTextAreaElement).value).toContain("hi"));
     // Working context gives the draft publish action priority over direct upload.
@@ -406,6 +520,7 @@ describe("Editor route", () => {
     renderEditor();
 
     expect(await screen.findByText("No HTML page in this draft")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show preview" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add index.html" }));
 
     await waitFor(() =>
@@ -1034,7 +1149,9 @@ describe("Editor route", () => {
         json(draftView({ files: [{ path: "logo.png", size: 120, mime: "image/png" }] })),
     });
     renderEditor();
-    expect(await screen.findByText("logo.png")).toBeInTheDocument();
+    expect(
+      await screen.findByText("logo.png", { selector: "[aria-label='Draft files'] span" }),
+    ).toBeInTheDocument();
     expect((await screen.findAllByRole("link", { name: "Download file" })).length).toBeGreaterThan(
       0,
     );
@@ -1097,7 +1214,7 @@ describe("Editor route", () => {
         "GET /api/canvases/c1/draft/file": () => new Response("<h1>x</h1>"),
       });
       renderEditor();
-      await screen.findByText("index.html");
+      await screen.findByText("index.html", { selector: "[aria-label='Draft files'] span" });
       if (action === "Rename") {
         fireEvent.click(await screen.findByRole("button", { name: "File actions" }));
         fireEvent.click(screen.getByRole("menuitem", { name: "Rename file" }));
@@ -1124,7 +1241,7 @@ describe("Editor route", () => {
       "GET /api/canvases/c1/draft/file": () => new Response("<h1>x</h1>", { status: 200 }),
     });
     renderEditor();
-    await screen.findByText("index.html");
+    await screen.findByText("index.html", { selector: "[aria-label='Draft files'] span" });
     fireEvent.click(await screen.findByRole("button", { name: "Add file" }));
     const field = await screen.findByPlaceholderText("e.g. styles/main.css");
     fireEvent.change(field, { target: { value: "index.html" } });
@@ -1152,7 +1269,7 @@ describe("Editor route", () => {
         ),
     });
     renderEditor();
-    await screen.findByText("index.html");
+    await screen.findByText("index.html", { selector: "[aria-label='Draft files'] span" });
     fireEvent.click(await screen.findByRole("button", { name: "Add file" }));
     const field = await screen.findByPlaceholderText("e.g. styles/main.css");
     fireEvent.change(field, { target: { value: "styles/main.css" } });
@@ -1188,7 +1305,7 @@ describe("Editor route", () => {
       "GET /api/canvases/c1/draft/file": () => new Response("<h1>x</h1>", { status: 200 }),
     });
     renderEditor();
-    await screen.findByText("a.html");
+    await screen.findByText("a.html", { selector: "[aria-label='Draft files'] span" });
     fireEvent.click(await screen.findByRole("button", { name: "File actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Rename file" }));
     const field = await screen.findByDisplayValue("a.html");

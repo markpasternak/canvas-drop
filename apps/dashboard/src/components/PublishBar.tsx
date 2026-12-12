@@ -1,16 +1,8 @@
-import {
-  Browser,
-  CheckCircle,
-  Code,
-  Files,
-  FloppyDisk,
-  TextAa,
-  WarningCircle,
-} from "@phosphor-icons/react";
-import type { ButtonHTMLAttributes } from "react";
+import { Browser, CheckCircle, Files, FloppyDisk, WarningCircle } from "@phosphor-icons/react";
+import { type ButtonHTMLAttributes, type ReactNode, useLayoutEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "../lib/cn.js";
 import { Button } from "./Button.js";
-import { SegmentedControl } from "./SegmentedControl.js";
 
 export type EditorSurface = "code" | "onpage";
 export type EditorPane = "files" | "code" | "preview" | "onpage";
@@ -32,7 +24,10 @@ export interface PublishBarProps {
   /** Whether the draft has any files — distinguishes "nothing to publish" from "matches live". */
   hasFiles: boolean;
   hasPublishedVersion: boolean;
-  selectedPath: string | null;
+  search: ReactNode;
+  split: boolean;
+  onSplit: () => void;
+  editable: boolean;
   mediaOnly?: boolean;
   surface: EditorSurface;
   pane: EditorPane;
@@ -59,7 +54,10 @@ export function PublishBar({
   canPublish,
   hasFiles,
   hasPublishedVersion,
-  selectedPath,
+  search,
+  split,
+  onSplit,
+  editable,
   mediaOnly,
   surface,
   pane,
@@ -105,123 +103,97 @@ export function PublishBar({
                     icon: CheckCircle,
                   };
   const StatusIcon = status.icon;
+  const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    setToolbar(document.getElementById("editor-status"));
+  }, []);
 
-  return (
-    <div className="sticky top-16 z-20 -mx-2 border-b border-border bg-canvas px-2 py-2 sm:rounded-lg sm:border sm:bg-surface sm:px-3 md:mx-0 lg:top-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          className={cn(
-            "flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1",
-            !mediaOnly && "basis-64",
-          )}
-        >
-          {stale && (
-            <span
-              className="inline-flex items-center gap-1.5 rounded-md border border-warning/25 bg-warning-subtle px-2 py-1 text-xs font-medium text-warning"
-              title="An agent or upload published a newer version under your draft."
-            >
-              <WarningCircle size={15} weight="fill" aria-hidden />A newer version was published
-            </span>
-          )}
-          <span
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-            className={cn("inline-flex items-center gap-1.5 text-xs font-medium", status.tone)}
-          >
-            <StatusIcon size={15} weight="bold" aria-hidden />
-            {status.label}
-          </span>
-          {selectedPath && !mediaOnly && (
-            <span
-              title={selectedPath}
-              className="hidden min-w-0 max-w-[24rem] flex-1 basis-20 truncate border-l border-border pl-2 font-mono text-xs text-subtle sm:block"
-            >
-              {selectedPath}
-            </span>
-          )}
-        </div>
-
-        <div
-          className={cn(
-            "flex flex-wrap items-center justify-between gap-1 sm:w-auto sm:gap-2",
-            !mediaOnly && "w-full",
-          )}
-        >
-          {!mediaOnly && (
-            <SegmentedControl
-              aria-label="Editor mode"
-              size="sm"
-              value={surface}
-              onChange={(next) => (next === "code" ? onCodeMode() : onOnPageMode())}
-              items={[
-                { value: "code", label: "Code", icon: Code },
-                {
-                  value: "onpage",
-                  label: "Page text",
-                  icon: TextAa,
-                  disabled: !onPageAvailable,
-                  title: onPageAvailable ? "Edit text directly on the rendered page" : onPageHint,
-                },
-              ]}
-            />
-          )}
-          <Button
-            size="sm"
-            aria-label="Review and publish"
-            className="max-sm:min-h-10"
-            onClick={onPublish}
-            loading={publishing}
-            disabled={!canPublish}
-            title={
-              canPublish
-                ? "Review saved changes before publishing a new version"
-                : hasFiles
-                  ? "The published version already matches this draft"
-                  : "Add a file to the draft before publishing"
-            }
-          >
-            Review<span className="hidden sm:inline"> and publish</span>
-          </Button>
-        </div>
-      </div>
-
-      <fieldset
-        aria-label="Editor panes"
-        className={cn(
-          "mt-1 grid gap-1 sm:mt-2",
-          mediaOnly ? "grid-cols-2 @[44rem]/editor:hidden" : "grid-cols-3 @[68rem]/editor:hidden",
-        )}
+  const actions = (
+    <div className="flex min-w-0 items-center justify-end gap-2 sm:gap-4">
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className={cn("flex min-w-0 items-center gap-1.5 text-xs font-medium", status.tone)}
+        title={status.label}
       >
-        <PaneButton active={pane === "files"} onClick={() => onPaneChange("files")}>
-          <Files size={15} weight="bold" aria-hidden />
-          Files
-        </PaneButton>
-        <PaneButton active={pane === surface} onClick={() => onPaneChange(surface)}>
-          {mediaOnly ? (
-            <Browser size={15} weight="bold" aria-hidden />
-          ) : surface === "onpage" ? (
-            <TextAa size={15} weight="bold" aria-hidden />
-          ) : (
-            <Code size={15} weight="bold" aria-hidden />
-          )}
-          {mediaOnly ? "Preview" : surface === "onpage" ? "Page" : "Source"}
-        </PaneButton>
-        {!mediaOnly && (
-          <PaneButton
-            active={pane === "preview"}
-            onClick={() => onPaneChange("preview")}
-            disabled={!previewAvailable}
-          >
-            <Browser size={15} weight="bold" aria-hidden />
-            Preview
-          </PaneButton>
-        )}
-      </fieldset>
+        <StatusIcon size={16} weight="bold" className="shrink-0" aria-hidden />
+        <span className="max-sm:sr-only">{status.label}</span>
+      </div>
+      <Button
+        size="sm"
+        aria-label="Review and publish"
+        className="max-sm:min-h-10"
+        onClick={onPublish}
+        loading={publishing}
+        disabled={!canPublish}
+        title={
+          canPublish
+            ? "Review saved changes before publishing a new version"
+            : hasFiles
+              ? "The published version already matches this draft"
+              : "Add a file to the draft before publishing"
+        }
+      >
+        Review<span className="hidden sm:inline"> and publish</span>
+      </Button>
     </div>
   );
+  return (
+    <>
+      {toolbar ? createPortal(actions, toolbar) : actions}
+      {stale && (
+        <span className="block border-b border-warning/25 bg-warning-subtle px-3 py-2 text-xs font-medium text-warning">
+          A newer version was published
+        </span>
+      )}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-1 border-b border-border bg-surface px-2 py-1">
+        <fieldset aria-label="Editor panes" className="flex min-w-0 flex-wrap items-center gap-0.5">
+          <PaneButton
+            className={mediaOnly ? "" : "@[44rem]/editor:hidden"}
+            active={pane === "files"}
+            onClick={() => onPaneChange("files")}
+          >
+            <Files size={16} aria-hidden /> Files
+          </PaneButton>
+          <PaneButton active={pane === "code" && !split} onClick={onCodeMode}>
+            {mediaOnly ? "Preview" : editable ? "Code" : "File"}
+          </PaneButton>
+          {!mediaOnly && (
+            <>
+              <PaneButton
+                className={previewAvailable ? "hidden! @[60rem]/editor:inline-flex!" : "hidden!"}
+                active={split && surface === "code"}
+                onClick={onSplit}
+              >
+                Split
+              </PaneButton>
+              <PaneButton
+                className={previewAvailable ? "" : "hidden!"}
+                active={pane === "preview" && !split}
+                onClick={() => onPaneChange("preview")}
+                disabled={!previewAvailable}
+              >
+                <Browser className="max-sm:hidden" size={16} aria-hidden />
+                Site
+              </PaneButton>
+              <PaneButton
+                active={surface === "onpage"}
+                className={onPageAvailable ? "" : "hidden!"}
+                onClick={onOnPageMode}
+                disabled={!onPageAvailable}
+                title={onPageAvailable ? "Edit text directly on the rendered page" : onPageHint}
+              >
+                Page text
+              </PaneButton>
+            </>
+          )}
+        </fieldset>
+        {search}
+      </div>
+    </>
+  );
 }
-
 function PaneButton({
   active,
   className,
@@ -233,7 +205,7 @@ function PaneButton({
       type="button"
       aria-pressed={active}
       className={cn(
-        "inline-flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-x-1.5 rounded-md px-1 text-xs font-medium transition-colors duration-100 [transition-timing-function:var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40",
+        "inline-flex min-h-9 min-w-0 flex-wrap items-center justify-center gap-x-1.5 rounded-md px-2 text-xs sm:px-3 sm:text-sm font-medium transition-colors duration-100 [transition-timing-function:var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40",
         active ? "bg-accent-subtle text-accent" : "text-muted hover:bg-surface-hover hover:text-fg",
         className,
       )}

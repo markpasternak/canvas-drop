@@ -35,6 +35,8 @@ export const keys = {
   // the next autosave clobbers the saved edits.
   draftFiles: (id: string) => ["draft-file", id] as const,
   draftFile: (id: string, path: string) => ["draft-file", id, path] as const,
+  draftRevision: (id: string, path: string, hash?: string) =>
+    ["draft-file", id, path, hash ?? null] as const,
   usage: (id: string) => ["usage", id] as const,
   canvasConnections: (id: string) => ["canvas", id, "connections"] as const,
   adminCanvases: (query: AdminCanvasesQuery) => ["admin", "canvases", query] as const,

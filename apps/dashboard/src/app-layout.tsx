@@ -288,6 +288,7 @@ export function AppLayout() {
     };
   }, [menuOpen]);
 
+  const inEditor = /^\/canvases\/[^/]+\/editor\/?$/.test(pathname);
   const admin = me.data?.isAdmin && (pathname === "/admin" || pathname.startsWith("/admin/"));
   const links = admin ? ADMIN_LINKS : SECTION_LINKS.filter((l) => !l.adminOnly || me.data?.isAdmin);
   // Vertical nav item: icon + label, active item lifted to accent-subtle/accent
@@ -324,7 +325,8 @@ export function AppLayout() {
   return (
     <div
       className={cn(
-        "min-h-dvh bg-canvas lg:grid",
+        "min-h-dvh bg-canvas",
+        !inEditor && "lg:grid",
         // The rail column width follows the collapse state so the content area
         // reflows. The width transition is reduced-motion-safe — base.css zeroes
         // transition-duration under prefers-reduced-motion.
@@ -353,171 +355,178 @@ export function AppLayout() {
           nav in the middle, Docs + the account row pinned at the bottom. The theme
           switch lives inside the account menu.
           When collapsed every item is icon-only but keeps its accessible name. ── */}
-      <aside
-        className={cn(
-          "sticky top-0 hidden h-dvh flex-col gap-5 border-border/80 border-r bg-surface py-4 lg:flex",
-          collapsed ? "px-2" : "px-3.5",
-        )}
-        aria-label="Sidebar"
-      >
-        <div
-          className={cn("flex items-center gap-1", collapsed ? "flex-col" : "justify-between pl-1")}
+      {!inEditor && (
+        <aside
+          className={cn(
+            "sticky top-0 hidden h-dvh flex-col gap-5 border-border/80 border-r bg-surface py-4 lg:flex",
+            collapsed ? "px-2" : "px-3.5",
+          )}
+          aria-label="Sidebar"
         >
-          <Brand collapsed={collapsed} />
+          <div
+            className={cn(
+              "flex items-center gap-1",
+              collapsed ? "flex-col" : "justify-between pl-1",
+            )}
+          >
+            <Brand collapsed={collapsed} />
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-fg"
+            >
+              <SidebarSimple size={18} weight="regular" aria-hidden />
+            </button>
+          </div>
+          {admin ? (
+            <Link
+              to="/"
+              title="Back to workspace"
+              aria-label="Back to workspace"
+              className={cn(navLinkClass, collapsed && "justify-center px-0")}
+            >
+              <ArrowLeft size={17} aria-hidden />
+              {!collapsed && "Back to workspace"}
+            </Link>
+          ) : (
+            <CreateCanvasButton collapsed={collapsed} />
+          )}
           <button
             type="button"
-            onClick={toggleCollapsed}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!collapsed}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="grid size-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-fg"
+            onClick={openCommandPalette}
+            aria-label="Search commands and canvases"
+            title="Search commands and canvases (⌘K / Ctrl+K)"
+            className={cn(
+              "cd-touch-target flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm text-muted hover:bg-surface-hover hover:text-fg",
+              collapsed && "justify-center px-0",
+            )}
           >
-            <SidebarSimple size={18} weight="regular" aria-hidden />
+            <MagnifyingGlass size={17} aria-hidden />
+            {!collapsed && (
+              <>
+                <span>Search</span>
+                <kbd className="ml-auto text-xs text-subtle">⌘K</kbd>
+              </>
+            )}
           </button>
-        </div>
-        {admin ? (
-          <Link
-            to="/"
-            title="Back to workspace"
-            aria-label="Back to workspace"
-            className={cn(navLinkClass, collapsed && "justify-center px-0")}
+          {/* Primary section nav: the first "Sections" landmark in the shell. */}
+          <nav
+            className="flex min-h-0 flex-col gap-0.5 overflow-y-auto"
+            aria-label={admin ? "Admin sections" : "Sections"}
           >
-            <ArrowLeft size={17} aria-hidden />
-            {!collapsed && "Back to workspace"}
-          </Link>
-        ) : (
-          <CreateCanvasButton collapsed={collapsed} />
-        )}
-        <button
-          type="button"
-          onClick={openCommandPalette}
-          aria-label="Search commands and canvases"
-          title="Search commands and canvases (⌘K / Ctrl+K)"
-          className={cn(
-            "cd-touch-target flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm text-muted hover:bg-surface-hover hover:text-fg",
-            collapsed && "justify-center px-0",
-          )}
-        >
-          <MagnifyingGlass size={17} aria-hidden />
-          {!collapsed && (
-            <>
-              <span>Search</span>
-              <kbd className="ml-auto text-xs text-subtle">⌘K</kbd>
-            </>
-          )}
-        </button>
-        {/* Primary section nav: the first "Sections" landmark in the shell. */}
-        <nav
-          className="flex min-h-0 flex-col gap-0.5 overflow-y-auto"
-          aria-label={admin ? "Admin sections" : "Sections"}
-        >
-          {admin && !collapsed && (
-            <span className="px-3 pb-2 text-sm font-semibold text-fg">Administration</span>
-          )}
-          {links.map((l) => renderLink(l, undefined, collapsed))}
-        </nav>
-        {/* Footer, pinned to the bottom of the rail: a Docs row above a full-width
+            {admin && !collapsed && (
+              <span className="px-3 pb-2 text-sm font-semibold text-fg">Administration</span>
+            )}
+            {links.map((l) => renderLink(l, undefined, collapsed))}
+          </nav>
+          {/* Footer, pinned to the bottom of the rail: a Docs row above a full-width
             account row. The theme switch now lives INSIDE the account menu, so the
             footer stays lean. When collapsed every control is icon-only and
             centered. The account menu opens UPWARD here — its trigger sits at the
             bottom of the viewport, so a downward popover would fall below the fold. */}
-        <div
-          className={cn(
-            "mt-auto flex flex-col border-border/70 border-t pt-3",
-            collapsed ? "items-center gap-2" : "gap-2",
-          )}
-        >
-          <DocsLink collapsed={collapsed} block />
-          {me.data && (
-            <div className={cn(!collapsed && "mt-1 border-border/70 border-t pt-2")}>
-              <UserMenu me={me.data} placement="up" expanded={!collapsed} />
-            </div>
-          )}
-        </div>
-      </aside>
+          <div
+            className={cn(
+              "mt-auto flex flex-col border-border/70 border-t pt-3",
+              collapsed ? "items-center gap-2" : "gap-2",
+            )}
+          >
+            <DocsLink collapsed={collapsed} block />
+            {me.data && (
+              <div className={cn(!collapsed && "mt-1 border-border/70 border-t pt-2")}>
+                <UserMenu me={me.data} placement="up" expanded={!collapsed} />
+              </div>
+            )}
+          </div>
+        </aside>
+      )}
 
       {/* ── Right column: a slim top bar below `lg` (brand + hamburger + create +
           account), then the routed content. The content keeps `--content-max`
           and the canvases route's own right detail rail. ──────────────────── */}
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 border-b border-border/80 bg-surface/90 backdrop-blur-xl supports-[backdrop-filter]:bg-surface/78 lg:hidden">
-          <div className="flex h-16 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5">
-            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-              {/* Mobile menu toggle — the section nav lives in the rail, hidden
+        {!inEditor && (
+          <header className="sticky top-0 z-30 border-b border-border/80 bg-surface/90 backdrop-blur-xl supports-[backdrop-filter]:bg-surface/78 lg:hidden">
+            <div className="flex h-16 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5">
+              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                {/* Mobile menu toggle — the section nav lives in the rail, hidden
                   below `lg`, so this hamburger is the only way to reach the
                   sections on a phone. */}
-              <button
-                ref={menuTriggerRef}
-                type="button"
-                aria-label={menuOpen ? "Close menu" : "Open menu"}
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen((v) => !v)}
-                className="cd-touch-target grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface-sunken text-muted transition-colors hover:text-fg"
-              >
-                {menuOpen ? (
-                  <X size={18} weight="bold" aria-hidden />
+                <button
+                  ref={menuTriggerRef}
+                  type="button"
+                  aria-label={menuOpen ? "Close menu" : "Open menu"}
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((v) => !v)}
+                  className="cd-touch-target grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface-sunken text-muted transition-colors hover:text-fg"
+                >
+                  {menuOpen ? (
+                    <X size={18} weight="bold" aria-hidden />
+                  ) : (
+                    <List size={18} weight="bold" aria-hidden />
+                  )}
+                </button>
+                <Brand compact />
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {admin ? (
+                  <span className="text-sm font-semibold text-fg">Admin</span>
                 ) : (
-                  <List size={18} weight="bold" aria-hidden />
+                  <CreateCanvasButton compact className="max-[380px]:w-9 max-[380px]:px-0" />
                 )}
-              </button>
-              <Brand compact />
+                {me.data && <UserMenu me={me.data} />}
+              </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {admin ? (
-                <span className="text-sm font-semibold text-fg">Admin</span>
-              ) : (
-                <CreateCanvasButton compact className="max-[380px]:w-9 max-[380px]:px-0" />
-              )}
-              {me.data && <UserMenu me={me.data} />}
-            </div>
-          </div>
 
-          {/* Mobile section menu (below `lg`). A backdrop closes on outside tap;
+            {/* Mobile section menu (below `lg`). A backdrop closes on outside tap;
               each link closes on select. Hidden from the a11y tree + tab order
               when shut. Reuses the focus-trap above. */}
-          {menuOpen && (
-            <>
-              <button
-                type="button"
-                aria-hidden
-                tabIndex={-1}
-                data-testid="menu-backdrop"
-                className="fixed inset-0 top-16 z-20 cursor-default bg-transparent"
-                onClick={() => setMenuOpen(false)}
-              />
-              <nav
-                ref={menuRef}
-                className="relative z-30 flex max-h-[calc(100dvh-4rem)] flex-col gap-0.5 overflow-y-auto border-border border-t bg-surface px-5 py-3"
-                aria-label={admin ? "Administration menu" : "Sections"}
-              >
-                {admin && (
-                  <Link to="/" onClick={() => setMenuOpen(false)} className={navLinkClass}>
-                    <ArrowLeft size={18} aria-hidden />
-                    Back to workspace
-                  </Link>
-                )}
-                {links.map((l) => renderLink(l, () => setMenuOpen(false)))}
+            {menuOpen && (
+              <>
                 <button
                   type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    openCommandPalette();
-                  }}
-                  className={navLinkClass}
+                  aria-hidden
+                  tabIndex={-1}
+                  data-testid="menu-backdrop"
+                  className="fixed inset-0 top-16 z-20 cursor-default bg-transparent"
+                  onClick={() => setMenuOpen(false)}
+                />
+                <nav
+                  ref={menuRef}
+                  className="relative z-30 flex max-h-[calc(100dvh-4rem)] flex-col gap-0.5 overflow-y-auto border-border border-t bg-surface px-5 py-3"
+                  aria-label={admin ? "Administration menu" : "Sections"}
                 >
-                  <MagnifyingGlass size={17} aria-hidden />
-                  Search commands and canvases
-                </button>
-                {/* Theme lives in the account menu (reachable from the mobile top
+                  {admin && (
+                    <Link to="/" onClick={() => setMenuOpen(false)} className={navLinkClass}>
+                      <ArrowLeft size={18} aria-hidden />
+                      Back to workspace
+                    </Link>
+                  )}
+                  {links.map((l) => renderLink(l, () => setMenuOpen(false)))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      openCommandPalette();
+                    }}
+                    className={navLinkClass}
+                  >
+                    <MagnifyingGlass size={17} aria-hidden />
+                    Search commands and canvases
+                  </button>
+                  {/* Theme lives in the account menu (reachable from the mobile top
                     bar), so the mobile menu footer carries only the Docs link — no
                     duplicate theme control. */}
-                <div className="mt-2 flex items-center justify-between gap-2 border-border/70 border-t pt-3">
-                  <DocsLink onSelect={() => setMenuOpen(false)} />
-                </div>
-              </nav>
-            </>
-          )}
-        </header>
+                  <div className="mt-2 flex items-center justify-between gap-2 border-border/70 border-t pt-3">
+                    <DocsLink onSelect={() => setMenuOpen(false)} />
+                  </div>
+                </nav>
+              </>
+            )}
+          </header>
+        )}
 
         {/* The routed-content landmark + skip-link target. tabIndex={-1} makes it a
             programmatic focus target so activating "Skip to content" moves focus here
@@ -525,7 +534,11 @@ export function AppLayout() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[var(--content-max)] px-5 py-6 outline-none"
+          className={
+            inEditor
+              ? "w-full min-w-0 outline-none"
+              : "mx-auto w-full max-w-[var(--content-max)] px-5 py-6 outline-none"
+          }
         >
           <Outlet />
         </main>

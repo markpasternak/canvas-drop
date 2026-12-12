@@ -170,17 +170,22 @@ export default function CanvasLayout() {
     ) : null;
 
   return (
-    <div className={editing ? "space-y-2 sm:space-y-4" : "space-y-3"}>
+    <div className={editing ? "flex h-dvh flex-col bg-surface [&>*]:shrink-0" : "space-y-3"}>
       {editing && (
-        <div className="flex min-w-0 items-center gap-2 sm:hidden">
+        <div className="flex min-h-12 min-w-0 items-center gap-1 border-b border-border bg-surface px-2 sm:gap-3 sm:px-4">
           <Link
             to="/canvases/$id"
             params={{ id }}
-            className="inline-flex min-h-11 shrink-0 items-center text-sm text-accent"
+            aria-label="Exit editor"
+            title="Exit editor"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 text-sm text-muted hover:text-accent"
           >
-            Exit editor
+            <ArrowLeft size={18} aria-hidden />
+            <span className="max-lg:sr-only">Exit editor</span>
           </Link>
-          <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">{title}</span>
+          <span className="min-w-0 truncate text-sm font-semibold text-fg sm:text-base">
+            {title}
+          </span>
           <Button
             size="sm"
             variant="ghost"
@@ -190,10 +195,11 @@ export default function CanvasLayout() {
           >
             Details
           </Button>
+          <div id="editor-status" className="ml-auto min-w-0 max-sm:shrink-0" />
         </div>
       )}
       <nav
-        className={`${editing ? "hidden sm:flex" : "flex"} items-center gap-1.5 text-sm text-subtle`}
+        className={`${editing ? "hidden" : "flex"} items-center gap-1.5 text-sm text-subtle`}
         aria-label="Breadcrumb"
       >
         <Link
@@ -204,7 +210,16 @@ export default function CanvasLayout() {
         </Link>
       </nav>
 
-      <div id={detailsId} className={editing && !expanded ? "hidden sm:block" : undefined}>
+      <div
+        id={detailsId}
+        className={
+          editing
+            ? expanded
+              ? "max-h-[50dvh] overflow-auto border-b border-border p-3"
+              : "hidden"
+            : undefined
+        }
+      >
         <CanvasDetailChrome
           id={id}
           compact={compact}
