@@ -665,6 +665,8 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               onRefresh={() => setPreviewKey((key) => key + 1)}
               fullscreen={previewFullscreen}
               onToggleFullscreen={() => setPreviewFullscreen((open) => !open)}
+              draft={prepared.draft}
+              pathMode={meQuery.data?.urlMode !== "subdomain"}
               usesScripts={draftUsesScripts(prepared.draft.files)}
             />
           </div>

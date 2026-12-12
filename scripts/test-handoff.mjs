@@ -214,6 +214,44 @@ async function editorWidths(page, run, example) {
     assert.ok(await button("Review and publish").isVisible());
   }
 }
+async function previewCheck(page) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByRole("group", { name: "Editor panes" })
+    .getByRole("button", { name: "Preview" })
+    .click();
+  const frame = page.locator('iframe[title="Draft preview"]:visible');
+  await frame.waitFor();
+  assert.equal(await frame.getAttribute("sandbox"), "");
+  await button("Check links").click();
+  await page.getByText("No missing local references found.").waitFor();
+  await button("Close checks").click();
+  const control = page.getByRole("combobox", { name: "Preview width" });
+  for (const width of [390, 1280]) {
+    await control.selectOption(String(width));
+    await page.waitForFunction(
+      (size) => document.querySelector('iframe[title="Draft preview"]')?.clientWidth === size,
+      width,
+    );
+    assert.equal(await frame.evaluate((f) => f.clientWidth), width);
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      "preview overflow",
+    );
+  }
+  await button("Run scripts").click();
+  await button("Stop scripts").waitFor();
+  assert.equal(await frame.getAttribute("sandbox"), "allow-scripts allow-forms");
+  await button("Stop scripts").click();
+  await button("Run scripts").waitFor();
+  assert.equal(await frame.getAttribute("sandbox"), "");
+  await button("Full screen preview").click();
+  await button("Exit full screen preview").waitFor();
+  await page.keyboard.press("Escape");
+  await button("Full screen preview").waitFor();
+}
+
 async function sharePublished(page) {
   const review = page.getByRole("button", { name: "Review and publish" });
   await review.focus();
@@ -428,6 +466,7 @@ try {
     await importProjects(page, run);
     await sharePublished(page);
     await editorWidths(page, run, example);
+    await previewCheck(page);
     await page.goto(`${run.dashboard}/new?method=upload`);
     const file = "estimate #1 + 20%.csv";
     await page

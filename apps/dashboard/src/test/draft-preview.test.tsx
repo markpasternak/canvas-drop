@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Dialog } from "../components/Dialog.js";
 import { DraftPreview } from "../components/DraftPreview.js";
+import { api, type DraftView } from "../lib/api.js";
 import { draftUsesScripts } from "../lib/file-kind.js";
 
 const noop = () => {};
@@ -38,6 +39,45 @@ describe("DraftPreview modal ownership", () => {
 });
 
 describe("DraftPreview script-aware rendering", () => {
+  it("finds broken local references without running inline code and resets permission after a change", async () => {
+    const user = userEvent.setup();
+    const read = vi
+      .spyOn(api, "getDraftFile")
+      .mockResolvedValue('<script>window.unwanted=true</script><img src="Missing.png">');
+    const page = (hash: string) => (
+      <DraftPreview
+        canvasId="c1"
+        refreshKey={1}
+        fullscreen={false}
+        onToggleFullscreen={noop}
+        onRefresh={noop}
+        draft={
+          {
+            entry: { path: "index.html" },
+            files: [{ path: "index.html", hash, size: 128 }],
+          } as DraftView
+        }
+      />
+    );
+    try {
+      const { rerender } = render(page("v1"));
+      const frame = () => screen.getByTitle("Draft preview");
+      expect(frame()).toHaveAttribute("sandbox", "");
+      await user.click(screen.getByRole("button", { name: "Check links" }));
+      expect(await screen.findByText(/Couldn’t find Missing.png/)).toBeVisible();
+      expect(frame()).toHaveAttribute("sandbox", "");
+      await user.selectOptions(screen.getByLabelText("Preview width"), "390");
+      expect(frame().parentElement).toHaveStyle({ width: "390px" });
+      await user.selectOptions(screen.getByLabelText("Preview width"), "1280");
+      expect(frame().parentElement).toHaveStyle({ width: "1280px" });
+      await user.click(screen.getByRole("button", { name: "Run scripts" }));
+      expect(frame()).toHaveAttribute("sandbox", "allow-scripts allow-forms");
+      rerender(page("v2"));
+      expect(frame()).toHaveAttribute("sandbox", "");
+    } finally {
+      read.mockRestore();
+    }
+  });
   it("renders the sandboxed iframe for a static draft (usesScripts false)", () => {
     render(
       <DraftPreview
@@ -51,7 +91,7 @@ describe("DraftPreview script-aware rendering", () => {
     const iframe = document.querySelector("iframe") as HTMLIFrameElement;
     expect(iframe).not.toBeNull();
     // Isolation invariant: no allow-same-origin (R13).
-    expect(iframe.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
+    expect(iframe.getAttribute("sandbox")).toBe("");
     expect(screen.queryByTestId("preview-scripts-notice")).toBeNull();
   });
 
@@ -132,7 +172,7 @@ describe("DraftPreview live-status ribbon", () => {
         onToggleFullscreen={noop}
       />,
     );
-    expect(screen.getByText("Live preview")).toBeInTheDocument();
+    expect(screen.getByText("Draft only")).toBeInTheDocument();
     const openFull = screen.getByRole("link", { name: "Open full" });
     expect(openFull).toHaveAttribute("href", "/api/canvases/c1/preview/");
     expect(openFull).toHaveAttribute("target", "_blank");
@@ -162,7 +202,7 @@ describe("DraftPreview live-status ribbon", () => {
         usesScripts
       />,
     );
-    expect(screen.queryByText("Live preview")).toBeNull();
+    expect(screen.queryByText("Draft only")).toBeNull();
   });
 
   it("reveals the Live ribbon once a scripted draft is run", async () => {
@@ -177,9 +217,9 @@ describe("DraftPreview live-status ribbon", () => {
         usesScripts
       />,
     );
-    expect(screen.queryByText("Live preview")).toBeNull();
+    expect(screen.queryByText("Draft only")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Run preview" }));
-    expect(screen.getByText("Live preview")).toBeInTheDocument();
+    expect(screen.getByText("Draft only")).toBeInTheDocument();
   });
 });
 
