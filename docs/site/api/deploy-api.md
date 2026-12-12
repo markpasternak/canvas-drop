@@ -395,7 +395,9 @@ pushes a commit, and a CI job that builds every commit as the fallback. Two opti
 fields let them share one canvas safely. Both are accepted on `PUT .../deploy` (query
 string), on staged begin (JSON body) and on staged finalize (optional JSON body), and
 on the MCP tools `deploy_canvas`, `begin_deploy` and `finalize_deploy`. A caller that
-omits them sees exactly the behavior documented above.
+omits them sees exactly the behavior documented above. The MCP
+[`publish_changes` tool](/docs/agents/mcp#update-one-live-file) also accepts
+`releaseId` and requires `expectedPublicationToken` to protect the base files.
 
 **Release identity (`releaseId`).** An opaque string of 1 to 200 characters (no control
 characters) that you derive from what you are shipping — for example the repository,
@@ -609,7 +611,7 @@ The remaining routes use the same shape:
 | `NOT_PUBLISHED` | `404` | Read-back: no live version |
 | `NOT_FOUND` | `404` | Read-back: `?path=` is not in the live manifest |
 
-The MCP deploy tools (`deploy_canvas`, `begin_deploy`, `add_files`,
+The MCP deploy tools (`deploy_canvas`, `publish_changes`, `begin_deploy`, `add_files`,
 `finalize_deploy`, `rollback_canvas`, `unpublish_canvas`) wrap the same service layer
 and surface the same codes (a coordination conflict's text is `CODE: message` followed
 by the same `current` / `release` JSON); `INVALID_ENCODING` belongs to that channel only (a

@@ -746,6 +746,18 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
         name: "add_files",
         args: { id: cv.id, uploadId: "nope", files: [{ path: "index.html", content: "x" }] },
       },
+      {
+        name: "publish_changes",
+        args: {
+          id: cv.id,
+          files: [{ path: "x", content: "x" }],
+          expectedPublicationToken: "expected",
+        },
+      },
+      {
+        name: "import_draft",
+        args: { id: cv.id, operation: { action: "inline", files: [{ path: "x", content: "x" }] } },
+      },
       { name: "finalize_deploy", args: { id: cv.id, uploadId: "nope" } },
       { name: "rollback_canvas", args: { id: cv.id, version: 1 } },
       { name: "delete_version", args: { id: cv.id, version: 1 } },
@@ -3620,6 +3632,11 @@ describe.each(DIALECTS)(
       inspect_version: ({ id }) => ({ id, version: 1, versionId: "test" }),
       get_canvas_file: ({ id }) => ({ id }),
       deploy_canvas: ({ id }) => ({ id, zipBase64: zip({ "index.html": "<h1>m</h1>" }) }),
+      publish_changes: ({ id }) => ({
+        id,
+        expectedPublicationToken: "stale",
+        files: [{ path: "a.txt", content: "test" }],
+      }),
       begin_deploy: ({ id }) => ({
         id,
         manifest: [{ path: "index.html", hash: sha("m"), size: 1 }],
@@ -4129,5 +4146,332 @@ describe.each(DIALECTS)("MCP deployment coordination parity [%s]", (dialect) => 
     );
     expect(listed.versions).toHaveLength(2);
     expect(await deployAudits()).toBe(2);
+  });
+});
+
+describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
+  let client: DbClient;
+  afterEach(async () => {
+    await client?.close();
+  });
+
+  async function setup() {
+    client = await makeTestDb(dialect);
+    const owner = await seedUser(client, "owner@example.com");
+    const storage = memStorage();
+    const mcp = await connect(client, { userId: owner }, false, config, storage);
+    const call = (name: string, args: Record<string, unknown>) =>
+      mcp.callTool({ name, arguments: args });
+    const made = payload(
+      await call("create_canvas", { title: "Roadmap", slug: "roadmap", includeDeployKey: false }),
+    );
+    const id: string = made.id;
+    const run = (name: string, args: Record<string, unknown> = {}) => call(name, { id, ...args });
+    return { owner, storage, mcp, call, run, made, id, repo: canvasesRepository(client) };
+  }
+  const starter = [
+    { path: "index.html", content: "<h1>One</h1>" },
+    { path: "media/chart #2.png", content: "AAEC", encoding: "base64" },
+    { path: "media/chart #1.txt", content: "Notes" },
+  ];
+
+  it("advertises action hints, safe instructions and structured publish results", async () => {
+    const { mcp, call } = await setup();
+    expect(mcp.getInstructions()).toContain("search_canvases");
+    const tools = (await mcp.listTools()).tools;
+    for (const entry of tools) {
+      expect(entry.annotations, entry.name).toMatchObject({
+        readOnlyHint: expect.any(Boolean),
+        destructiveHint: expect.any(Boolean),
+        openWorldHint: expect.any(Boolean),
+      });
+    }
+    const hints = (name: string) => tools.find((t) => t.name === name)?.annotations;
+    expect(hints("search_canvases")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
+    expect(hints("get_draft")).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(hints("publish_changes")).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      openWorldHint: true,
+    });
+    expect(hints("invite_to_canvas")?.openWorldHint).toBe(true);
+    expect(hints("add_canvas_alias")).toMatchObject({
+      openWorldHint: true,
+      destructiveHint: false,
+    });
+    expect(hints("update_pin")?.destructiveHint).toBe(true);
+    const transfer = tools.find((t) => t.name === "transfer_canvas")?.description;
+    expect(transfer).toContain("deployment key stays valid");
+    expect(transfer).toContain("previousOwnerEditor");
+    expect(transfer).toContain("publicLinkReverted");
+    for (const name of ["grant_access", "invite_to_canvas"]) {
+      const description = tools.find((t) => t.name === name)?.description;
+      expect(description).toContain("emailDelivery");
+      expect(description).not.toContain("silent");
+    }
+    expect(hints("delete_canvas")?.destructiveHint).toBe(true);
+    expect(tools.find((t) => t.name === "publish_changes")?.outputSchema?.type).toBe("object");
+    expect(payload(await call("whoami", {})).uploadLimits).toMatchObject({
+      maxFiles: config.deployLimits.maxFiles,
+      inlineBatchBytes: 2 * 1024 * 1024,
+      inlineBatchFiles: 128,
+    });
+  });
+  it("resolves exact local links, aliases and slugs behind the management gate without exposing credentials", async () => {
+    const { owner, call, made, id, run } = await setup();
+    expect(made).toMatchObject({
+      id,
+      role: "owner",
+      publicationState: "draft",
+      accessMode: "restricted",
+    });
+    expect(JSON.stringify(made)).not.toMatch(/apiKey|curl|Bearer|cd_|Hash/);
+    const large = await call("list_canvases", {});
+    const small = await call("list_canvases", { view: "brief", query: "roadmap" });
+    expect(text(small).length).toBeLessThan(text(large).length / 2);
+    expect(payload(small)).toMatchObject({ total: 1, canvases: [made] });
+    expect(text(small)).not.toContain("owner@example.com");
+    expect(payload(await run("get_canvas"))).toHaveProperty("deploy");
+    await run("add_canvas_alias", { slug: "roadmap-old" });
+    for (const ref of [
+      "roadmap",
+      "roadmap-old",
+      `${made.url}index.html?secret=ignored`,
+      `${made.dashboardUrl}/editor`,
+    ]) {
+      const response = await call("get_canvas", { ref, view: "brief" });
+      expect(payload(response)).toMatchObject({
+        id,
+        editorUrl: `${made.dashboardUrl}/editor`,
+        shareUrl: `${made.dashboardUrl}/share`,
+      });
+      expect(text(response)).not.toMatch(/apiKey|secret|deploy|owner@example/);
+    }
+    for (const ref of [
+      "https://outside.example/c/roadmap/",
+      "file:///c/roadmap/",
+      "http://x:y@localhost:3000/c/roadmap/",
+      "not-here",
+    ])
+      expect(text(await call("get_canvas", { ref }))).toBe("canvas not found");
+    expect(text(await run("get_canvas", { ref: "roadmap" }))).toMatch(/^INVALID_REQUEST/);
+    const subs = await connect(client, { userId: owner }, false, {
+      ...config,
+      urlMode: "subdomain",
+      baseUrl: "https://site.test:444",
+    });
+    const got = await subs.callTool({
+      name: "get_canvas",
+      arguments: { ref: "https://roadmap.site.test:444/path", view: "brief" },
+    });
+    expect(payload(got)).toMatchObject({ id, url: "https://roadmap.site.test:444/" });
+    const stranger = await seedUser(client, "other@example.com", true);
+    const other = await connect(client, { userId: stranger, isAdmin: true });
+    const [mine, theirs] = await Promise.all([
+      call("get_canvas", { ref: "roadmap" }),
+      other.callTool({ name: "get_canvas", arguments: { ref: made.url } }),
+    ]);
+    expect(payload(mine).id).toBe(id);
+    expect(text(theirs)).toBe("canvas not found");
+    expect(
+      payload(await other.callTool({ name: "list_canvases", arguments: { view: "brief" } })).total,
+    ).toBe(0);
+  });
+  it("returns exact links and the matching publication token without reading blob bytes", async () => {
+    const { run, storage, made } = await setup();
+    const live = payload(await run("deploy_canvas", { files: starter }));
+    const spy = vi.spyOn(storage, "get");
+    const listing = payload(
+      await run("get_canvas_file", { prefix: "media/", offset: 1, limit: 1 }),
+    );
+    const path = "media/chart #2.png";
+    expect(listing).toMatchObject({
+      fileCount: 3,
+      total: 2,
+      files: [{ path }],
+      publicationToken: live.publicationToken,
+    });
+    const file = payload(await run("get_canvas_file", { path, metadataOnly: true }));
+    expect(file).toMatchObject({
+      version: 1,
+      publicationToken: live.publicationToken,
+      path,
+      size: 3,
+      url: `${made.url}media/chart%20%232.png`,
+    });
+    expect(file).not.toHaveProperty("content");
+    expect(spy).not.toHaveBeenCalled();
+    expect(isError(await run("get_canvas_file", { path, limit: 2 }))).toBe(true);
+    expect(payload(await run("get_canvas_file", { path })).content).toBe("AAEC");
+  });
+  it("imports a small batch once without publishing, checks replacements and leaves no partial writes on conflict", async () => {
+    const { run, id, repo } = await setup();
+    const batch = (files: object[]) =>
+      run("import_draft", { operation: { action: "inline", files } });
+    const first = payload(await batch(starter));
+    expect(first).toMatchObject({
+      added: 3,
+      files: [{ hash: sha("<h1>One</h1>") }, { size: 3 }, { hash: sha("Notes") }],
+    });
+    expect(first).not.toHaveProperty("uploadId");
+    expect(payload(await batch(starter))).toMatchObject({ added: 0, revision: first.revision });
+    expect(payload(await run("read_draft_file", { path: "media/chart #2.png" })).content).toBe(
+      "AAEC",
+    );
+    const addition = { path: "a.txt", content: "new" };
+    const replace = { path: "index.html", content: "<h1>Two</h1>" };
+    for (const entry of [replace, { ...replace, expectedHash: sha("stale") }]) {
+      expect(text(await batch([addition, entry]))).toMatch(/^DRAFT_CONFLICT:/);
+      expect(isError(await run("read_draft_file", { path: "a.txt" }))).toBe(true);
+    }
+    expect(
+      payload(await batch([addition, { ...replace, expectedHash: first.files[0].hash }])),
+    ).toMatchObject({ added: 2 });
+    const cv = await repo.findById(id);
+    expect(cv).toMatchObject({ access: "private", currentVersionId: null });
+    expect(
+      (await auditRepository(client).recent()).filter((e) => e.action === "draft_import"),
+    ).toHaveLength(2);
+  });
+  it("publishes only supplied edits, never a draft, with coordinated replay and identical text fallback", async () => {
+    const { run, repo, id, storage } = await setup();
+    const files = [
+      { path: "index.html", content: "Updated" },
+      { path: "new.png", content: "AQI=", encoding: "base64" },
+    ];
+    const live = payload(await run("deploy_canvas", { files: starter }));
+    await run("write_draft_file", { path: "pending.txt", content: "Private draft" });
+    const change = {
+      files,
+      releaseId: "changes-1",
+      expectedPublicationToken: live.publicationToken,
+    };
+    const editor = await seedUser(client, "editor@example.com");
+    await repo.addAllowlistEntry({
+      canvasId: id,
+      principalKind: "member",
+      userId: editor,
+      role: "editor",
+    });
+    const teammate = await connect(client, { userId: editor }, false, config, storage);
+    const publish = () =>
+      teammate.callTool({ name: "publish_changes", arguments: { id, ...change } });
+    const updated = await publish();
+    expect(updated.structuredContent).toEqual(payload(updated));
+    expect(payload(updated)).toMatchObject({ fileCount: 4, version: 2, outcome: "published" });
+    expect(payload(await publish())).toMatchObject({ outcome: "already_current", version: 2 });
+    expect(text(await run("publish_changes", { ...change, releaseId: "next" }))).toMatch(
+      /^PUBLICATION_CHANGED:/,
+    );
+    expect(payload(await run("get_canvas_file", { path: "index.html" })).content).toBe("Updated");
+    expect(payload(await run("get_canvas_file", { path: "media/chart #2.png" })).content).toBe(
+      "AAEC",
+    );
+    expect(payload(await run("get_canvas_file", { path: "new.png" })).content).toBe("AQI=");
+    expect(isError(await run("get_canvas_file", { path: "pending.txt" }))).toBe(true);
+    expect(payload(await run("read_draft_file", { path: "pending.txt" })).content).toBe(
+      "Private draft",
+    );
+    expect((await repo.findById(id))?.access).toBe("private");
+    const rows = (await auditRepository(client).recent()).filter(
+      (e) => e.action === "deploy" && e.actorId === editor,
+    );
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toContain("Updated");
+  });
+  it("refuses ambiguous, oversized or malformed inline files before modifying live or draft paths", async () => {
+    const { run, made } = await setup();
+    const file = { path: "index.html", content: "hello" };
+    expect(
+      text(
+        await run("publish_changes", {
+          expectedPublicationToken: made.publicationToken,
+          files: [file],
+        }),
+      ),
+    ).toMatch(/^VERSION_UNAVAILABLE/);
+    const live = payload(await run("deploy_canvas", { files: starter }));
+    for (const files of [
+      [file, file],
+      [{ ...file, path: "./index.html" }],
+      [{ ...file, path: "__proto__" }],
+      [{ ...file, path: ".env" }],
+      [{ ...file, encoding: "base64", content: "!" }],
+      [
+        { ...file, content: "ö".repeat(1024 * 1024) },
+        { path: "q", content: "x" },
+      ],
+    ]) {
+      for (const response of [
+        await run("publish_changes", { files, expectedPublicationToken: live.publicationToken }),
+        await run("import_draft", { operation: { action: "inline", files } }),
+      ])
+        expect(text(response)).toMatch(/^(INVALID_MANIFEST|INVALID_ENCODING|FILE_TOO_LARGE):/);
+    }
+    expect(payload(await run("get_canvas_file", { path: file.path })).content).toBe(
+      starter[0]?.content,
+    );
+    expect(payload(await run("get_draft")).dirty).toBe(false);
+    expect(isError(await run("publish_changes", { files: [file] }))).toBe(true);
+    await run("archive_canvas");
+    expect(
+      text(
+        await run("publish_changes", {
+          files: [file],
+          expectedPublicationToken: live.publicationToken,
+        }),
+      ),
+    ).toMatch(/^NOT_ACTIVE:/);
+  });
+  it("refuses a concurrent publication that wins while unchanged files are checked", async () => {
+    const { run, repo, id, storage } = await setup();
+    const live = payload(await run("deploy_canvas", { files: starter }));
+    const original = storage.size.bind(storage);
+    vi.spyOn(storage, "size").mockImplementationOnce(async (key) => {
+      await repo.setCurrentVersion(id, live.versionId);
+      return original(key);
+    });
+    const result = await run("publish_changes", {
+      expectedPublicationToken: live.publicationToken,
+      files: [{ path: "index.html", content: "another edit" }],
+    });
+    expect(text(result)).toMatch(/^PUBLICATION_CHANGED:/);
+    expect(payload(await run("get_canvas_file", { path: "index.html" }))).toMatchObject({
+      version: 1,
+      content: "<h1>One</h1>",
+    });
+    expect(
+      (await auditRepository(client).recent()).filter((e) => e.action === "deploy"),
+    ).toHaveLength(1);
+  });
+
+  it("rechecks an editor's grant after remote blob checks for draft and live transfers", async () => {
+    const { run, id, repo, storage } = await setup();
+    const live = payload(await run("deploy_canvas", { files: starter }));
+    const editor = await seedUser(client, "editor@example.com");
+    const teammate = await connect(client, { userId: editor }, false, config, storage);
+    const files = [{ path: "new.txt", content: "must not land" }];
+    for (const [name, args] of [
+      ["publish_changes", { files, expectedPublicationToken: live.publicationToken }],
+      ["import_draft", { operation: { action: "inline", files } }],
+    ] as const) {
+      const grant = await repo.addAllowlistEntry({
+        canvasId: id,
+        principalKind: "member",
+        userId: editor,
+        role: "editor",
+      });
+      const original = storage.size.bind(storage);
+      const spy = vi.spyOn(storage, "size").mockImplementationOnce(async (key) => {
+        await repo.removeAllowlistEntry(id, grant.id);
+        return original(key);
+      });
+      const result = await teammate.callTool({ name, arguments: { id, ...args } });
+      expect(spy).toHaveBeenCalled();
+      spy.mockRestore();
+      expect(isError(result)).toBe(true);
+    }
+    expect(payload(await run("get_canvas_file")).version).toBe(1);
+    expect(isError(await run("read_draft_file", { path: "new.txt" }))).toBe(true);
   });
 });

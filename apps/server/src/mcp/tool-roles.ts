@@ -53,6 +53,7 @@ export const TOOL_MIN_ROLE = {
   rollback_canvas: "editor",
   get_canvas_file: "editor",
   deploy_canvas: "editor",
+  publish_changes: "editor",
   begin_deploy: "editor",
   add_files: "editor",
   finalize_deploy: "editor",

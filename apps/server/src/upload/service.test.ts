@@ -89,6 +89,38 @@ describe.each(DIALECTS)("uploadService (%s)", (dialect) => {
     };
   }
 
+  it("verifies each distinct blob once with bounded concurrency before activating", async () => {
+    const { svc, canvas, storage, ownerId } = await setup();
+    const files: Record<string, string> = Object.fromEntries(
+      Array.from({ length: 18 }, (_, i) => [`asset-${i}.txt`, String(i)]),
+    );
+    files["index.html"] = "0";
+    const { uploadId } = await svc.begin(canvas, ownerId, manifestFor(files));
+    await svc.stageFiles(
+      uploadId,
+      ownerId,
+      canvas.id,
+      Object.entries(files).map(([path, content]) => ({ path, content })),
+    );
+    const real = storage.size.bind(storage);
+    let active = 0,
+      peak = 0;
+    const checks = vi.spyOn(storage, "size").mockImplementation(async (key) => {
+      active++;
+      peak = Math.max(peak, active);
+      try {
+        return await real(key);
+      } finally {
+        active--;
+      }
+    });
+    expect((await svc.finalize(uploadId, ownerId, canvas.id)).fileCount).toBe(19);
+    expect(checks).toHaveBeenCalledTimes(18);
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(8);
+    expect(active).toBe(0);
+  });
+
   async function importFixture() {
     const ctx = await setup();
     const repo = draftsRepository(client);

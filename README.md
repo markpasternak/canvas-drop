@@ -88,6 +88,10 @@ sign in from your MCP client. Ask it to call only `whoami` with `{}`. Verify
 the account and `mcpEndpoint` before choosing a project. Use the draft-only
 prompt to review an edit before it goes live. The agent can create and publish canvases, edit drafts, manage sharing, inspect usage, and recover versions with the same role checks as the dashboard. See the [MCP setup guide](https://canvas-drop.com/docs/agents/mcp).
 
+With Claude or ChatGPT, ask your agent to find a project from a link and
+save the edits as one unpublished draft. For an approved live update it can
+send just the changed files. See [short MCP workflows](docs/site/agents/mcp.md#short-workflows-in-claude-and-chatgpt).
+
 Your instance also provides an [installable agent skill](https://canvas-drop.com/docs/agents/skill) at `/skill.zip` and an agent-readable reference at `/llms.txt`.
 
 For scripts and other publishing workflows, the Deploy API accepts a ZIP:

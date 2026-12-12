@@ -86,7 +86,7 @@ record final CI, merge and the separately authorized Mac/droplet runtime rollout
 
 **v1 is feature-complete**, built unit by unit from [`BUILD_BRIEF.md`](../BUILD_BRIEF.md) with CI green on both dialects at every merge. Milestones M1 through M9 are shipped: foundation, hosting and deploy, the dashboard, canvas management, the editor and draft/publish model, the original five primitives and the SDK, admin and hardening, the gallery, and AI and realtime.
 
-Post-v1 work merged to `main`: the sharing ladder and **Shared** discovery, usage stats, server-side list filters and search, the docs system (`/docs`, `/llms.txt`, `/skill.zip`), clone-as-template, custom slugs with redirecting slug aliases, the MCP server (59 tools, dashboard parity), the staged content-addressed upload, the signed-out landing page, preview covers with an optional screenshot pipeline, admin-flippable [design skins](site/self-hosting/configuration.md#design-skins), the org boundary (tenancy) with teams and auth-delegated invites, the [authoring capability](site/sdk/authoring.md) and managed shares, prompt caching for the AI proxy, version download and delete, the org-scoped gallery, popularity sort and bulk actions, **editor roles with ownership transfer**, the simplified **Sharing and permissions** hierarchy with direct/team viewer clone parity, and admin-granted [outbound Connections](site/sdk/connections.md).
+Post-v1 work merged to `main`: the sharing ladder and **Shared** discovery, usage stats, server-side list filters and search, the docs system (`/docs`, `/llms.txt`, `/skill.zip`), clone-as-template, custom slugs with redirecting slug aliases, the MCP server (60 tools, dashboard parity), the staged content-addressed upload, the signed-out landing page, preview covers with an optional screenshot pipeline, admin-flippable [design skins](site/self-hosting/configuration.md#design-skins), the org boundary (tenancy) with teams and auth-delegated invites, the [authoring capability](site/sdk/authoring.md) and managed shares, prompt caching for the AI proxy, version download and delete, the org-scoped gallery, popularity sort and bulk actions, **editor roles with ownership transfer**, the simplified **Sharing and permissions** hierarchy with direct/team viewer clone parity, and admin-granted [outbound Connections](site/sdk/connections.md).
 
 The [participant permissions and version cleanup round](plans/2026-09-08-001-feat-runtime-permissions-version-pruning-plan.md)
 shipped in [PR #117](https://github.com/markpasternak/canvas-drop/pull/117) and was deployed on 8 September 2026 ([issue #116](https://github.com/markpasternak/canvas-drop/issues/116)).
@@ -134,6 +134,11 @@ canvas", worded the same for missing and forbidden canvases), and the account ch
 lists every account the same way, with photos and a Sign out for each other account
 (`POST /auth/logout/account`). See
 [the plan](plans/2026-10-30-001-feat-multi-account-switcher-ui-plan.md).
+
+The [MCP speed update](plans/2026-12-12-012-feat-mcp-speed-plan.md) adds
+compact navigation, safe multi-file draft imports and coordinated publication
+of changed files. See the [client guide](site/agents/mcp.md#short-workflows-in-claude-and-chatgpt)
+and [benchmark notes](solutions/2026-12-12-mcp-tool-cost.md).
 
 The [deployment coordination round](plans/2026-09-12-1811-feat-deployment-coordination-plan.md)
 (12 September 2026) lets two publishers ship the same release to one canvas without a
