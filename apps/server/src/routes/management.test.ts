@@ -4876,7 +4876,7 @@ describe.each(DIALECTS)("management published file URLs (%s)", (dialect) => {
     await engine.deploy(
       cv,
       "folder",
-      folder({ "pages/report #1.html": "<h1>published</h1>" }),
+      folder({ "pages/report #1.html": "<h1>published</h1>", "photo.svg": "<svg/>" }),
       owner.id,
     );
     const expected = await (await as(owner).request(endpoint)).json();
@@ -4884,12 +4884,29 @@ describe.each(DIALECTS)("management published file URLs (%s)", (dialect) => {
       version: 1,
       files: [
         { path: "pages/report #1.html", url: expect.stringContaining("/pages/report%20%231.html") },
+        { path: "photo.svg" },
       ],
     });
     expect(await (await as(editor).request(endpoint)).json()).toEqual(expected);
     expect((await as(viewer).request(endpoint)).status).toBe(404);
     expect((await as(other).request(endpoint)).status).toBe(404);
+    const hashes = (expected as { files: { hash: string }[] }).files;
+    const image = `/api/canvases/${cv.id}/published-image?path=photo.svg&hash=${hashes[1]?.hash}`;
+    const response = await as(editor).request(image);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("content-security-policy")).toContain("sandbox");
+    expect(await response.text()).toBe("<svg/>");
+    for (const user of [other, viewer]) expect((await as(user).request(image)).status).toBe(404);
+    expect((await as(editor).request(`${image}x`)).status).toBe(404);
+    expect(
+      (
+        await as(owner).request(
+          `/api/canvases/${cv.id}/published-image?path=pages%2Freport%20%231.html&hash=${hashes[0]?.hash}`,
+        )
+      ).status,
+    ).toBe(404);
     await repo.unpublish(cv.id);
+    expect((await as(owner).request(image)).status).toBe(404);
     expect(await (await as(owner).request(endpoint)).json()).toEqual({ version: null, files: [] });
   });
 });

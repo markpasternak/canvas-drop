@@ -3,6 +3,8 @@ import { fileLabel } from "./file-kind.js";
 
 export function textView(path: string) {
   switch (fileLabel({ path })) {
+    case "SVG":
+      return "Image";
     case "CSV":
     case "TSV":
       return "Table";

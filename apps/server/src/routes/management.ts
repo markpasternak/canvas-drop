@@ -22,6 +22,7 @@ import type { AuditLog } from "../audit/audit-log.js";
 import type { GuestService } from "../auth/guest.js";
 import type { OrgMembershipResolver } from "../auth/org-membership.js";
 import { generateApiKey, hashApiKey } from "../canvas/api-key.js";
+import { assetResponse } from "../canvas/asset-response.js";
 import { memberPrincipal, resolvePublicLinkEnabled } from "../canvas/authorization.js";
 import { isCloneEligibleForMember } from "../canvas/clone-eligibility.js";
 import type { CloneService } from "../canvas/clone-service.js";
@@ -30,6 +31,7 @@ import { type ExplainDeps, explainAccess } from "../canvas/explain-access.js";
 import type { LinkPreviewDefault } from "../canvas/link-preview.js";
 import { linkPreviewChoice } from "../canvas/link-preview.js";
 import { liveManifest, manifestFiles, rootEntry } from "../canvas/manifest.js";
+import { mimeFor } from "../canvas/mime.js";
 import {
   classifyMutability,
   disabledError,
@@ -1524,6 +1526,36 @@ export function managementRoutes(deps: ManagementDeps) {
     );
   });
 
+  // Same authority as published-files and the editor. The path and hash must
+  // still belong to the current version. Never expose a bare blob hash.
+  app.get("/:id/published-image", async (c) => {
+    const cv = await managedCanvas(c);
+    if (!cv) return c.json({ error: "not_found" }, 404);
+    const path = c.req.query("path"),
+      hash = c.req.query("hash");
+    const live = await liveManifest(deps.versions, cv.currentVersionId);
+    if (!path || !hash || !live || !Object.hasOwn(live.manifest, path))
+      return c.json({ error: "not_found" }, 404);
+    const entry = live.manifest[path],
+      mime = mimeFor(path).contentType;
+    if (!entry || entry.hash !== hash || !mime.startsWith("image/"))
+      return c.json({ error: "not_found" }, 404);
+    return (
+      (await assetResponse(
+        c.req,
+        deps.storage,
+        cv.id,
+        entry,
+        new Headers({
+          "Content-Type": mime,
+          "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "private, no-store",
+          "Cross-Origin-Resource-Policy": "same-origin",
+        }),
+      )) ?? c.json({ error: "not_found" }, 404)
+    );
+  });
   // Published metadata uses the editor's existing owner/editor gate.
   app.get("/:id/published-files", async (c) => {
     const cv = await managedCanvas(c);
