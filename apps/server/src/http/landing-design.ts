@@ -54,6 +54,12 @@ h1 .accent { font-style: italic; color: var(--accent); }
 .cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1.4rem; }
 .cue { margin: 1rem 0 0; font-size: .8rem; color: var(--muted); }
 .cue a, .s-sub a, .ladder-note a { text-decoration: underline; }
+.start-paths { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap: 1.5rem; padding-bottom: 2.5rem; }
+.start-paths div { border-top:1px solid var(--border); padding-top:1.15rem; }
+.start-paths h2 { font-size:1.05rem; font-weight:550; margin:0; }
+.start-paths p { color:var(--muted); font-size:.9rem; margin:.4rem 0; max-width:35ch; }
+.start-paths a { display:inline-flex; min-height:44px; align-items:center; gap:.3rem; margin-right:1rem; text-decoration: underline; font-size:.875rem; color:var(--accent); }
+.start-paths a svg { width:1rem; }
 .tour { padding-bottom: clamp(2.5rem, 5vw, 4.5rem); }
 .tour-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-block: 1rem; border-top: 1px solid var(--border); }
 .tour-heading h2 { font-family: var(--font-display); font-weight: var(--display-weight, 450); font-size: 1.5rem; line-height: 1.2; letter-spacing: -.015em; margin: 0; }

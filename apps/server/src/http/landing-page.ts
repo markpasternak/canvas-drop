@@ -455,6 +455,11 @@ ${siteHeader({ action: { href: cta.href, label: cta.short } })}
       ${workshopDemo()}
     </div>
   </section>
+  <nav class="wrap start-paths" aria-label="Get started">
+    <div><h2>Make a canvas</h2><p>Sign in and try the planner as a Restricted draft.</p><a href="/new?method=workshop">Open the example in Create ${arrow}</a></div>
+    <div><h2>Evaluate Canvas Drop</h2><p>Run a local instance and bring a working project.</p><a href="/docs/self-hosting/install">Install guide ${arrow}</a> <a href="/examples/workshop-planner.zip" download>Download the example ZIP</a></div>
+    <div><h2>Use an agent</h2><p>Connect once and check your account before sharing a draft.</p><a href="/docs/agents/mcp">Connect with MCP ${arrow}</a></div>
+  </nav>
   <section class="tour wrap" aria-label="Product walkthrough">
     <div class="carousel" data-embla aria-roledescription="carousel" aria-label="Product tour">
       <div class="tour-heading">

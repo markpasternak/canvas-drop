@@ -112,10 +112,26 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   const markerRef = useRef(resume);
   const activeHandle = useRef<string | null>(null);
   const initial =
-    search.method === "folder" || search.method === "zip"
+    search.method === "workshop" || search.method === "folder" || search.method === "zip"
       ? "upload"
       : (METHODS.find((m) => m.id === search.method)?.id ?? "paste");
-  const [method, setMethod] = useState<Method>(resume ? "upload" : (recovered?.method ?? initial));
+  const returningToWork = !!(
+    recovered?.title ||
+    recovered?.html ||
+    recovered?.upload ||
+    recovered?.pending ||
+    recovered?.slug ||
+    recovered?.backendEnabled ||
+    recovered?.workspace !== undefined ||
+    (recovered && recovered.audience.choice !== "private")
+  );
+  const [method, setMethod] = useState<Method>(
+    resume
+      ? "upload"
+      : search.method === "workshop" && !returningToWork
+        ? initial
+        : (recovered?.method ?? initial),
+  );
   const [title, setTitle] = useState(recovered?.title ?? "");
   const [titleEdited, setTitleEdited] = useState(recovered?.titleEdited ?? false);
   // Optional custom slug (plan 004). `slug` is the cosmetic-normalized value; `status`
@@ -284,6 +300,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   });
 
   function discardInput() {
+    if (search.method === "workshop") setMethod("upload");
     const handle = activeHandle.current;
     if (handle && pendingRef.current)
       void api
@@ -300,6 +317,8 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     setTitle("");
     setTitleEdited(false);
     setHtml("");
+    exampleRequest.current?.abort();
+    setLoadingExample(false);
     setUpload(null);
     setFolder("");
     setTarget("");
@@ -548,8 +567,40 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     navigate({ to: "/canvases/$id", params: { id }, search: deployed ? { live: true } : {} });
   }
 
+  const [loadingExample, setLoadingExample] = useState(false);
+  const exampleRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => exampleRequest.current?.abort(), []);
+  async function loadWorkshop() {
+    if (!accountId || upload || resume || busyRef.current || loadingExample) return;
+    const controller = new AbortController();
+    exampleRequest.current = controller;
+    setLoadingExample(true);
+    try {
+      const response = await fetch("/examples/workshop-planner.zip", {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+        redirect: "error",
+      });
+      if (!response.ok || !response.headers.get("content-type")?.startsWith("application/zip"))
+        throw new Error("Missing sample");
+      const data = await response.blob();
+      if (controller.signal.aborted || busyRef.current) return;
+      exampleRequest.current = null;
+      selectFiles([new File([data], "workshop-planner.zip", { type: "application/zip" })]);
+      setTitle("Workshop planner");
+      setTitleEdited(true);
+      setAudience(defaultCreateAudience());
+      setBackendEnabled(false);
+    } catch {
+      if (!controller.signal.aborted)
+        setError("Couldn’t load the example. Try again or choose your own files.");
+    } finally {
+      if (!controller.signal.aborted) setLoadingExample(false);
+    }
+  }
   function selectFiles(files: File[]) {
     if (busyRef.current) return;
+    exampleRequest.current?.abort();
+    setLoadingExample(false);
     setUpload(null);
     setFolder("");
     setTarget("");
@@ -743,6 +794,17 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           )}
         </InlineNotice>
       )}
+      {search.method === "workshop" &&
+        returningToWork &&
+        hasInput &&
+        formKey === 0 &&
+        !resume &&
+        !pendingRef.current && (
+          <p className="text-sm text-muted" role="status">
+            You have an unfinished project here. Save it as a draft before trying the workshop, or
+            choose Discard preparation below to start over.
+          </p>
+        )}
       {resume && !pendingRef.current && (
         <section
           aria-label="Interrupted import"
@@ -807,9 +869,9 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
         </Button>
       )}
       <fieldset
-        disabled={busy || !!pendingRef.current}
+        disabled={loadingExample || busy || !!pendingRef.current}
         className="min-w-0 space-y-7 border-0 p-0"
-        aria-busy={busy}
+        aria-busy={busy || loadingExample}
       >
         <section aria-label="Creation method" className="space-y-5">
           <div className="flex flex-wrap gap-1 border-b border-border pb-2">
@@ -819,7 +881,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                 <button
                   key={m.id}
                   type="button"
-                  disabled={!!resume && m.id !== "upload"}
+                  disabled={loadingExample || (!!resume && m.id !== "upload")}
                   aria-pressed={method === m.id}
                   onClick={() => {
                     setMethod(m.id);
@@ -868,6 +930,24 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               <p className="text-sm text-muted">
                 Review your files, then publish when you’re ready. Relative paths are preserved.
               </p>
+              {search.method === "workshop" && !resume && !upload && !hasInput && (
+                <div className="space-y-2 border-l-2 border-accent pl-4">
+                  <h2 className="font-medium">Workshop planner</h2>
+                  <p className="text-sm text-muted">
+                    Load three example files for a seat calculator. Review the files and choose
+                    Create draft to save a Restricted copy. Nothing is published.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={!accountId || busy || loadingExample}
+                    loading={loadingExample}
+                    onClick={() => void loadWorkshop()}
+                  >
+                    Load workshop files
+                  </Button>
+                </div>
+              )}
               <FileDropOrProgress
                 draft
                 busy={busy}

@@ -197,6 +197,39 @@ async function landingStory(browser, run) {
     }
   }
 }
+async function importExample(page, run) {
+  const list = async () => await (await page.request.get(`${run.server}/api/canvases`)).json();
+  const initial = (await list()).total;
+  const zip = await page.request.get(`${run.server}/examples/workshop-planner.zip`);
+  assert.ok(zip.ok());
+  assert.equal(zip.headers()["content-type"], "application/zip");
+  await page.goto(`${run.dashboard}/welcome`);
+  await page.getByRole("link", { name: /Open the example in Create/ }).click();
+  await page.getByRole("button", { name: "Load workshop files" }).click();
+  const create = page.getByRole("button", { name: "Create draft", exact: true });
+  await create.waitFor();
+  assert.equal((await list()).total, initial);
+  await create.click();
+  await page.getByRole("heading", { name: "Your draft is ready" }).waitFor();
+  const canvas = (await list()).canvases.find((c) => c.title === "Workshop planner");
+  assert.ok(canvas);
+  const base = `${run.server}/api/canvases/${canvas.id}`;
+  const saved = await (await page.request.get(base)).json();
+  assert.equal(saved.access, "private");
+  assert.equal(saved.currentVersionId, null);
+  const draft = await (await page.request.get(`${base}/draft`)).json();
+  assert.deepEqual(draft.files.map((f) => f.path).sort(), [
+    "index.html",
+    "planner.js",
+    "workshop.css",
+  ]);
+  await page.getByRole("button", { name: "Run preview" }).click();
+  const preview = page.frameLocator('iframe[title="Draft preview"]');
+  await preview.getByLabel("Expected guests").fill("128");
+  await preview.getByText("4 over capacity").waitFor();
+  assert.equal((await list()).total, initial + 1);
+}
+
 async function samples(page, { dashboard, server }) {
   const response = await page.goto(dashboard);
   assert.equal(response.status(), 200);
@@ -745,6 +778,12 @@ try {
   await instance("dev", "empty", false, async ({ dashboard }) => {
     await page.goto(dashboard);
     await page.getByText("Ship your first canvas").waitFor();
+    assert.equal(
+      (await page.request.get(`${dashboard}/examples/workshop-planner.zip`)).headers()[
+        "content-type"
+      ],
+      "application/zip",
+    );
   });
   await instance("dev", "starter", true, async (run) => {
     assert.match(run.output, /Seeded 3 working examples/);
@@ -756,6 +795,7 @@ try {
   });
   await instance("built", "public", false, async (run) => {
     await landingStory(browser, run);
+    await importExample(page, run);
   });
   await instance("built", "starter", false, async (run) => {
     await samples(page, run);

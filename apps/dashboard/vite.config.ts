@@ -86,6 +86,7 @@ export default defineConfig({
       // Hono too (not SPA routes), so the sign-out redirect and the "view landing"
       // link resolve in dev instead of hitting the SPA's catch-all 404.
       "/welcome": { target: API_TARGET, changeOrigin: false },
+      "/examples/workshop-planner.zip": { target: API_TARGET, changeOrigin: false },
       "/fonts/": { target: API_TARGET, changeOrigin: false },
       "^/(privacy|terms)(?:[/?]|$)": { target: API_TARGET, changeOrigin: false },
       "/og.png": { target: API_TARGET, changeOrigin: false },
