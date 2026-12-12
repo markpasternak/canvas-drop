@@ -55,6 +55,7 @@ import {
   inspectProject,
   scanProject,
 } from "../lib/project-inspection.js";
+import { confirmedHandoff } from "../lib/publish-handoff.js";
 import { useMe } from "../lib/queries.js";
 import type { SlugStatus } from "../lib/use-slug-availability.js";
 import { useUnsavedChanges } from "../lib/use-unsaved-changes.js";
@@ -673,18 +674,38 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
             canvasId={prepared.canvas.id}
             plannedAudience={audienceLabel}
             onClose={() => setReviewOpen(false)}
-            onPublished={async () => {
+            selectedFile={target || undefined}
+            onPublished={async (published) => {
               const outcome = await applyCreateAudience(
                 prepared.canvas.id,
                 audience,
                 api.updateSettings,
               );
+              const { url, action } = await confirmedHandoff(
+                prepared.canvas.id,
+                prepared.canvas.url,
+                outcome.kind === "failed",
+                audience.choice === "public"
+                  ? "public_link"
+                  : audience.choice === "workspace"
+                    ? "whole_org"
+                    : "private",
+                target,
+                published.versionId,
+              );
               setRevealed({
                 id: prepared.canvas.id,
-                url: prepared.canvas.url,
+                url,
+                action,
+                file: target,
                 apiKey: prepared.canvas.apiKey ?? "",
-                audience: outcome.kind === "failed" ? "Sharing needs verification" : audienceLabel,
-                shareFailed: outcome.kind === "failed",
+                audience:
+                  action === "check"
+                    ? "Sharing needs verification"
+                    : action === "copy" && audience.choice === "private"
+                      ? "Shared with people or teams on the access list"
+                      : audienceLabel,
+                shareFailed: action === "check",
               });
             }}
           />

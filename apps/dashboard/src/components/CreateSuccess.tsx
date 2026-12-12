@@ -1,6 +1,8 @@
 import { ArrowSquareOut, CheckCircle } from "@phosphor-icons/react";
+import type { LinkAction } from "../lib/publish-handoff.js";
 import { Button } from "./Button.js";
 import { CodeBox } from "./CodeBox.js";
+import { CopyButton } from "./CopyButton.js";
 import { InlineNotice, PageHeader } from "./Surface.js";
 
 export interface PublishedCanvasResult {
@@ -9,6 +11,8 @@ export interface PublishedCanvasResult {
   apiKey: string;
   audience: string;
   shareFailed: boolean;
+  action?: LinkAction;
+  file?: string;
 }
 
 /** Key stays in this mounted result only. Opening the canvas or Share in a new
@@ -31,9 +35,31 @@ export function CreateSuccess({
         </InlineNotice>
       )}
       <div className="space-y-4">
-        <CodeBox value={result.url} copy copyLabel="Copy link" copyToast="Canvas link copied" />
+        {result.file && <p className="text-sm break-all">File link · {result.file}</p>}
+        <p className="break-all font-mono text-sm">{result.url}</p>
         <div className="flex flex-wrap items-center gap-5 text-sm">
-          <Button onClick={onDone}>{result.shareFailed ? "Check sharing" : "Manage canvas"}</Button>
+          {result.action === "copy" && (
+            <CopyButton
+              value={result.url}
+              label="Copy link"
+              toastMessage="Canvas link copied"
+              className="min-h-11 bg-accent px-4 text-sm text-accent-fg hover:bg-accent/90 hover:text-accent-fg"
+            />
+          )}
+          {result.action === "add" && (
+            <a
+              href={`/canvases/${result.id}/share#people`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center gap-2 rounded-md bg-accent px-4 font-medium text-accent-fg"
+            >
+              Add a teammate
+              <ArrowSquareOut size={16} aria-label="in a new tab" />
+            </a>
+          )}
+          <Button variant={result.shareFailed ? "primary" : "secondary"} onClick={onDone}>
+            {result.shareFailed ? "Check sharing" : "Manage canvas"}
+          </Button>
           <a
             href={result.url}
             target="_blank"
@@ -42,14 +68,16 @@ export function CreateSuccess({
           >
             Open live canvas <ArrowSquareOut size={16} aria-label="in a new tab" />
           </a>
-          <a
-            href={`/canvases/${result.id}/share`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 text-muted hover:text-fg"
-          >
-            Manage sharing <ArrowSquareOut size={16} aria-label="in a new tab" />
-          </a>
+          {result.action === "copy" && (
+            <a
+              href={`/canvases/${result.id}/share`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 text-muted hover:text-fg"
+            >
+              Manage sharing <ArrowSquareOut size={16} aria-label="in a new tab" />
+            </a>
+          )}
         </div>
       </div>
       {result.apiKey && (

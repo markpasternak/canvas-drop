@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { ApiError, api, type Canvas, type DraftView } from "../lib/api.js";
+import { ApiError, api, type Canvas, type DraftView, type PublishResult } from "../lib/api.js";
 import { formatBytes } from "../lib/format.js";
 import { usePublishDraft } from "../lib/mutations.js";
+import { fileAddress } from "../lib/publish-handoff.js";
 import { useMe } from "../lib/queries.js";
 import { Button } from "./Button.js";
 import { CanvasAudience } from "./CanvasAudience.js";
@@ -24,6 +25,8 @@ function fingerprint({ canvas, draft }: Review) {
     draft.files
       .map(({ path, hash, size, mime }) => [path, hash, size, mime] as const)
       .sort(([a], [b]) => a.localeCompare(b)),
+    canvas.title,
+    canvas.url,
     canvas.currentVersionId,
     canvas.status,
     canvas.access,
@@ -43,10 +46,12 @@ export function PublishReviewDialog({
   onClose,
   onPublished,
   plannedAudience,
+  selectedFile,
 }: {
   canvasId: string;
   onClose: () => void;
-  onPublished?: () => void | Promise<void>;
+  onPublished?: (result: PublishResult) => void | Promise<void>;
+  selectedFile?: string;
   /** Creation-only: the selected audience will be applied after the first publish. */
   plannedAudience?: string;
 }) {
@@ -74,9 +79,12 @@ export function PublishReviewDialog({
     !!plannedAudience &&
     !!review &&
     (review.canvas.currentVersionId !== null || review.canvas.access !== "private");
+  const fileMissing =
+    !!selectedFile && !!review && !review.draft.files.some((f) => f.path === selectedFile);
   const canPublish =
     !!review &&
     !creationChanged &&
+    !fileMissing &&
     review.canvas.status === "active" &&
     review.draft.files.length > 0;
 
@@ -95,7 +103,7 @@ export function PublishReviewDialog({
       }
       const result = await publish.mutateAsync();
       toast(`Published version ${result.version}`);
-      await onPublished?.();
+      await onPublished?.(result);
       onClose();
     } catch (err) {
       setError(err instanceof ApiError ? err.hint : "The server response did not arrive.");
@@ -139,7 +147,24 @@ export function PublishReviewDialog({
         )}
         {review && (
           <>
-            <div className="border-y border-border py-3">
+            <div className="space-y-1 border-y border-border py-3">
+              <h3 className="text-base font-semibold break-words">
+                {review.canvas.title || review.canvas.slug}
+              </h3>
+              <p className="text-xs text-muted">
+                Destination ·{" "}
+                {review.canvas.orgId
+                  ? (me?.orgs?.find((o) => o.id === review.canvas.orgId)?.name ?? "Workspace")
+                  : "Personal"}
+              </p>
+              <p className="break-all font-mono text-xs">
+                {fileAddress(review.canvas.url, selectedFile)}
+              </p>
+              {fileMissing && (
+                <p role="alert" className="text-warning text-sm">
+                  Your selected file was removed. Return to the draft to choose another file.
+                </p>
+              )}
               <p className="text-sm font-medium text-fg">
                 {review.draft.files.length} {review.draft.files.length === 1 ? "file" : "files"} ·{" "}
                 {formatBytes(review.draft.files.reduce((total, file) => total + file.size, 0))}
@@ -149,7 +174,10 @@ export function PublishReviewDialog({
                   Home page: <code className="break-all">{review.draft.entry.path}</code>
                 </p>
               )}
-              {review.draft.entry?.path === null && (
+              {selectedFile && (
+                <p className="text-sm break-all">The shared link opens {selectedFile} directly.</p>
+              )}
+              {!selectedFile && review.draft.entry?.path === null && (
                 <p className="mt-1 text-xs text-warning">
                   No home page is selected. Add index.html or keep a single HTML file so the canvas
                   link opens a page.
