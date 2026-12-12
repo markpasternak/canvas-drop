@@ -166,6 +166,8 @@ export interface CodeEditorProps {
   onChange: (next: string) => void;
   /** ⌘S / Ctrl+S — flush the autosave immediately instead of the browser save dialog. */
   onSave?: () => void;
+  cursors?: Map<string, import("../lib/editor-workspace.js").Cursor>;
+  jump?: { line: number };
 }
 
 /**
@@ -181,8 +183,11 @@ export function CodeEditor({
   label,
   onChange,
   onSave,
+  cursors,
+  jump,
 }: CodeEditorProps) {
   const helpId = useId();
+  const liveView = useRef<EditorView | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -224,8 +229,57 @@ export function CodeEditor({
       ],
     });
     const view = new EditorView({ state, parent: host.current });
-    return () => view.destroy();
-  }, [path, readOnly, helpId, label]);
+    liveView.current = view;
+    const saved = cursors?.get(path);
+    let top = saved?.top ?? 0,
+      offset = saved?.offset ?? 0;
+    const trackScroll = () => {
+      if (view.scrollDOM.clientHeight > 0) {
+        const y = view.scrollDOM.scrollTop;
+        const block = view.lineBlockAtHeight(y);
+        // Scroll positions in pixels drift as CodeMirror measures wrapped lines.
+        top = block.from;
+        offset = block.top - y;
+      }
+    };
+    view.scrollDOM.addEventListener("scroll", trackScroll, { passive: true });
+    let frame = 0;
+    if (saved) {
+      view.dispatch({ selection: { anchor: Math.min(view.state.doc.length, saved.anchor) } });
+      frame = requestAnimationFrame(() => {
+        view.dispatch({
+          effects: EditorView.scrollIntoView(Math.min(view.state.doc.length, saved.top), {
+            y: "start",
+            yMargin: saved.offset ?? 0,
+          }),
+        });
+      });
+    }
+    return () => {
+      cancelAnimationFrame(frame);
+      view.scrollDOM.removeEventListener("scroll", trackScroll);
+      cursors?.set(path, { anchor: view.state.selection.main.head, top, offset });
+      liveView.current = null;
+      view.destroy();
+    };
+  }, [path, readOnly, helpId, label, cursors]);
+  useEffect(() => {
+    const view = liveView.current;
+    if (!view || !jump) return;
+    let frame = requestAnimationFrame(() => {
+      view.focus();
+      const line = view.state.doc.line(Math.max(1, Math.min(jump.line, view.state.doc.lines)));
+      view.dispatch({
+        selection: { anchor: line.from },
+        effects: EditorView.scrollIntoView(line.from, { y: "center" }),
+      });
+      frame = requestAnimationFrame(() => {
+        if (view.state.selection.main.head === line.from)
+          view.dispatch({ effects: EditorView.scrollIntoView(line.from, { y: "center" }) });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jump]);
 
   return (
     <>

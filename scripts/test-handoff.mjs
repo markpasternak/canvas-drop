@@ -308,6 +308,11 @@ async function editorWidths(page, run, example) {
   await page.goto(`${run.dashboard}/canvases/${example.id}/editor`);
   const button = (name) => page.getByRole("button", { name, exact: true });
   await button("Review and publish").waitFor();
+  await page.waitForFunction(() => document.querySelector(".cm-scroller")?.clientHeight > 250);
+  assert.ok(
+    await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1),
+    "scroll inside the editor, keeping the toolbar visible",
+  );
   const lines = page.locator(".cm-content .cm-line");
   await lines.nth(4).waitFor();
   await page.evaluate(() => document.fonts.ready);
@@ -318,6 +323,16 @@ async function editorWidths(page, run, example) {
     }),
   );
   assert.equal(pos.length, 5);
+  assert.ok(pos[0][0] < 240, "Editor chrome should leave room for the source on a phone");
+  await page.keyboard.press("Control+Shift+f");
+  const query = page.getByRole("searchbox", { name: "Search draft" });
+  await query.fill("Capacity 124");
+  await query.press("Enter");
+  await page.getByRole("button", { name: /index.html · Line 5/ }).click();
+  await page.locator(".cm-focused").waitFor();
+  await page.keyboard.press("Control+p");
+  await query.waitFor();
+  await page.keyboard.press("Escape");
   assert.ok(
     pos.every(([top, bottom]) => top >= 0 && bottom <= 844 && bottom > top),
     JSON.stringify(pos),
@@ -341,7 +356,7 @@ async function editorWidths(page, run, example) {
         .getByRole("group", { name: "Editor panes" })
         .getByRole("button", { name: "Files", exact: true })
         .click();
-      await button("Source").click();
+      await button("Code").click();
     }
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -355,7 +370,7 @@ async function previewCheck(page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page
     .getByRole("group", { name: "Editor panes" })
-    .getByRole("button", { name: "Preview" })
+    .getByRole("button", { name: "Site" })
     .click();
   const frame = page.locator('iframe[title="Draft preview"]:visible');
   await frame.waitFor();

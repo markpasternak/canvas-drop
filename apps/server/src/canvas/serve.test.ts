@@ -73,7 +73,21 @@ describe("serveCanvas (integration)", () => {
   let dir: string;
   let storage: StorageDriver;
 
+  // Header-only assertions do not drain Hono response bodies. Explicitly
+  // cancel those local blob streams before the test removes its storage.
+  const responses: Response[] = [];
+  function makeApp() {
+    const app = new Hono<AppEnv>();
+    app.use("*", async (c, next) => {
+      await next();
+      responses.push(c.res);
+    });
+    return app;
+  }
   afterEach(async () => {
+    for (const response of responses.splice(0)) {
+      if (!response.bodyUsed) await response.body?.cancel();
+    }
     await client?.close();
     if (dir) await rm(dir, { recursive: true, force: true });
   });
@@ -140,7 +154,7 @@ describe("serveCanvas (integration)", () => {
     const updated = (await canvases.findById(cv.id)) as Canvas;
     const usage = usageEventsRepository(client);
 
-    const app = new Hono<AppEnv>();
+    const app = makeApp();
     app.use("*", async (c, next) => {
       c.set("canvas", updated);
       c.set("publicLinkEnabled", true);
@@ -299,7 +313,7 @@ describe("serveCanvas (integration)", () => {
     await canvasesRepository(client).updateSettings(canvas.id, { sharedExpiresAt: null });
     // Re-serve with a fresh middleware bound to the updated row.
     const updated = (await canvasesRepository(client).findById(canvas.id)) as Canvas;
-    const app2 = new Hono<AppEnv>();
+    const app2 = makeApp();
     app2.use("*", async (c, next) => {
       c.set("canvas", updated);
       c.set("publicLinkEnabled", true);
@@ -501,7 +515,7 @@ describe("serveCanvas (integration)", () => {
     await canvases.setCurrentVersion(cv.id, v.id);
     const updated = (await canvases.findById(cv.id)) as Canvas;
 
-    const app = new Hono<AppEnv>();
+    const app = makeApp();
     app.use("*", async (c, next) => {
       c.set("canvas", updated);
       await next();
@@ -517,7 +531,7 @@ describe("serveCanvas (integration)", () => {
     storage = new LocalDriver(dir);
     const versions = versionsRepository(client);
     const cv = { slug: "s", currentVersionId: null } as Canvas;
-    const app = new Hono<AppEnv>();
+    const app = makeApp();
     app.use("*", async (c, next) => {
       c.set("canvas", cv);
       await next();
@@ -588,7 +602,7 @@ describe("serveCanvas (integration)", () => {
       const log = { warn: (obj: unknown) => warned.push(obj) } as unknown as Parameters<
         typeof serveCanvas
       >[0]["log"];
-      const app = new Hono<AppEnv>();
+      const app = makeApp();
       app.use("*", async (c, next) => {
         c.set("canvas", canvas);
         c.set("user", owner);
@@ -615,7 +629,7 @@ describe("serveCanvas (integration)", () => {
 
     it("records an anonymous view for a public-link visitor (U11)", async () => {
       const { canvas, usage, versions } = await setup();
-      const app = new Hono<AppEnv>();
+      const app = makeApp();
       app.use("*", async (c, next) => {
         c.set("canvas", canvas);
         // An anonymous public visitor (the U7 carve-out set this principal).

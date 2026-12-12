@@ -5,6 +5,7 @@ import { pinChange } from "../canvas/pins.js";
 import { accessRoleSchema } from "../canvas/role.js";
 import { searchShape } from "../canvas/search.js";
 import { MAX_SLUG_ALIASES } from "../canvas/slug-aliases.js";
+import { searchDraftInput } from "../draft/search.js";
 import { restoreFileShape } from "../draft/service.js";
 import { draftImportRequest } from "../upload/draft-import.js";
 import { partOperation } from "../upload/parts.js";
@@ -749,8 +750,8 @@ const descriptors = {
   get_draft: {
     annotations: add,
     description:
-      "List draft paths, hashes and dirty state. Creates a draft from live files on first use. Read with read_draft_file, edit via import_draft or write_draft_file, publish separately.",
-    inputSchema: z.object({ id: z.string() }),
+      "List draft paths, hashes and dirty state. Creates a draft from live files on first use. For text matches use search.query, then pass nextOffset as search.offset with the same search.revision. Restart if changed. Read with read_draft_file, edit via import_draft or write_draft_file, publish separately.",
+    inputSchema: z.object({ id: z.string(), search: searchDraftInput.optional() }),
   },
   read_draft_file: {
     annotations: read,

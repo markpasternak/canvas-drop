@@ -178,6 +178,26 @@ try {
     assert.equal(imported.added, 3);
   }
   record("Append three draft files");
+  // Independent search from a project ID. The older server needed one call per
+  // file to find all occurrences. Include no source, excerpts or keys in output.
+  const query = "const chart17=";
+  if (baseline) {
+    const manifest = await call("get_draft", { id });
+    const matches = [];
+    for (const file of manifest.files) {
+      const current = await call("read_draft_file", { id, path: file.path });
+      if (current.content.includes(query)) matches.push(file.path);
+    }
+    assert.deepEqual(matches, [path]);
+  } else {
+    const result = await call("get_draft", { id, search: { query } });
+    assert.equal(result.nextOffset, null);
+    assert.equal(result.failed, 0);
+    assert.equal(result.limited, false);
+    assert.equal(result.hits.length, 1);
+    assert.equal(result.hits[0].path, path);
+  }
+  record("Find text in 51 draft files");
   // Check that both workflows really wrote the requested bytes. These fixture
   // checks and the initial deployment are excluded from the recorded tasks.
   const published = await call("get_canvas_file", { id, path });

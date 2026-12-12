@@ -1095,6 +1095,7 @@ export interface AdminActivityQuery {
   q?: string;
   actor?: string;
   canvasId?: string;
+  connectionId?: string;
   action?: string;
   since?: number;
   until?: number;
@@ -1916,6 +1917,28 @@ export const api = {
     }),
 
   // --- In-browser editor / draft (M5) ---
+  searchDraft: (
+    id: string,
+    input: { query: string; offset?: number; revision?: number; excludePath?: string },
+    signal: AbortSignal,
+  ) =>
+    request<
+      | { changed: true }
+      | {
+          changed: false;
+          hits: import("../../../../packages/shared/src/canvas/draft-text.js").LineMatch[];
+          failed: number;
+          limited: boolean;
+          nextOffset: number | null;
+          revision: number;
+          total: number;
+        }
+    >(`/api/canvases/${id}/draft/search`, {
+      method: "POST",
+      body: JSON.stringify(input),
+      headers: { "Content-Type": "application/json" },
+      signal,
+    }),
   getDraft: (id: string) => request<DraftView>(`/api/canvases/${id}/draft`),
 
   /**

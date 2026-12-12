@@ -44,6 +44,7 @@ Use `list_pins` and `update_pin` only for the caller's own shortcuts.
 ## Short MCP workflows
 
 - Use `get_canvas` with `ref` (slug, alias or local URL) and `view: "brief"` for managed projects. Use `list_canvases` with `view: "brief"` to find project IDs and links by query, role or status.
+- Find draft text with `get_draft` and `search: {query}`. Continue using `nextOffset` as `search.offset` with the same `search.revision`. Restart if `changed`. Check `failed` and `limited` before reporting completeness.
 - For MCP-only creation, pass `includeDeployKey: false` to `create_canvas`. This keeps the deploy credential out of the result. Check `whoami.uploadLimits` for the instance limits.
 - For a live change the user requested, use `get_canvas_file` with `id` and `path`. `metadataOnly: true` omits bytes. To browse a folder, omit `path` and supply `prefix`, `offset` and `limit`.
 - Send only the changed files with `publish_changes`, using `id`, `files: [{path,content,encoding?}]` and `expectedPublicationToken` from the reviewed live state. It publishes immediately to the existing audience, preserving omitted files. For retries use the same `releaseId`, if supplied. Review conflicts before retrying.

@@ -123,6 +123,11 @@ with `ref` and `view: "brief"`. For managed projects, `list_canvases` with
 `view: "brief"` returns IDs, roles, publication state, publication tokens and
 links. Use `search_canvases` across managed projects, Shared and Gallery.
 
+Find text in editable draft files with `get_draft` and
+`search: {query}`. Continue using `search.offset` from `nextOffset` and the
+same `search.revision`. Restart if `changed`. A nonzero `failed` or a true
+`limited` means partial results. Read the file and its hash before editing.
+
 For a new project, use `create_canvas` with `includeDeployKey: false` to keep
 credentials out of the conversation. The default still returns the key once.
 For a draft, send `import_draft` with `id` and

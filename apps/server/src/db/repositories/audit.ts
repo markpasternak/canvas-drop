@@ -28,6 +28,7 @@ export interface AuditQuery {
   actions: readonly string[];
   actor?: string;
   canvasId?: string;
+  connectionId?: string;
   q?: string;
   since?: number;
   until?: number;
@@ -69,6 +70,7 @@ export const CANVAS_AUDIT_ACTIONS = [
   "deploy",
   "connection_grant_attach",
   "connection_grant_detach",
+  "connection_public_policy_update",
   "pending_invitation_cancel",
 ] as const;
 
@@ -97,6 +99,23 @@ export function auditRepository(client: DbClient) {
         );
       }
       if (query.canvasId) filters.push(and(isCanvas, eq(t.targetId, query.canvasId)));
+      if (query.connectionId) {
+        // Profile operations target the connection. Grants target a canvas instead.
+        filters.push(
+          or(
+            and(eq(t.targetType, "connection_profile"), eq(t.targetId, query.connectionId)),
+            and(
+              isCanvas,
+              inArray(t.action, [
+                "connection_grant_attach",
+                "connection_grant_detach",
+                "connection_public_policy_update",
+              ]),
+              sql`${t.meta} ->> 'connectionId' = ${query.connectionId}`,
+            ),
+          ),
+        );
+      }
       if (query.since !== undefined) filters.push(gte(t.createdAt, query.since));
       if (query.until !== undefined) filters.push(lt(t.createdAt, query.until));
       if (query.q) {

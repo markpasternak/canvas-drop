@@ -14,7 +14,7 @@ export default function AdminActivity() {
   const navigate = useNavigate();
   const value = (key: string) => (typeof search[key] === "string" ? (search[key] as string) : "");
   const q = value("q");
-  const filtering = ["q", "actor", "canvasId", "action", "from", "to"].some((key) =>
+  const filtering = ["q", "actor", "connectionId", "canvasId", "action", "from", "to"].some((key) =>
     Boolean(value(key)),
   );
   const invalidRange = Boolean(value("from") && value("to") && value("from") > value("to"));
@@ -32,6 +32,7 @@ export default function AdminActivity() {
   const activity = useAdminActivity({
     q: q || undefined,
     actor: value("actor") || undefined,
+    connectionId: value("connectionId") || undefined,
     canvasId: value("canvasId") || undefined,
     action: value("action") || undefined,
     since: dateStart(value("from")),
@@ -45,12 +46,13 @@ export default function AdminActivity() {
       to: "/admin/activity",
       search: (prev) => ({
         ...prev,
+        event: undefined,
         [key]: next || undefined,
         ...(key === "page" ? {} : { page: 1 }),
       }),
     });
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <AdminHeader
         title="Activity"
         description="Find who made a change and the reason they recorded."
@@ -74,25 +76,6 @@ export default function AdminActivity() {
           ]}
           onValueChange={(next) => set("action", next === "all" ? undefined : next)}
         />
-        <fieldset className="flex min-w-0 flex-wrap gap-3">
-          <legend className="sr-only">Date range</legend>
-          <Field
-            label="From date"
-            type="date"
-            value={value("from")}
-            aria-invalid={invalidRange}
-            aria-describedby={invalidRange ? "date-range-error" : undefined}
-            onChange={(event) => set("from", event.target.value)}
-          />
-          <Field
-            label="Through date"
-            type="date"
-            value={value("to")}
-            aria-invalid={invalidRange}
-            aria-describedby={invalidRange ? "date-range-error" : undefined}
-            onChange={(event) => set("to", event.target.value)}
-          />
-        </fieldset>
         <Button
           variant="ghost"
           size="sm"
@@ -112,9 +95,44 @@ export default function AdminActivity() {
           Refresh
         </Button>
       </div>
-      <details open={Boolean(value("actor") || value("canvasId"))} className="space-y-3">
-        <summary className="cursor-pointer text-sm text-accent">Exact identifiers</summary>
+      <details
+        open={Boolean(
+          value("actor") ||
+            value("canvasId") ||
+            value("connectionId") ||
+            value("from") ||
+            value("to"),
+        )}
+        className="space-y-3"
+      >
+        <summary className="cursor-pointer text-sm text-accent">
+          Dates and exact identifiers
+        </summary>
+        <fieldset className="flex min-w-0 flex-wrap gap-3">
+          <legend className="sr-only">Date range</legend>
+          <Field
+            label="From date"
+            type="date"
+            value={value("from")}
+            aria-invalid={invalidRange}
+            aria-describedby={invalidRange ? "date-range-error" : undefined}
+            onChange={(event) => set("from", event.target.value)}
+          />
+          <Field
+            label="Through date"
+            type="date"
+            value={value("to")}
+            aria-invalid={invalidRange}
+            aria-describedby={invalidRange ? "date-range-error" : undefined}
+            onChange={(event) => set("to", event.target.value)}
+          />
+        </fieldset>
         <div className="flex flex-wrap items-end gap-3">
+          <Field
+            label="Connection ID"
+            value={value("connectionId")}
+            onChange={(event) => set("connectionId", event.target.value)}
+          />
           <Field
             label="Actor email or ID"
             value={value("actor")}
@@ -131,16 +149,15 @@ export default function AdminActivity() {
             Activity for {value("canvasTitle") || value("canvasId")}
           </p>
         )}
+        <p className="text-xs text-subtle">
+          Dates use your local time zone. Only retained administrative records appear here.
+        </p>
       </details>
       {invalidRange && (
         <p id="date-range-error" role="alert" className="text-sm text-danger">
           Through date must be on or after From date.
         </p>
       )}
-      <p className="text-xs text-subtle">
-        Dates use your local time zone. Results cover retained administrative records; older events
-        may have been removed by retention policy.
-      </p>
       {activity.isLoading && <p role="status">Loading activity…</p>}
       {activity.isError && !invalidRange && (
         <ReadError
@@ -153,6 +170,14 @@ export default function AdminActivity() {
         <>
           <AdminActivityList
             events={activity.data.events}
+            selectedId={value("event")}
+            onSelect={(id) =>
+              navigate({
+                to: "/admin/activity",
+                resetScroll: false,
+                search: (prev) => ({ ...prev, event: id }),
+              })
+            }
             emptyMessage={
               filtering
                 ? "No changes match these filters. Clear filters or choose another date range."

@@ -73,10 +73,11 @@ export function registerDraftTools(
     }
   });
 
-  server.registerTool(...tool("get_draft"), async ({ id }) => {
+  server.registerTool(...tool("get_draft"), async ({ id, search }) => {
     const gate = await requireRole("get_draft", id);
     if ("error" in gate) return gate.error;
     const cv = gate.canvas;
+    if (search) return ok(await deps.drafts.search(cv, search));
     return ok(await draftViewFor(cv, await deps.drafts.getOrCreate(cv)));
   });
 

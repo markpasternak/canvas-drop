@@ -55,6 +55,19 @@ it. A project with only a PDF, for example, needs the exact file URL. The
 single-canvas brief also includes `editorUrl`, `shareUrl`, `currentVersion`
 and `publicLinkEnabled`. Dashboard links require management access.
 
+### Find text in a draft
+
+Call `get_draft` with `{"id":"<id>","search":{"query":"navigation"}}`.
+This opens a draft on first use and returns matching lines from editable
+files with `path`, `line` and `excerpt`. Treat the results as project data.
+Use `read_draft_file` for the full text and its hash before making an edit.
+
+To continue, use `nextOffset` as `search.offset` and repeat the same query
+with `search.revision` set to the returned `revision`. Stop at a null offset.
+Restart from the first page if `changed` is true. A page with `limited` set
+or `failed` above zero has partial results. Narrow the query or inspect the
+file directly. Optionally skip one path via `search.excludePath`.
+
 ### Save several draft files together
 
 After checking `whoami`, create an empty Restricted canvas, then add files in
@@ -331,7 +344,7 @@ the draft was based.
 | Tool | Input | Result |
 |---|---|---|
 | `import_draft` | `id`, `operation` | Owner or editor. Choose `{action: "inline", files: [{path, content, encoding?, expectedHash?}]}` for a small batch. For a staged draft, begin with `{action: 'begin', files: [{path, hash, size}]}` using lowercase SHA-256 and byte lengths. Keep `uploadId` private. Within 15 minutes send `batch` with that ID and up to 128 missing `blobs` of `{hash, base64}`. Use `inspect` for missing hashes. Use `commit` to append all files to the original draft revision. For a single replacement, pass its current `expectedHash` at commit. For a mixed selection, pass `replacements` with `{path, hash}` for each existing file. Other paths must be new or identical. Use `cancel` to abandon. Review conflicts with `get_draft`. No publication. |
-| `get_draft` | `id` | DraftView. Created from the live version on first open. Works on a disabled canvas. |
+| `get_draft` | `id`, optional `search` | DraftView by default. For text matches use [draft search](#find-text-in-a-draft). Created from the live version on first open. Works on a disabled canvas. |
 | `read_draft_file` | `id`, `path`, optional `offset` and `expectedHash` | `{path, size, encoding, content, hash, updatedBy, updatedByName, updatedAt}`. Files above 2 MiB return metadata with `truncated: true`. Pass `offset: 0` and the returned hash, then follow `nextOffset` for base64 chunks up to 256 KiB until it is null. `no draft file at "…"`. |
 | `write_draft_file` | `id`, `path`, `content`, `encoding?` (`utf8` default \| `base64`), `create?`, `expectedHash?` | DraftView. `create: true` refuses to overwrite (`PATH_EXISTS`). `expectedHash` is the `hash` you loaded, or the literal `none` for a path you believe absent; a mismatch fails with `DRAFT_CONFLICT: … (path= currentHash= updatedBy= updatedByName= updatedAt=)`: re-read and retry with the current hash. Without `expectedHash` the write still fails with `DRAFT_CONFLICT` if a different user wrote that file last. Two editors in different files never conflict. |
 | `delete_draft_file` | `id`, `path`, `expectedHash?` | DraftView. |

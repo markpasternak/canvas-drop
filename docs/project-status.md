@@ -1,5 +1,7 @@
 # Project status
 
+[Editor, assets and administration](plans/2026-12-12-011-feat-editor-and-assets-plan.md) tracks [#189](https://github.com/markpasternak/canvas-drop/issues/189). [Verification and implementation notes](solutions/2026-12-12-editor-and-assets.md) follow each unit.
+
 The [team tools homepage](plans/2026-12-12-010-feat-team-tools-homepage-plan.md)
 leads with a sample roadmap, the people who can see it and a stable link.
 The walkthrough covers supported files and recordings, followed by access,

@@ -19,6 +19,7 @@ import type { CanvasesRepository } from "../db/repositories/canvases.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { DeployError, DraftConflictError } from "../deploy/errors.js";
 import { injectOnPageEditor } from "../draft/onpage.js";
+import { searchDraftInput } from "../draft/search.js";
 import type { DraftService } from "../draft/service.js";
 import { restoreFileSchema } from "../draft/service.js";
 import { requireSameOrigin } from "../http/same-origin.js";
@@ -122,6 +123,15 @@ export function draftApiRoutes(deps: DraftApiDeps) {
     return viewOf(c, cv, draft);
   });
 
+  app.post("/:id/draft/search", sameOrigin, bodyLimit({ maxSize: 4096 }), async (c) => {
+    const cv = await managedCanvas(c);
+    if (!cv) return c.json({ error: "not_found" }, 404);
+    const input = searchDraftInput.safeParse(await c.req.json().catch(() => null));
+    if (!input.success)
+      return c.json({ code: "INVALID_REQUEST", message: "Enter up to 256 characters." }, 400);
+    c.header("Cache-Control", "no-store");
+    return c.json(await deps.drafts.search(cv, input.data, c.req.raw.signal));
+  });
   app.put("/:id/draft/import/part", sameOrigin, partBodyLimit, async (c) => {
     const cv = await mutableCanvas(c);
     if (cv instanceof Response) return cv;
