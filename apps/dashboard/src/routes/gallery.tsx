@@ -21,7 +21,7 @@ import { TagFilter } from "../components/TagFilter.js";
 import { GALLERY_PAGE_SIZE, type GalleryItem } from "../lib/api.js";
 import { useClipboardCopy } from "../lib/clipboard.js";
 import { type GalleryView, persistGalleryView, resolveGalleryView } from "../lib/gallery-view.js";
-import { useGallery, useGalleryFacets } from "../lib/queries.js";
+import { useGallery, useGalleryFacets, useMe } from "../lib/queries.js";
 import { useDebouncedUrlSearch } from "../lib/use-debounced-url-search.js";
 import { usePagination } from "../lib/use-pagination.js";
 import type { GallerySearch } from "../router.js";
@@ -62,7 +62,6 @@ function GalleryActions({
         </Button>
       )}
       <ActionMenu label={`More actions for ${galleryTitle(item)}`}>
-        <PinMenuItem id={item.id} />
         <ActionMenuItem
           href={item.url}
           target="_blank"
@@ -77,6 +76,7 @@ function GalleryActions({
         >
           Copy link
         </ActionMenuItem>
+        <PinMenuItem id={item.id} />
       </ActionMenu>
     </>
   );
@@ -84,6 +84,16 @@ function GalleryActions({
 
 /** The owner avatar + name strip — the gallery-only footer that surfaces who shared
  *  the canvas (the owner cards surface lifecycle actions instead). */
+function GalleryOwner({ item }: { item: GalleryItem }) {
+  const me = useMe();
+  return (
+    <>
+      {item.owner.name}
+      {me.data?.id && me.data.id === item.owner.id ? " (you)" : ""}
+    </>
+  );
+}
+
 function OwnerStrip({ item }: { item: GalleryItem }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -97,7 +107,9 @@ function OwnerStrip({ item }: { item: GalleryItem }) {
       ) : (
         <span className="size-5 shrink-0 rounded-full bg-surface-sunken" aria-hidden />
       )}
-      <span className="truncate text-xs text-muted">{item.owner.name}</span>
+      <span className="truncate text-xs text-muted">
+        <GalleryOwner item={item} />
+      </span>
     </div>
   );
 }
@@ -186,7 +198,11 @@ function GalleryRow({ item }: { item: GalleryItem }) {
           </a>
         }
         badges={item.templatable ? <Badge tone="accent">Template</Badge> : undefined}
-        meta={<span className="truncate">by {item.owner.name}</span>}
+        meta={
+          <span className="truncate">
+            by <GalleryOwner item={item} />
+          </span>
+        }
         description={item.description}
         tags={item.tags.length > 0 ? <GalleryRowTags item={item} onTag={onTag} /> : undefined}
         actions={<GalleryActions item={item} onClone={() => setCloneOpen(true)} copy={copy} />}

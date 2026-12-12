@@ -38,7 +38,7 @@ export interface SearchCanvas {
   id: string;
   slug: string;
   title: string;
-  url: string;
+  url: string | null;
   relationship: "owner" | "editor" | "direct" | "team" | "organization" | "gallery";
   manage: boolean;
   canClone: boolean;
@@ -749,6 +749,30 @@ export class ApiError extends Error {
   }
 }
 
+// A document can belong to only one signed-in identity. This is a stale
+// request precondition, never authentication. The gateway supplies identity.
+type WorkspaceSession = {
+  accountId: string;
+  locked: () => boolean;
+  pause: (force: boolean) => boolean;
+};
+let workspace: WorkspaceSession | undefined;
+export function bindWorkspaceSession(session: WorkspaceSession) {
+  workspace = session;
+  return () => {
+    if (workspace === session) workspace = undefined;
+  };
+}
+function sessionHeaders(path: string, method = "GET"): Record<string, string> {
+  if (!workspace || !path.startsWith("/api/") || path === "/api/me") return {};
+  if (workspace.locked() && method !== "GET")
+    throw new ApiError("account_changed", "Session changed", undefined, 409);
+  return { "X-Expected-Account": workspace.accountId };
+}
+function handleAuthExpiry() {
+  if (!workspace?.pause(false)) onAuthExpired();
+}
+
 /** Redirect the whole page to login. Idempotent + overridable in tests. */
 let redirecting = false;
 let onAuthExpired = () => {
@@ -829,6 +853,8 @@ function xhrUpload<T>(
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, path);
+    for (const [key, value] of Object.entries(sessionHeaders(path, method)))
+      xhr.setRequestHeader(key, value);
     xhr.withCredentials = true;
     xhr.setRequestHeader("Accept", "application/json");
     if (onProgress) {
@@ -839,7 +865,7 @@ function xhrUpload<T>(
     }
     xhr.onload = () => {
       if (xhr.status === 401) {
-        onAuthExpired();
+        handleAuthExpiry();
         reject(new ApiError("unauthorized", "Session expired", undefined, 401));
         return;
       }
@@ -849,14 +875,14 @@ function xhrUpload<T>(
         // means a proxy served its HTML login page (KTD-8).
         const ct = xhr.getResponseHeader("content-type") ?? "";
         if (!ct.includes("application/json")) {
-          onAuthExpired();
+          handleAuthExpiry();
           reject(new ApiError("unauthorized", "Session expired", undefined, xhr.status));
           return;
         }
         try {
           return resolve(JSON.parse(xhr.responseText) as T);
         } catch {
-          onAuthExpired();
+          handleAuthExpiry();
           reject(new ApiError("unauthorized", "Session expired", undefined, xhr.status));
           return;
         }
@@ -872,22 +898,27 @@ function xhrUpload<T>(
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const account = sessionHeaders(path, init?.method);
   let res: Response;
   try {
     res = await fetch(path, {
       ...init,
       credentials: "include",
-      headers: { Accept: "application/json", ...(init?.headers ?? {}) },
+      headers: { Accept: "application/json", ...(init?.headers ?? {}), ...account },
     });
   } catch (err) {
     throw new ApiError("network_error", err instanceof Error ? err.message : "Network error");
   }
 
   if (isAuthExpiry(res)) {
-    onAuthExpired();
+    handleAuthExpiry();
     throw new ApiError("unauthorized", "Session expired", undefined, res.status);
   }
-  if (!res.ok) throw await parseError(res);
+  if (!res.ok) {
+    const err = await parseError(res);
+    if (err.status === 409 && err.code === "account_changed") workspace?.pause(true);
+    throw err;
+  }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
@@ -1490,11 +1521,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ id, action, accountId }),
     }),
-  searchCanvases: (q: string, offset: number, signal: AbortSignal) => {
+  searchCanvases: (q: string, offset: number, signal: AbortSignal, accountId: string) => {
     const params = new URLSearchParams({ q, limit: "24", offset: String(offset) });
     return request<{ canvases: SearchCanvas[]; offset: number; limit: number; total: number }>(
       `/api/canvases/search?${params}`,
-      { signal, cache: "no-store" },
+      { signal, cache: "no-store", headers: { "X-Expected-Account": accountId } },
     );
   },
   /** Your canvases (plan 005): server-side filter/search/sort + offset paging.
@@ -1758,7 +1789,7 @@ export const api = {
       res.redirected ||
       (res.ok && res.headers.get("content-type")?.includes("text/html"))
     ) {
-      onAuthExpired();
+      handleAuthExpiry();
       throw new ApiError("unauthorized", "Session expired", undefined, res.status);
     }
     if (!res.ok) throw await parseError(res);
@@ -1849,11 +1880,14 @@ export const api = {
   ): Promise<string> => {
     const res = await fetch(`/api/canvases/${id}/draft/file?path=${encodeURIComponent(path)}`, {
       credentials: "include",
-      headers: expectedHash ? { "If-Draft-File-Hash": expectedHash } : undefined,
+      headers: {
+        ...sessionHeaders("/api/canvases"),
+        ...(expectedHash ? { "If-Draft-File-Hash": expectedHash } : {}),
+      },
       signal,
     });
     if (res.status === 401 || res.redirected) {
-      onAuthExpired();
+      handleAuthExpiry();
       throw new ApiError("unauthorized", "Session expired", undefined, res.status);
     }
     if (!res.ok) throw await parseError(res);

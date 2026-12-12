@@ -421,10 +421,11 @@ describe("Your canvases — server-side filters (plan 005)", () => {
     await screen.findByText("Team poll");
 
     await userEvent.type(screen.getByRole("searchbox", { name: "Search your canvases" }), "poll");
-    // "Team poll" is in both states, so wait on the non-match disappearing — that's
-    // the signal the debounced server refetch landed.
-    await waitFor(() => expect(screen.queryByText("Quarterly revenue")).toBeNull());
-    expect(within(rows()).getByText("Team poll")).toBeInTheDocument();
+    // Loading temporarily removes actionable rows. Require the complete next page.
+    await waitFor(() => {
+      expect(screen.queryByText("Quarterly revenue")).toBeNull();
+      expect(within(rows()).getByText("Team poll")).toBeInTheDocument();
+    });
   });
 
   it("composes filters and shows the filtered-empty state with Clear all filters", async () => {

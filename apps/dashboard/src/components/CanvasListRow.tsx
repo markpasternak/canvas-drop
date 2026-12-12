@@ -72,7 +72,7 @@ export function CanvasListRow({
     <li
       data-canvas-item
       className={cn(
-        "cursor-pointer rounded-xl border border-border bg-surface px-4 py-4 shadow-[var(--shadow-panel)] lg:rounded-none lg:border-0 lg:bg-transparent lg:shadow-none lg:hover:bg-surface-raised",
+        "cursor-pointer rounded-xl border border-border bg-surface px-3 py-3 shadow-[var(--shadow-panel)] lg:px-4 lg:py-2 lg:rounded-none lg:border-0 lg:bg-transparent lg:shadow-none lg:hover:bg-surface-raised",
         rowHoverClass,
         selected && "bg-accent-subtle lg:bg-accent-subtle",
       )}
@@ -91,20 +91,20 @@ export function CanvasListRow({
           takes the full width so the trailing actions drop onto their own line instead
           of crushing the title down to a few characters on a phone. At `lg` the block
           shares the row (basis-0 + grow) and the actions sit inline at the end. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-3 sm:gap-x-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-4">
         <div className="flex min-w-0 grow basis-full items-center gap-3 sm:gap-4 lg:basis-0">
           {leading}
           {/* Hero thumbnail (decorative; the name is the affordance). The row thumb is
               too small to legibly overlay a title, so it stays the plain seeded mesh —
               pure background, no baked-in text — the row's own columns carry the labels. */}
-          <div className="aspect-[3/2] w-24 shrink-0 overflow-hidden rounded-md border border-border/60 sm:w-28">
+          <div className="aspect-[3/2] w-16 shrink-0 overflow-hidden rounded-md border border-border/60 sm:w-20">
             <CanvasCover seed={seed} previewUrl={previewUrl} type={type} plain />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               {nameLink}
               {badges && (
-                <span className="flex shrink-0 flex-wrap items-center gap-1">{badges}</span>
+                <span className="flex min-w-0 flex-wrap items-center gap-1">{badges}</span>
               )}
             </div>
             {meta && <div className="mt-0.5 truncate text-xs text-subtle">{meta}</div>}

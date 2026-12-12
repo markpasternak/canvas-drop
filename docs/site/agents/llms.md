@@ -132,7 +132,7 @@ deploy and publish with `NOT_ACTIVE`.
 
 | Group | Tools |
 |---|---|
-| Identity, lists, create (`any`) | `whoami`, `list_canvases`, `list_shared_canvases`, `create_canvas`, `clone_canvas` |
+| Identity, lists, create (`any`) | `whoami`, `list_canvases`, `list_shared_canvases`, `search_canvases`, `list_pins`, `update_pin`, `create_canvas`, `clone_canvas` |
 | Read (`editor`) | `get_canvas`, `list_versions`, `inspect_version`, `get_canvas_file`, `get_canvas_usage`, `list_access`, `explain_access`, `get_link_card`, `search_people` |
 | Deploy (`editor`; publishes live immediately) | `deploy_canvas`, `begin_deploy`, `add_files`, `finalize_deploy` — optional `releaseId` / `expectedPublicationToken` on `deploy_canvas`, `begin_deploy`, `finalize_deploy` coordinate two publishers (see Deploy with a key) |
 | Lifecycle (`editor` unless marked) | `rollback_canvas`, `unpublish_canvas`, `delete_version`, `preview_version_prune`, `prune_versions`, `archive_canvas`, `unarchive_canvas`, `delete_canvas` (owner), `transfer_canvas` (owner) |
@@ -165,8 +165,13 @@ Working notes:
   (case, accent, and whitespace insensitive; multiple words AND). `tags` is
   any-match. `sort` is `updated` (default), `created`, `title`, or `popular` (views
   over the last 30 days). `limit` defaults to 50, max 100. `list_shared_canvases`
-  lists canvases you can open but do not manage: a direct grant, a listed team
-  share, or a listed whole-org share.
+  lists canvases you can open but do not manage through a direct grant, team grant,
+  or listed whole-org share.
+- `search_canvases` takes `q`, `limit` (default 24, max 100) and `offset` across
+  Your canvases, Shared and Gallery. Prefer management when `manage` is true.
+  Otherwise open the live URL. Check `canClone` before calling `clone_canvas`.
+  `list_pins` and `update_pin` (canvas `id` and `action` of `pin`, `unpin`, `up` or
+  `down`) affect only this account's private shortcuts.
 - Draft loop: `write_draft_file`, `delete_draft_file`, and `rename_draft_file` take
   `expectedHash` (the file's current `hash` from `get_draft` / `read_draft_file`,
   or `"none"` for a path you expect absent); a mismatch fails `DRAFT_CONFLICT` with

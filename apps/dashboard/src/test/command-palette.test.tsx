@@ -189,6 +189,43 @@ it("orders and removes personal pins with the keyboard, then shows help when emp
   }
   expect(screen.getByText(/Only you can see your pins/)).toBeVisible();
 });
+it("cancels a late result and closes the old account's command search on a switch", async () => {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  qc.setQueryData(["me"], { id: "u1", email: "a@x" });
+  let release: (response: Response) => void = () => {};
+  let signal: AbortSignal | null | undefined;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      signal = init?.signal;
+      return new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+    }),
+  );
+  renderPalette(false, false, qc);
+  await screen.findByRole("button", { name: "Search workspace" });
+  await userEvent.type(await openPalette(), "orchard");
+  await waitFor(() => expect(signal).toBeTruthy());
+  qc.setQueryData(["me"], { id: "u2", email: "b@x" });
+  await waitFor(() => expect(screen.queryByRole("combobox")).toBeNull());
+  expect(signal?.aborted).toBe(true);
+  release(
+    Response.json({
+      canvases: [canvas({ title: "Secret orchard" })],
+      total: 1,
+      offset: 0,
+      limit: 24,
+    }),
+  );
+  expect(await openPalette()).toHaveValue("");
+  expect(screen.queryByText(/Secret orchard/)).toBeNull();
+  await waitFor(() =>
+    expect(qc.getQueryData(["command-canvases", "u1", "orchard"])).toBeUndefined(),
+  );
+});
 async function openPalette() {
   await userEvent.keyboard("{Meta>}k{/Meta}");
   return screen.findByRole("combobox");

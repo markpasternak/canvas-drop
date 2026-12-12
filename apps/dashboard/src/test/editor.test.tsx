@@ -2,9 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Fragment } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AccountGuard } from "../components/AccountGuard.js";
 import { WorkspacePane } from "../components/Surface.js";
 import { ToastProvider } from "../components/Toast.js";
+import { api, setAuthExpiredHandler } from "../lib/api.js";
 import { keys } from "../lib/queries.js";
 import { ThemeProvider } from "../lib/theme.js";
 import { routeTree } from "../router.js";
@@ -77,7 +80,8 @@ function mockFetch(handlers: Record<string, (init?: RequestInit) => Response | P
   return calls;
 }
 
-function renderEditor() {
+function renderEditor(protectedSession = false) {
+  const Boundary = protectedSession ? AccountGuard : Fragment;
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createRouter({
     routeTree,
@@ -89,10 +93,12 @@ function renderEditor() {
     ...render(
       <ThemeProvider>
         <QueryClientProvider client={qc}>
-          <ToastProvider>
-            {/* biome-ignore lint/suspicious/noExplicitAny: test router instance */}
-            <RouterProvider router={router as any} />
-          </ToastProvider>
+          <Boundary>
+            <ToastProvider>
+              {/* biome-ignore lint/suspicious/noExplicitAny: test router instance */}
+              <RouterProvider router={router as any} />
+            </ToastProvider>
+          </Boundary>
         </QueryClientProvider>
       </ThemeProvider>,
     ),
@@ -121,6 +127,62 @@ const draftView = (over: Partial<Record<string, unknown>> = {}) => ({
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Editor route", () => {
+  it("waits for a verified identity before loading the workspace", async () => {
+    const calls = mockFetch({ "GET /api/me": () => json({}, 503) });
+    renderEditor(true);
+    await screen.findByRole("button", { name: "Try again" });
+    expect(calls.every((c) => c.url === "/api/me")).toBe(true);
+  });
+  it.each(["switch", "blocked", "expired"])(
+    "pauses old callbacks on %s and protects unsaved text until the original editor returns",
+    async (kind) => {
+      const redirect = vi.fn();
+      setAuthExpiredHandler(redirect);
+      let current = "a";
+      const calls = mockFetch({
+        "GET /api/me": () =>
+          current === "expired"
+            ? json({ error: "unauthorized" }, 401)
+            : current === "blocked"
+              ? json({ error: "forbidden" }, 403)
+              : json({ id: current, email: `${current}@example.com` }),
+        "GET /api/canvases/c1": () => json(CANVAS),
+        "GET /api/canvases/c1/draft": () => json(draftView()),
+        "GET /api/canvases/c1/draft/file": () => new Response("x"),
+      });
+      const { qc } = renderEditor(true);
+      const editor = await screen.findByTestId("code-editor");
+      await waitFor(() => expect(editor).toHaveValue("x"));
+      await waitFor(() => expect(qc.getQueryData(keys.me)).toMatchObject({ id: "a" }));
+      fireEvent.change(editor, { target: { value: "local secret" } });
+      current = kind === "switch" ? "b" : kind;
+      await act(async () => {
+        await qc.invalidateQueries({ queryKey: keys.me });
+      });
+      const copy = await screen.findByRole("button", {
+        name: "Check access and copy unsaved text",
+      });
+      // Emulate an old mutation's delayed success after /me changed.
+      act(() => {
+        qc.setQueryData(keys.canvas("c1"), { ...CANVAS, title: "Delayed response" });
+      });
+      expect(screen.queryByTestId("code-editor")).toBeNull();
+      expect(document.body).not.toHaveTextContent("Delayed response");
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+      fireEvent.click(copy);
+      await screen.findByText(/Couldn.t copy/);
+      expect(writeText).not.toHaveBeenCalled();
+      expect(redirect).not.toHaveBeenCalled();
+      await expect(
+        api.uploadDraftFile("c1", "next.csv", new Blob(["local"])),
+      ).rejects.toMatchObject({ code: "account_changed" });
+      current = "a";
+      fireEvent.click(copy);
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("local secret"));
+      expect(calls.some((c) => c.method === "PUT")).toBe(false);
+    },
+  );
   it("does not upload clipboard files pasted into the file rail", async () => {
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),

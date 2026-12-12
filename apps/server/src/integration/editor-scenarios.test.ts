@@ -615,11 +615,29 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
         await h.GET(email, "/api/canvases/search?q=roles&limit=1"),
       );
     expect((await search(NEWBIE)).total).toBe(0);
+    expect(
+      (
+        await h.GET(MATE, "/api/canvases/search?offset=24", {
+          "X-Expected-Account": await userId(client, OWNER),
+        })
+      ).status,
+    ).toBe(409);
     await grant(h, id, { email: MATE, role: "viewer" });
     await grant(h, id, { email: EDITOR, role: "editor" });
     expect(await search(OWNER)).toMatchObject({
       canvases: [{ id, relationship: "owner", manage: true }],
     });
+    expect(
+      (
+        await h.SEND(
+          EDITOR,
+          "POST",
+          `/api/canvases/${id}/draft/rename`,
+          { from: "index.html", to: "other.html" },
+          { "X-Expected-Account": await userId(client, OWNER) },
+        )
+      ).status,
+    ).toBe(409);
     expect(await search(EDITOR)).toMatchObject({
       canvases: [{ id, relationship: "editor", manage: true }],
     });
@@ -698,7 +716,8 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
       expect((await mutate(id, "unpin")).ok).toBe(true);
       expect((await get(MATE)).canvases).toHaveLength(1);
       if (!original[0] || !original[1]) throw new Error("Expected two pins");
-      await canvasesRepository(client).swapPins(user, original[0], original[1]);
+      expect(await canvasesRepository(client).swapPins(user, original[0], original[1])).toBe(false);
+      expect((await mutate(second, "up")).status).toBe(409);
       expect((await canvasesRepository(client).listPins(user))[0]?.position).toEqual(
         original[0].position,
       );
@@ -769,11 +788,18 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
       emailDelivery: { status: "sent" },
     });
     expect(h.mailer.sent[0]?.text).toContain(link);
+    const search = async () =>
+      jsonOf<{ canvases: { url: string | null }[] }>(
+        await h.GET(MATE, "/api/canvases/search?q=Files"),
+      );
+    expect((await search()).canvases[0]?.url).toBe(h.config.baseUrl + link);
     expect(await (await h.GET(MATE, link)).text()).toBe(content);
     expect((await h.GET(MATE, link.replace("reports/", "reports%2F"))).status).toBe(404);
     expect(await (await h.GET(OWNER, `${base}/link-card`)).json()).toMatchObject({
       files: [{ path: file }],
     });
+    await h.repos.canvases.setPassword(id, "protected");
+    expect((await search()).canvases[0]?.url).toBeNull();
   });
   it("explains only visible password, expiry, guest, public and direct paths with the actual grant rules", async () => {
     client = await makeTestDb(dialect);

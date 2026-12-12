@@ -12,6 +12,7 @@ export interface CloneEligibilityDeps {
   >;
   teams?: Pick<TeamsRepository, "teamMatch">;
   tenancyActive: boolean;
+  publicLinksEnabled?: () => Promise<boolean>;
 }
 
 /**
@@ -39,6 +40,7 @@ export async function isCloneEligibleForMember(
 
   const template = await deps.canvases.findCloneableTemplate(source.id, now, {
     tenancyActive: deps.tenancyActive,
+    publicLinksEnabled: (await deps.publicLinksEnabled?.()) ?? true,
     viewerOrgIds: principal.orgIds,
   });
   if (template !== null) return true;

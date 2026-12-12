@@ -189,7 +189,6 @@ function ActiveRow({
             </Link>
           )}
           <ActionMenu label={`More actions for ${title}`}>
-            <PinMenuItem id={canvas.id} />
             {deployed && (
               <ActionMenuItem
                 icon={<Copy size={MENU_ICON_SIZE} aria-hidden />}
@@ -204,6 +203,7 @@ function ActiveRow({
             >
               Duplicate
             </ActionMenuItem>
+            <PinMenuItem id={canvas.id} />
             <ActionMenuItem
               icon={<Archive size={MENU_ICON_SIZE} aria-hidden />}
               onSelect={doArchive}
@@ -635,7 +635,8 @@ export default function CanvasList() {
   // (State + the "reset on focus change" effect live below `focusedId`.)
 
   const total = data?.total ?? 0;
-  const items = data?.canvases ?? [];
+  // An old page is never an actionable selection in the new scope.
+  const items = isPlaceholderData ? [] : (data?.canvases ?? []);
   const summary = data?.summary ?? EMPTY_SUMMARY;
   // U11 task-first sparse strip: surface ONE unfinished/most-recent canvas above the
   // list when the library is sparse. Only on the active scope's first, unfiltered page
@@ -697,7 +698,12 @@ export default function CanvasList() {
   // an empty result with no active filter (and a zero total), so a populated page
   // always shows its rows.
   const pristineEmpty =
-    !archivedView && Boolean(data) && items.length === 0 && total === 0 && !filtering;
+    !isPlaceholderData &&
+    !archivedView &&
+    Boolean(data) &&
+    items.length === 0 &&
+    total === 0 &&
+    !filtering;
 
   useEffect(() => {
     if (pristineEmpty && summary.archived === 0 && (sharedPeek.data?.total ?? 0) > 0) {
@@ -898,7 +904,7 @@ export default function CanvasList() {
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-subtle">
-                  {isLoading ? "Loading canvases..." : resultLabel}
+                  {isLoading || isPlaceholderData ? "Loading canvases..." : resultLabel}
                 </p>
                 {filtering && (
                   <button
@@ -911,7 +917,8 @@ export default function CanvasList() {
                 )}
               </div>
 
-              {isLoading && (view === "grid" ? <GridSkeleton /> : <ListSkeleton />)}
+              {(isLoading || isPlaceholderData) &&
+                (view === "grid" ? <GridSkeleton /> : <ListSkeleton />)}
 
               {isError && (
                 <EmptyState
@@ -933,6 +940,7 @@ export default function CanvasList() {
                     • active non-search filters → filteredEmptyState (clears all)
                     • archived scope, nothing  → archivedEmptyState  (→ active list) */}
               {data &&
+                !isPlaceholderData &&
                 items.length === 0 &&
                 (q ? (
                   <EmptyState {...searchEmptyState({ term: q, onClearSearch: clearSearch })} />
@@ -954,6 +962,14 @@ export default function CanvasList() {
 
               {items.length > 0 && (
                 <>
+                  {selectedOnPage.length > 0 && (
+                    <BulkActionBar
+                      selectedIds={selectedOnPage.map((row) => row.id)}
+                      scope={archivedView ? "archived" : "active"}
+                      onClear={() => setSelected(new Set())}
+                      onResult={(result) => setSelected(new Set(result.failed))}
+                    />
+                  )}
                   {view === "grid" ? (
                     <div className="space-y-3">
                       <label className="flex w-fit cursor-pointer items-center gap-2 text-xs font-medium text-muted">
@@ -1037,15 +1053,6 @@ export default function CanvasList() {
                         )}
                       </ul>
                     </div>
-                  )}
-
-                  {selected.size > 0 && (
-                    <BulkActionBar
-                      selectedIds={[...selected]}
-                      scope={archivedView ? "archived" : "active"}
-                      onClear={() => setSelected(new Set())}
-                      onResult={(result) => setSelected(new Set(result.failed))}
-                    />
                   )}
 
                   <div className="flex items-center justify-between gap-3 pt-1">

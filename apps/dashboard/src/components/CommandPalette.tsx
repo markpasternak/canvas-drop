@@ -17,7 +17,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { api, type SearchCanvas } from "../lib/api.js";
+import { ApiError, api, type SearchCanvas } from "../lib/api.js";
 import { cn } from "../lib/cn.js";
 import { useMe } from "../lib/queries.js";
 import { relationshipLabel } from "../lib/relationship.js";
@@ -26,6 +26,7 @@ import { useExitTransition } from "../lib/use-exit-transition.js";
 import { useModalLayer } from "../lib/use-modal-layer.js";
 import { CloneDialog } from "./CloneDialog.js";
 import { openShortcuts } from "./Shortcuts.js";
+import { useToast } from "./Toast.js";
 
 const OPEN_EVENT = "canvas-drop:command-search";
 export function openCommandPalette() {
@@ -78,14 +79,16 @@ interface Command {
  */
 export function CommandPalette() {
   const me = useMe();
-  return <AccountCommands key={me.data?.id ?? "signed-out"} />;
+  return (
+    <AccountCommands me={me} key={me.isError ? "unavailable" : (me.data?.id ?? "signed-out")} />
+  );
 }
 
-function AccountCommands() {
+function AccountCommands({ me }: { me: ReturnType<typeof useMe> }) {
+  const toast = useToast();
   const [copy, setCopy] = useState<SearchCanvas | null>(null);
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const me = useMe();
   const { setChoice } = useTheme();
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -98,12 +101,20 @@ function AccountCommands() {
     gcTime: 0,
     staleTime: 0,
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => api.searchCanvases(search, pageParam, signal),
+    queryFn: async ({ pageParam, signal }) => {
+      if (!me.data?.id || me.isError) throw new Error("Missing account");
+      try {
+        return await api.searchCanvases(search, pageParam, signal, me.data.id);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409) void me.refetch();
+        throw err;
+      }
+    },
     getNextPageParam: (last) => {
       const next = last.offset + last.canvases.length;
       return last.canvases.length > 0 && next < last.total ? next : undefined;
     },
-    enabled: open && !!me.data?.id && search.length > 0 && query.trim() === search,
+    enabled: open && !me.isError && !!me.data?.id && search.length > 0 && query.trim() === search,
   });
   const [active, setActive] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -247,7 +258,12 @@ function AccountCommands() {
   // so an empty palette stays a short command list rather than the whole library.
   const canvasCommands: Command[] = useMemo(() => {
     if (query.trim() === "" || query.trim() !== search) return [];
-    if (!open || canvases.isError || (canvases.isFetching && !canvases.isFetchingNextPage))
+    if (
+      !open ||
+      me.isError ||
+      canvases.isError ||
+      (canvases.isFetching && !canvases.isFetchingNextPage)
+    )
       return [];
     const rows = new Map(
       (canvases.data?.pages.flatMap((page) => page.canvases) ?? []).map((c) => [c.id, c]),
@@ -258,11 +274,12 @@ function AccountCommands() {
       out.push({
         id: `canvas-${c.id}`,
         label: c.title,
-        hint: `${context} · ${c.slug}`,
+        hint: c.url ? `${context} · ${c.slug}` : `${context} · File link needed`,
         icon: c.manage ? Files : ShareNetwork,
         run: () => {
           if (c.manage) void navigate({ to: "/canvases/$id", params: { id: c.id } });
-          else window.open(c.url, "_blank", "noopener,noreferrer");
+          else if (c.url) window.open(c.url, "_blank", "noopener,noreferrer");
+          else toast("Ask the sender for the exact file link.");
         },
       });
       if (!c.manage && c.canClone)
@@ -280,9 +297,11 @@ function AccountCommands() {
     search,
     open,
     canvases.data,
+    me.isError,
     canvases.isError,
     canvases.isFetching,
     canvases.isFetchingNextPage,
+    toast,
     navigate,
   ]);
 

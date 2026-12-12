@@ -8,7 +8,12 @@ export const pinChange = z.object({
   id: z.string().min(1),
   action: z.enum(["pin", "unpin", "up", "down"]),
 });
-type Dependencies = { canvases: CanvasesRepository; config: Config; audit: AuditLog };
+type Dependencies = {
+  publicLinksEnabled?: () => Promise<boolean>;
+  canvases: CanvasesRepository;
+  config: Config;
+  audit: AuditLog;
+};
 
 /** Retrieve references only for this account, then project only currently authorized
  * titles. The visible order skips expired, archived, deleted and revoked entries. */
@@ -47,7 +52,8 @@ export async function changePin(
     const current = rows[i];
     if (!current) return null;
     const other = rows[i + (action === "up" ? -1 : 1)];
-    if (other) await deps.canvases.swapPins(scope.viewerId, current, other);
+    if (!other || !(await deps.canvases.swapPins(scope.viewerId, current, other)))
+      return "changed" as const;
   }
   // Attribute preference changes without recording the private target in an activity feed.
   deps.audit.recordAudit({

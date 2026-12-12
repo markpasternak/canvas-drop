@@ -204,6 +204,8 @@ export type GallerySort = "published" | "recent" | "updated" | "title" | "featur
  * a member of its home org (`viewerOrgIds`); `public_link` stays universal.
  */
 export interface GalleryScope {
+  /** Effective instance switch, resolved by the calling service. */
+  publicLinksEnabled?: boolean;
   tenancyActive: boolean;
   viewerOrgIds: Set<string>;
 }
@@ -490,19 +492,30 @@ export function canvasesRepository(client: DbClient) {
     // visible when the owner opted into the gallery. whole_org additionally requires
     // discoverability='listed' so "link only" org shares don't become directory entries.
     // ACTIVE tenancy still scopes whole_org to the viewer's live org membership.
+    // Never trust a stale public rung after an instance or owner revocation.
+    // These predicates belong only to the public ladder, never to direct grants.
+    const visiblePublic =
+      scope?.publicLinksEnabled === false
+        ? sql`1=0`
+        : and(
+            eq(t.access, "public_link"),
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(usersT)
+                .where(and(eq(usersT.id, t.ownerId), eq(usersT.canPublishPublic, true))),
+            ),
+          );
     if (!scope?.tenancyActive) {
       filters.push(
-        or(
-          eq(t.access, "public_link"),
-          and(eq(t.access, "whole_org"), eq(t.discoverability, "listed")),
-        ),
+        or(visiblePublic, and(eq(t.access, "whole_org"), eq(t.discoverability, "listed"))),
       );
     } else {
       const orgIds = [...scope.viewerOrgIds];
       filters.push(
         orgIds.length > 0
           ? or(
-              eq(t.access, "public_link"),
+              visiblePublic,
               and(
                 eq(t.access, "whole_org"),
                 eq(t.discoverability, "listed"),
@@ -510,7 +523,7 @@ export function canvasesRepository(client: DbClient) {
                 inArray(t.orgId, orgIds),
               ),
             )
-          : eq(t.access, "public_link"),
+          : visiblePublic,
       );
     }
     return filters;
@@ -1370,7 +1383,7 @@ export function canvasesRepository(client: DbClient) {
           and(eq(pins.canvasId, b.canvasId), eq(pins.position, b.position)),
         ),
       );
-      await inTransaction(async (tx) => {
+      return inTransaction(async (tx) => {
         // Lock in a consistent order, then check the observed pair in a single
         // statement. A concurrent unpin/reorder can't swap just one of the two.
         if (client.dialect !== "sqlite")
@@ -1380,12 +1393,14 @@ export function canvasesRepository(client: DbClient) {
             .where(both)
             .orderBy(asc(pins.canvasId))
             .for("update");
-        await tx
+        const updated = await tx
           .update(pins)
           .set({
             position: sql`case when ${pins.canvasId}=${a.canvasId} then ${b.position} else ${a.position} end`,
           })
-          .where(and(both, sql`(select count(*) from ${pins} where ${expected})=2`));
+          .where(and(both, sql`(select count(*) from ${pins} where ${expected})=2`))
+          .returning({ id: pins.canvasId });
+        return updated.length === 2;
       });
     },
     /** Filter one row per canvas before appending the deterministic page boundary.
@@ -1418,7 +1433,14 @@ export function canvasesRepository(client: DbClient) {
         searchTextPredicate(opts.q),
         opts.ids ? and(inArray(t.id, opts.ids), eq(t.status, "active")) : undefined,
       );
+      // Only a rootless viewer result needs a manifest in the service. In
+      // particular, avoid transferring a large normal project from Postgres.
+      const hasIndex =
+        client.dialect === "sqlite"
+          ? sql`json_type(${versionsT.manifest}, '$."index.html"') is not null`
+          : sql`(${versionsT.manifest}::jsonb -> 'index.html') is not null`;
       type Row = {
+        fallback: Manifest | null;
         canvas: Canvas;
         relationship: "owner" | "editor" | "direct" | "team" | "organization" | "gallery";
         template: number;
@@ -1426,10 +1448,22 @@ export function canvasesRepository(client: DbClient) {
       const items = (await db
         .select({
           canvas: t,
+          fallback:
+            sql`case when ${owner} or ${editor} or ${hasIndex} then null else ${versionsT.manifest} end`.mapWith(
+              versionsT.manifest,
+            ),
           relationship: sql`case when ${owner} then 'owner' when ${editor} then 'editor' when ${direct} then 'direct' when ${team} then 'team' when ${whole} then 'organization' else 'gallery' end`,
           template: sql`case when ${gallery} and ${eq(t.galleryTemplatable, true)} then 1 else 0 end`,
         })
         .from(t)
+        .leftJoin(
+          versionsT,
+          and(
+            eq(t.currentVersionId, versionsT.id),
+            eq(t.id, versionsT.canvasId),
+            eq(versionsT.status, "ready"),
+          ),
+        )
         .where(where)
         .orderBy(desc(t.updatedAt), desc(t.id))
         .limit(opts.limit)

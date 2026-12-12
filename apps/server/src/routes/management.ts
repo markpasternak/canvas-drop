@@ -578,6 +578,7 @@ export function managementRoutes(deps: ManagementDeps) {
       {
         canvases: deps.canvases,
         teams: deps.teams,
+        publicLinksEnabled: deps.publicLinksEnabled,
         tenancyActive: !!deps.config.org.name,
       },
       Date.now(),
@@ -812,6 +813,7 @@ export function managementRoutes(deps: ManagementDeps) {
     if (q.data.accountId && q.data.accountId !== c.get("user").id)
       return c.json({ error: "account_changed" }, 409);
     const result = await changePin(deps, pinScope(c), q.data);
+    if (result === "changed") return c.json({ error: "pin_order_changed" }, 409);
     return result
       ? c.json({ accountId: c.get("user").id, ...result })
       : c.json({ error: "not_found" }, 404);

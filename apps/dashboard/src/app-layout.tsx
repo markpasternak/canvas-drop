@@ -20,6 +20,7 @@ import { CommandPalette, openCommandPalette } from "./components/CommandPalette.
 import { ShortcutsHost } from "./components/Shortcuts.js";
 import { useToast } from "./components/Toast.js";
 import { UserMenu, useSwitchedAccountNotice } from "./components/UserMenu.js";
+
 import { cn } from "./lib/cn.js";
 import { useNavCollapsed } from "./lib/nav-collapsed.js";
 import { useMe } from "./lib/queries.js";
@@ -210,7 +211,7 @@ export function AppLayout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => {
     document.title = `${pageNameForPath(pathname)} — canvas-drop`;
-    document.getElementById("main-content")?.focus();
+    document.getElementById("main-content")?.focus({ preventScroll: true });
   }, [pathname]);
   // The mobile menu is `lg:hidden`; if the viewport grows past `lg` (the fixed
   // rail takes over) while it's open, reset the state so it doesn't reappear on a

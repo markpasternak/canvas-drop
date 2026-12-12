@@ -534,6 +534,8 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     },
     async (input) => {
       const result = await changePin(deps, pinScope, input);
+      if (result === "changed")
+        return fail("Pin order changed. Refresh list_pins before moving again.");
       return result ? ok(result) : fail("Canvas not found.");
     },
   );
@@ -541,7 +543,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     "search_canvases",
     {
       description:
-        "Find your own, edited, Shared and Gallery canvases. Filter by title, slug, description or tags before paging. Open viewer results via url. clone_canvas checks permission again.",
+        "Find your own, edited, Shared and Gallery canvases. Filter by title, slug, description or tags before paging. Open viewer results via url. If url is null, ask the sender for the exact file link. clone_canvas checks permission again.",
       inputSchema: searchShape,
     },
     async (options) =>
@@ -2119,6 +2121,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
         {
           canvases: deps.canvases,
           teams: deps.teams,
+          publicLinksEnabled: deps.publicLinksEnabled,
           tenancyActive: caller.tenancyActive,
         },
         Date.now(),

@@ -6,6 +6,7 @@ import { DIALECTS, makeTestDb } from "../testing.js";
 import { canvasesRepository } from "./canvases.js";
 import { seedListed, seedUser } from "./gallery-test-helpers.js";
 import { orgsRepository } from "./orgs.js";
+import { usersRepository } from "./users.js";
 
 const NOW = 1_000_000;
 
@@ -62,6 +63,36 @@ describe.each(DIALECTS)("gallery org-scope (plan 002 U5) [%s]", (dialect) => {
     };
   }
 
+  it("gates even a stale public row on both effective switches while preserving direct access", async () => {
+    const { repo, publicCanvas, b } = await seedOrgAndPublic();
+    const viewer = await seedUser(client, "outsider");
+    const scope = { viewerId: viewer.id, viewerOrgIds: b, tenancyActive: true };
+    const options = { limit: 10, offset: 0, now: NOW };
+    const blocked = async (publicLinksEnabled: boolean) => {
+      const active = { ...scope, publicLinksEnabled };
+      expect((await repo.searchAccessible(active, options)).total).toBe(0);
+      expect((await repo.searchAccessible(active, { ...options, ids: [publicCanvas] })).total).toBe(
+        0,
+      );
+      expect(await repo.findCloneableTemplate(publicCanvas, NOW, active)).toBeNull();
+      expect((await repo.listGallery({ ...options, scope: active })).total).toBe(0);
+      expect((await repo.listGalleryFacets(NOW, active)).owners).toHaveLength(0);
+    };
+    expect((await repo.searchAccessible(scope, options)).total).toBe(1);
+    await blocked(false);
+    const row = await repo.findById(publicCanvas);
+    if (!row) throw new Error("Missing public fixture");
+    await usersRepository(client).setPublishPublic(row.ownerId, false);
+    await blocked(true);
+    await repo.addAllowlistEntry({
+      canvasId: publicCanvas,
+      principalKind: "member",
+      userId: viewer.id,
+    });
+    expect(
+      (await repo.searchAccessible({ ...scope, publicLinksEnabled: false }, options)).items,
+    ).toMatchObject([{ relationship: "direct", template: 0 }]);
+  });
   it("uses two statements for an overlapping search page and applies tenancy before paging", async () => {
     const { repo, orgCanvas, publicCanvas, a, b } = await seedOrgAndPublic();
     const me = await seedUser(client, "maker"),

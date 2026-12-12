@@ -13,6 +13,7 @@ import {
 /** Preview hint (plan 004) is optional: omitted → `hasPreview` false everywhere, so the
  *  gallery behaves exactly like today (GenerativeCover, no probe). */
 export interface GalleryDeps extends PreviewHintDeps {
+  publicLinksEnabled?: () => Promise<boolean>;
   config: Config;
   canvases: CanvasesRepository;
 }
@@ -133,7 +134,8 @@ export function galleryRoutes(deps: GalleryDeps) {
   // configured, using the viewer's SERVER-resolved orgIds (never a client value). Inert
   // (no org) → the legacy org-agnostic gallery. The session gateway has already set
   // `orgIds` on the context before any gallery handler runs.
-  const galleryScope = (c: import("hono").Context<AppEnv>): GalleryScope => ({
+  const galleryScope = async (c: import("hono").Context<AppEnv>): Promise<GalleryScope> => ({
+    publicLinksEnabled: (await deps.publicLinksEnabled?.()) ?? true,
     tenancyActive: !!deps.config.org.name,
     viewerOrgIds: c.get("orgIds") ?? new Set<string>(),
   });
@@ -166,7 +168,7 @@ export function galleryRoutes(deps: GalleryDeps) {
 
     const { items, total } = await deps.canvases.listGallery({
       now: Date.now(),
-      scope: galleryScope(c),
+      scope: await galleryScope(c),
       q: data.q,
       tag: data.tag,
       owner: data.owner,
@@ -197,7 +199,10 @@ export function galleryRoutes(deps: GalleryDeps) {
   // {id,name,avatarUrl} only; re-state the explicit shape here so a future repo
   // change can't silently widen what the route returns (§12).
   app.get("/facets", async (c) => {
-    const { owners, tags } = await deps.canvases.listGalleryFacets(Date.now(), galleryScope(c));
+    const { owners, tags } = await deps.canvases.listGalleryFacets(
+      Date.now(),
+      await galleryScope(c),
+    );
     const dto: GalleryFacetsDto = {
       owners: owners.map((o) => ({ id: o.id, name: o.name, avatarUrl: o.avatarUrl })),
       tags,

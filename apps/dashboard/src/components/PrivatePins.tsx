@@ -27,6 +27,7 @@ function usePrivatePins() {
   const accountMatches = owner && owner === query.data?.accountId && !me.isError;
   const items = accountMatches && !query.isError ? query.data?.canvases : undefined;
   const mutation = useMutation({
+    scope: { id: `private-pins-${owner}` },
     mutationFn: async ({ id, action }: { id: string; action: PinAction }) => {
       if (!owner) throw new Error("Missing account");
       await client.cancelQueries({ queryKey: key });
@@ -37,15 +38,15 @@ function usePrivatePins() {
       client.setQueryData(key, result);
       toast(
         action === "pin"
-          ? "Pinned to Your canvases"
+          ? "Pinned for you"
           : action === "unpin"
             ? "Pin removed"
             : "Pin order updated",
       );
     },
+    onSettled: () => client.invalidateQueries({ queryKey: key }),
     onError: () => {
       toast("Couldn’t update your pins. Check your access and try again.", "error");
-      void client.invalidateQueries({ queryKey: key });
     },
   });
   return { owner, items, query, mutation };
@@ -58,6 +59,7 @@ export function PinMenuItem({ id }: { id: string }) {
     <ActionMenuItem
       icon={pinned ? <PushPinSlash size={15} aria-hidden /> : <PushPin size={15} aria-hidden />}
       disabled={!items || query.isFetching || mutation.isPending}
+      restoreFocus
       onSelect={() => mutation.mutate({ id, action: pinned ? "unpin" : "pin" })}
     >
       {query.isError ? "Pins unavailable" : pinned ? "Unpin" : "Pin for me"}
@@ -142,10 +144,15 @@ export function PrivatePins() {
                 <Link className={link} to="/canvases/$id" params={{ id: item.id }}>
                   {label}
                 </Link>
-              ) : (
+              ) : item.url ? (
                 <a className={link} href={item.url} target="_blank" rel="noreferrer">
                   {label}
                 </a>
+              ) : (
+                <div className={`${link} flex-wrap gap-2`}>
+                  {label}
+                  <span className="text-xs text-muted">Ask the sender for the file link</span>
+                </div>
               )}
               {expanded && (
                 <div className="flex items-center gap-1">
