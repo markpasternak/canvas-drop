@@ -17,7 +17,8 @@ export async function launchChromiumWithChromeFallback(
   try {
     return await chromium.launch(options);
   } catch (primaryErr) {
-    if (options.channel || options.executablePath) throw primaryErr;
+    // A required sandbox must use the provisioned browser. Surface launch failures.
+    if (options.chromiumSandbox || options.channel || options.executablePath) throw primaryErr;
     try {
       return await chromium.launch({ ...options, channel: SYSTEM_CHROME_CHANNEL });
     } catch (fallbackErr) {

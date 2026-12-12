@@ -36,6 +36,15 @@ describe("launchChromiumWithChromeFallback", () => {
     expect(launch).toHaveBeenNthCalledWith(2, { args: ["--flag"], channel: "chrome" });
   });
 
+  it("surfaces a required sandbox failure without trying a different browser", async () => {
+    const launch = vi.fn().mockRejectedValue(new Error("sandbox unavailable"));
+    await expect(
+      launchChromiumWithChromeFallback({ launch }, { chromiumSandbox: true }),
+    ).rejects.toThrow("sandbox unavailable");
+    expect(launch).toHaveBeenCalledOnce();
+    expect(launch).toHaveBeenCalledWith({ chromiumSandbox: true });
+  });
+
   it("does not override an explicit browser channel", async () => {
     const launch = vi.fn().mockRejectedValue(new Error("explicit channel failed"));
 

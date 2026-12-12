@@ -23,6 +23,16 @@ describe("loadConfig", () => {
     ]);
   });
 
+  it("requires an explicit, valid Chromium sandbox setting independent of capture availability", () => {
+    expect(loadConfig(devEnv()).screenshots.chromiumSandbox).toBe(false);
+    expect(loadConfig(devEnv({ CANVAS_DROP_SCREENSHOTS_SANDBOX: "on" })).screenshots).toMatchObject(
+      { available: false, chromiumSandbox: true },
+    );
+    expect(() => loadConfig(devEnv({ CANVAS_DROP_SCREENSHOTS_SANDBOX: "enabled" }))).toThrow(
+      ConfigError,
+    );
+  });
+
   it("tenancy: org is inert by default (no name) and domains default to allowed-email domains", () => {
     // No CANVAS_DROP_ORG_NAME → tenancy inert.
     expect(loadConfig({}).org.name).toBeUndefined();

@@ -10,7 +10,7 @@ Already signed in to a team instance? [Create your first canvas](#create-a-canva
 
 ## Run an instance locally
 
-You need Node 26.13 or newer in the 26.x LTS line (`.nvmrc` pins `26.13.0`) and pnpm; the repo pins
+You need Node 26.15 or newer in the 26.x LTS line (`.nvmrc` pins `26.15.0`) and pnpm; the repo pins
 `pnpm@12.16.1` in `package.json`. Node 26 does not bundle Corepack; install pnpm with `npm install --global pnpm@12.16.1`.
 
 ```sh

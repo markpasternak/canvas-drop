@@ -1,5 +1,10 @@
 # Project status
 
+The [media tour release](plans/2026-12-12-006-release-media-tour-plan.md)
+adds recording previews to the landing walkthrough and README animation.
+It updates Node, Playwright and Vite and adds a [Chromium sandbox option](site/self-hosting/screenshots.md#worker-settings).
+See [release checks](solutions/2026-12-12-release-media-tour.md) and [#180](https://github.com/markpasternak/canvas-drop/issues/180).
+
 [Static file hosting](plans/2026-12-12-005-feat-static-file-hosting-plan.md)
 is tracked in [#178](https://github.com/markpasternak/canvas-drop/issues/178).
 Published files, draft reads and the keyed deploy readback stream full files

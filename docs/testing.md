@@ -6,7 +6,7 @@ For contributors: how to run the suite, how to write a test that proves a change
 pnpm lint && pnpm typecheck && pnpm test
 ```
 
-`pnpm test` runs the root suite on **both** database dialects in one process (in-memory SQLite and in-process pglite), then the dashboard suite, and stops at the first failing phase. CI re-runs the same matrix in a clean environment; that green is what authorizes a merge. Requires Node `^26.13.0` and `pnpm@12.16.1` (pinned in `package.json`; install it with `npm install --global pnpm@12.16.1`).
+`pnpm test` runs the root suite on **both** database dialects in one process (in-memory SQLite and in-process pglite), then the dashboard suite, and stops at the first failing phase. CI re-runs the same matrix in a clean environment; that green is what authorizes a merge. Requires Node `^26.15.0` and `pnpm@12.16.1` (pinned in `package.json`; install it with `npm install --global pnpm@12.16.1`).
 
 ## Commands
 
@@ -128,7 +128,7 @@ Screenshot capture for the docs site (`pnpm docs:screenshots`) is a manual scrip
 
 ## CI matrix (`.github/workflows/ci.yml`)
 
-Runs on every push to `main` and every pull request, on Node 26.13.0 with `pnpm@12.16.1`.
+Runs on every push to `main` and every pull request, on Node 26.15.0 with `pnpm@12.16.1`.
 
 | Job | What it proves |
 |-----|----------------|

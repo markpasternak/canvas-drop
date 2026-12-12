@@ -274,6 +274,7 @@ async function main() {
       // the loopback server (correct Host, no external hop). See capture-network.ts.
       const browser = await launchChromiumWithChromeFallback(chromium, {
         args: captureLaunchArgs(config),
+        chromiumSandbox: config.screenshots.chromiumSandbox,
       });
       return {
         // deviceScaleFactor: 2 → retina-resolution master (2× pixel density), so the

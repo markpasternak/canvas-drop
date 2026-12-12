@@ -191,6 +191,33 @@ async function resolveShots(page) {
       // The per-canvas preview control (auto/off + custom cover). Scroll the Preview
       // section into view so the framed shot shows the control, not the page top.
       { path: `/canvases/${id}/settings`, name: "tour-preview.webp", scrollTo: "#preview" },
+      // Leave local, unsaved media until last. This never uploads the example.
+      {
+        path: "/new?method=upload",
+        name: "tour-media.webp",
+        async prepare(page) {
+          await page
+            .locator('input[type="file"]:not([webkitdirectory])')
+            .first()
+            .setInputFiles(join(root, "scripts/fixtures/Sundown.mp4"));
+          await page.locator('video[aria-label="Preview Sundown.mp4"]').evaluate(async (player) => {
+            if (player.error) throw new Error(player.error.message);
+            player.currentTime = 3;
+          });
+          await page.waitForFunction(() => {
+            const player = document.querySelector("video");
+            return (
+              player?.videoWidth === 2000 &&
+              player.readyState >= 2 &&
+              !player.seeking &&
+              player.currentTime >= 3 &&
+              player.currentSrc.startsWith("blob:")
+            );
+          });
+          // Let the browser's native seeking indicator fade out.
+          await page.waitForTimeout(1400);
+        },
+      },
     );
   } else {
     throw new Error("No seeded canvas found. Seed demo data before capturing the tour.");
