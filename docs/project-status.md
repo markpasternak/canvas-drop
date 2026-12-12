@@ -1,5 +1,11 @@
 # Project status
 
+[Static file hosting](plans/2026-12-12-005-feat-static-file-hosting-plan.md)
+is tracked in [#178](https://github.com/markpasternak/canvas-drop/issues/178).
+Published files, draft reads and the keyed deploy readback stream full files
+and single ranges. A standalone recording opens at the canvas URL. Upload,
+draft review and the editor have native playback. See the [verification notes](solutions/2026-12-12-static-file-hosting.md).
+
 The [design refresh](plans/2026-12-12-004-feat-design-refresh-plan.md)
 is tracked in [#173](https://github.com/markpasternak/canvas-drop/issues/173).
 The page title follows the selected skin. Working headings and canvas names

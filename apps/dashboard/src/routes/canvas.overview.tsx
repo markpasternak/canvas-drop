@@ -21,7 +21,7 @@ import { useSectionDestination } from "../lib/use-section-nav.js";
 import { useUnsavedChanges } from "../lib/use-unsaved-changes.js";
 
 function rootWorks(entry?: RootEntry): boolean {
-  return entry?.reason === "index" || entry?.reason === "single";
+  return !!entry?.path;
 }
 
 function galleryLabel(canvas: Canvas): string {
@@ -312,7 +312,9 @@ export default function Overview() {
         <InlineNotice tone={rootWorks(current?.entry) ? "success" : "warning"}>
           Published.{" "}
           {rootWorks(current?.entry)
-            ? "Review the link before sharing."
+            ? current?.entry.reason === "media"
+              ? "The canvas link opens the media file directly."
+              : "Review the link before sharing."
             : "Fix the root page before sharing."}
         </InlineNotice>
       )}
@@ -455,8 +457,8 @@ export default function Overview() {
             </span>
           </Fact>
           {current?.entry.path && (
-            <Fact label="Home page">
-              <code>{current.entry.path}</code>
+            <Fact label={current.entry.reason === "media" ? "Media file" : "Home page"}>
+              <code className="[overflow-wrap:anywhere]">{current.entry.path}</code>
               {current.entry.reason === "single" && <span className="text-muted"> inferred</span>}
             </Fact>
           )}

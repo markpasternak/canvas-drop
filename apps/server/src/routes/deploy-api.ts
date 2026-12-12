@@ -7,8 +7,9 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AuditLog } from "../audit/audit-log.js";
 import { bearerToken, hashApiKey } from "../canvas/api-key.js";
+import { assetResponse } from "../canvas/asset-response.js";
 import { liveManifest } from "../canvas/manifest.js";
-import { blobKey } from "../canvas/storage-keys.js";
+import { mimeFor } from "../canvas/mime.js";
 import { canvasUrl } from "../canvas/url.js";
 import type { CanvasesRepository } from "../db/repositories/canvases.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
@@ -312,20 +313,20 @@ export function deployApiRoutes(deps: DeployApiDeps) {
         fileCount: paths.length,
         files: paths.map((p) => {
           const e = live.manifest[p] as (typeof live.manifest)[string];
-          return { path: p, size: e.size, mime: e.mime, hash: e.hash };
+          return { path: p, size: e.size, mime: mimeFor(p).contentType, hash: e.hash };
         }),
       });
     }
-    const entry = live.manifest[path];
+    const entry = Object.hasOwn(live.manifest, path) ? live.manifest[path] : undefined;
     if (!entry) return c.json({ code: "NOT_FOUND", message: `no file at "${path}"` }, 404);
-    const bytes = await deps.storage.get(blobKey(auth.id, entry.hash));
-    if (!bytes) return c.json({ code: "NOT_FOUND", message: "file blob missing" }, 404);
     const headers = new Headers();
     baseSecurityHeaders(headers);
-    headers.set("Content-Type", entry.mime);
-    headers.set("ETag", `"${entry.hash}"`);
+    headers.set("Content-Type", mimeFor(path).contentType);
     headers.set("Cache-Control", "no-store");
-    return new Response(new Uint8Array(bytes), { status: 200, headers });
+    return (
+      (await assetResponse(c.req, deps.storage, auth.id, entry, headers)) ??
+      c.json({ code: "NOT_FOUND", message: "file blob missing" }, 404)
+    );
   });
 
   app.post("/:id/rollback", async (c) => {

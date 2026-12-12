@@ -1113,9 +1113,10 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
         });
       }
 
-      const entry = manifest[path];
-      if (!entry) return fail(`no file at "${path}" in the live version`);
-      const url = files.find((file) => file.path === path)?.url;
+      const metadata = files.find((file) => file.path === path);
+      const entry = Object.hasOwn(manifest, path) ? manifest[path] : undefined;
+      if (!metadata || !entry) return fail(`no file at "${path}" in the live version`);
+      const { url, mime } = metadata;
       // Don't inline a large blob — return metadata so the agent can verify by hash
       // (or fetch the raw bytes over HTTP via the readback endpoint, which has no cap).
       if (entry.size > READBACK_MAX_BYTES) {
@@ -1124,7 +1125,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
           path,
           url,
           size: entry.size,
-          mime: entry.mime,
+          mime,
           hash: entry.hash,
           truncated: true,
           note: `file is ${entry.size} bytes (> ${READBACK_MAX_BYTES}); content omitted — verify by hash, or GET ${deployEndpoints(deps.config, cv.id).apiBase}/files?path=${encodeURIComponent(path)}`,
@@ -1132,13 +1133,13 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
       }
       const bytes = await deps.storage.get(blobKey(cv.id, entry.hash));
       if (!bytes) return fail("file blob missing from storage");
-      const text = isTextContentType(entry.mime);
+      const text = isTextContentType(mime);
       return ok({
         version,
         path,
         url,
         size: entry.size,
-        mime: entry.mime,
+        mime,
         hash: entry.hash,
         encoding: text ? "utf8" : "base64",
         content: Buffer.from(bytes).toString(text ? "utf8" : "base64"),

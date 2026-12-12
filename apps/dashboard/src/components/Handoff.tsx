@@ -30,6 +30,7 @@ export function Handoff({
   onConflict,
   onRefresh,
   required,
+  autoMedia = false,
   onSelect,
 }: {
   canvas: Canvas;
@@ -39,9 +40,10 @@ export function Handoff({
   onConflict: (stale: boolean) => void;
   onRefresh: () => Promise<void>;
   required: boolean;
+  autoMedia?: boolean;
   onSelect: (path: string) => void;
 }) {
-  const [expanded, setExpanded] = useState(!!selected || required);
+  const [expanded, setExpanded] = useState((!!selected && !autoMedia) || required);
   const fileId = useId();
   const [preview, setPreview] = useState<{
     canvas: Canvas;
@@ -80,8 +82,8 @@ export function Handoff({
     onConflict(blocked);
   }, [blocked, onConflict]);
   useEffect(() => {
-    if (required || selected) setExpanded(true);
-  }, [required, selected]);
+    if (required || (selected && !autoMedia)) setExpanded(true);
+  }, [autoMedia, required, selected]);
   useEffect(() => {
     if (!inspect) return;
     let active = true;

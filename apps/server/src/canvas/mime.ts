@@ -29,6 +29,15 @@ const MIME: Record<string, string> = {
   otf: "font/otf",
   eot: "application/vnd.ms-fontobject",
   mp4: "video/mp4",
+  m4v: "video/mp4",
+  mov: "video/quicktime",
+  ogv: "video/ogg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  flac: "audio/flac",
+  opus: "audio/ogg",
+  oga: "audio/ogg",
+  weba: "audio/webm",
   webm: "video/webm",
   ogg: "audio/ogg",
   mp3: "audio/mpeg",
@@ -85,11 +94,11 @@ export function decodeText(bytes: Uint8Array): string {
 }
 
 export function mimeFor(path: string): MimeResult {
-  const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  const ext = path.includes(".") ? path.slice(path.lastIndexOf(".") + 1).toLowerCase() : "";
   if (BLOCKED_EXECUTABLE.has(ext)) {
     return { contentType: "text/plain; charset=utf-8", downgraded: true };
   }
-  const known = MIME[ext];
+  const known = Object.hasOwn(MIME, ext) ? MIME[ext] : undefined;
   if (known) return { contentType: known, downgraded: false };
   // Unknown extension → safe default, downgraded.
   return { contentType: "text/plain; charset=utf-8", downgraded: true };

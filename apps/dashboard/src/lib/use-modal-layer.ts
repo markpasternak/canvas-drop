@@ -33,6 +33,11 @@ export function useModalLayer({
     if (childIndex >= 0) layers.splice(childIndex, 0, panel);
     else layers.push(panel);
     if (layers.at(-1) === panel) {
+      // A dialog can cover a playing preview without resizing its pane.
+      // Moving the player itself into fullscreen should preserve playback.
+      for (const media of document.querySelectorAll<HTMLMediaElement>("[data-media-preview]")) {
+        if (!panel.contains(media) && !media.paused) media.pause();
+      }
       (panel.querySelector<HTMLElement>("[data-autofocus]") ?? panel).focus();
     }
 
@@ -46,7 +51,7 @@ export function useModalLayer({
       if (event.key !== "Tab") return;
       const focusables = Array.from(
         panel.querySelectorAll<HTMLElement>(
-          'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),summary,[tabindex]:not([tabindex="-1"])',
+          'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),video[controls],audio[controls],summary,[tabindex]:not([tabindex="-1"])',
         ),
       ).filter((element) => {
         if (element.matches(":disabled") || element.closest("[hidden],[inert]")) return false;

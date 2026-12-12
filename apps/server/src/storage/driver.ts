@@ -7,11 +7,25 @@ export interface PutOptions {
   contentType?: string;
 }
 
+/** Inclusive offsets in one immutable, content-addressed object. */
+export interface ByteRange {
+  start: number;
+  end: number;
+}
+
 export interface StorageDriver {
   /** Write bytes at `key`, creating intermediate structure as needed. */
   put(key: string, bytes: Uint8Array, opts?: PutOptions): Promise<void>;
   /** Read bytes at `key`, or `null` if it does not exist. */
   get(key: string): Promise<Uint8Array | null>;
+  /** Stream a blob or a contiguous portion. Null on absence. A mismatch with
+   * the manifest size is a storage error. Canceling the stream releases the read. */
+  openStream(
+    key: string,
+    size: number,
+    range?: ByteRange,
+    signal?: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array> | null>;
   /** Remove `key`; a no-op if it does not exist. */
   delete(key: string): Promise<void>;
   /**
@@ -33,14 +47,19 @@ export interface StorageDriver {
   /** Whether an object exists at `key`. */
   exists(key: string): Promise<boolean>;
   /** Byte length of the object at `key`, or `null` if it does not exist. */
-  size(key: string): Promise<number | null>;
+  size(key: string, signal?: AbortSignal): Promise<number | null>;
   /** Keys beginning with `prefix`. */
   list(prefix: string, options?: { includePendingWrites?: boolean }): Promise<string[]>;
 }
 
 /** The closed set of {@link StorageError} codes. A typo on a throw site, or a
  *  caller switching on a non-existent code, is now a compile-time error. */
-export type StorageErrorCode = "not_found" | "delete_failed" | "invalid_key" | "list_failed";
+export type StorageErrorCode =
+  | "not_found"
+  | "delete_failed"
+  | "invalid_key"
+  | "list_failed"
+  | "invalid_read";
 
 export class StorageError extends Error {
   constructor(

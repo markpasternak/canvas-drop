@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import type { S3Client } from "@aws-sdk/client-s3";
 import { describe, expect, it } from "vitest";
 import { storageContract } from "./contract.js";
@@ -35,7 +36,14 @@ function fakeS3Client(): S3Client {
         if (!bytes) {
           throw Object.assign(new Error("NoSuchKey"), { name: "NoSuchKey" });
         }
-        return { Body: { transformToByteArray: async () => bytes } };
+        const range = cmd.input.Range as string | undefined;
+        const offsets = range ? /^bytes=(\d+)-(\d+)$/.exec(range) : null;
+        const data = offsets ? bytes.subarray(Number(offsets[1]), Number(offsets[2]) + 1) : bytes;
+        return {
+          ContentLength: data.length,
+          ContentRange: offsets ? `bytes ${offsets[1]}-${offsets[2]}/${bytes.length}` : undefined,
+          Body: Object.assign(Readable.from([data]), { transformToByteArray: async () => data }),
+        };
       }
       case "HeadObjectCommand":
         if (!store.has(key as string)) {
@@ -64,6 +72,39 @@ function fakeS3Client(): S3Client {
 
 describe("S3Driver (in-memory fake)", () => {
   storageContract(() => new S3Driver(fakeS3Client(), "test-bucket"));
+});
+
+it("aborts pending S3 reads before response headers arrive", async () => {
+  const controller = new AbortController();
+  const client = {
+    send(_command: unknown, { abortSignal }: { abortSignal: AbortSignal }) {
+      expect(abortSignal).toBe(controller.signal);
+      return new Promise((_resolve, reject) =>
+        abortSignal.addEventListener("abort", () => reject(abortSignal.reason), { once: true }),
+      );
+    },
+  } as unknown as S3Client;
+  const driver = new S3Driver(client, "test");
+  const get = driver.openStream("clip", 64, { start: 30, end: 31 }, controller.signal);
+  const head = driver.size("clip", controller.signal);
+  controller.abort();
+  await expect(get).rejects.toBe(controller.signal.reason);
+  await expect(head).rejects.toBe(controller.signal.reason);
+});
+
+it("requests only the seek and releases an incompatible response", async () => {
+  const body = Readable.from([Buffer.alloc(64)]);
+  const client = {
+    send: async ({ input }: { input: { Range: string } }) => {
+      expect(input.Range).toBe("bytes=40-41");
+      return { Body: body, ContentLength: 64 };
+    },
+  } as unknown as S3Client;
+  const driver = new S3Driver(client, "test");
+  await expect(driver.openStream("movie", 64, { start: 40, end: 41 })).rejects.toMatchObject({
+    code: "invalid_read",
+  });
+  expect(body.destroyed).toBe(true);
 });
 
 describe("S3Driver copy error mapping", () => {

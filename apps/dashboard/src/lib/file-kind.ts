@@ -97,7 +97,7 @@ export function normalizeDraftPath(raw: string): string | null {
     .trim()
     .replace(/\\/g, "/")
     .replace(/^\.?\//, "");
-  if (p === "" || p.endsWith("/") || p.startsWith("/")) return null;
+  if (p === "" || p === "__proto__" || p.endsWith("/") || p.startsWith("/")) return null;
   for (const seg of p.split("/")) {
     if (seg === ".." || seg.startsWith(".")) return null;
   }
@@ -130,6 +130,25 @@ export function isImage(file: Pick<DraftFile, "path" | "mime">): boolean {
   if (file.mime.toLowerCase().startsWith("image/") && extOf(file.path) !== "svg") return true;
   const ext = extOf(file.path);
   return IMAGE_EXT.has(ext) && ext !== "svg";
+}
+
+/** Mirror the safe audio and video extensions in canvas/mime.ts. Use the
+ * filename even for a ZIP entry or an old manifest with a text fallback. */
+export function mediaKind(path: string): "video" | "audio" | null {
+  const ext = extOf(path);
+  if (["mp4", "m4v", "mov", "webm", "ogv"].includes(ext)) return "video";
+  if (["aac", "flac", "m4a", "mp3", "oga", "ogg", "opus", "wav", "weba"].includes(ext))
+    return "audio";
+  return null;
+}
+
+export function draftAssetUrl(
+  canvasId: string,
+  file: Pick<DraftFile, "path" | "hash">,
+  refreshKey: number,
+) {
+  const hash = file.hash ? `&hash=${encodeURIComponent(file.hash)}` : "";
+  return `/api/canvases/${canvasId}/draft/file?path=${encodeURIComponent(file.path)}&r=${refreshKey}${hash}`;
 }
 
 /** Short uppercase type label for a file (e.g. "HTML", "XLSX", "FILE"). */

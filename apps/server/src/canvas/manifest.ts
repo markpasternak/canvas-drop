@@ -1,5 +1,6 @@
 import type { Manifest } from "@canvas-drop/shared/db";
 import type { VersionsRepository } from "../db/repositories/versions.js";
+import { mimeFor } from "./mime.js";
 
 /** Metadata and browser URLs for the exact files in a published version. */
 export function manifestFiles(manifest: Manifest, baseUrl: string) {
@@ -9,6 +10,7 @@ export function manifestFiles(manifest: Manifest, baseUrl: string) {
       path,
       url: `${baseUrl.replace(/\/$/, "")}/${path.split("/").map(encodeURIComponent).join("/")}`,
       ...manifest[path],
+      mime: mimeFor(path).contentType,
     }));
 }
 
@@ -34,14 +36,16 @@ export async function liveManifest(
 /**
  * The single HTML file in a manifest, or null when there are zero or several.
  *
- * Used in two places so a one-file deploy whose page isn't named `index.html`
- * still works: the serve resolver falls back to it at the canvas root, and the
- * deploy engine uses its absence to decide whether to warn about a rootless
- * deploy. "HTML" is decided by the manifest entry's MIME (`text/html…`).
+ * A stored MIME may predate a rename or a new format. Match the extension
+ * used by the HTTP response, including for previously published versions.
  */
 export function soleHtmlEntry(manifest: Manifest): string | null {
-  const html = Object.keys(manifest).filter((p) => manifest[p]?.mime.startsWith("text/html"));
+  const html = htmlEntries(Object.keys(manifest));
   return html.length === 1 ? (html[0] ?? null) : null;
+}
+
+function htmlEntries(paths: string[]) {
+  return paths.filter((p) => mimeFor(p).contentType.startsWith("text/html"));
 }
 
 /**
@@ -49,21 +53,25 @@ export function soleHtmlEntry(manifest: Manifest): string | null {
  *   - `index`     → an index.html (the normal case)
  *   - `single`    → no index.html, but one HTML file, which is served at the root
  *   - `ambiguous` → no index.html and several HTML files → root 404s (can't pick)
- *   - `none`      → no HTML at all → root 404s
- * Mirrors the serve resolver's root resolution (both use {@link soleHtmlEntry}).
+ *   - `media`     → one audio or video file, with no other files
+ *   - `none`      → other projects without HTML → root 404s
+ * The same result drives deploy warnings and the serve resolver.
  */
 export type RootEntry =
-  | { path: string; reason: "index" | "single" }
+  | { path: string; reason: "index" | "single" | "media" }
   | { path: null; reason: "ambiguous" | "none" };
 
 export function rootEntry(manifest: Manifest): RootEntry {
   if (manifest["index.html"]) return { path: "index.html", reason: "index" };
-  const sole = soleHtmlEntry(manifest);
-  if (sole) return { path: sole, reason: "single" };
-  const htmlCount = Object.keys(manifest).filter((p) =>
-    manifest[p]?.mime.startsWith("text/html"),
-  ).length;
-  return { path: null, reason: htmlCount > 1 ? "ambiguous" : "none" };
+  const paths = Object.keys(manifest);
+  const html = htmlEntries(paths);
+  if (html.length === 1 && html[0]) return { path: html[0], reason: "single" };
+  const only = paths.length === 1 ? paths[0] : undefined;
+  // Match serving by extension even for older versions whose MIME was downgraded.
+  if (only && /^(?:audio|video)\//.test(mimeFor(only).contentType)) {
+    return { path: only, reason: "media" };
+  }
+  return { path: null, reason: html.length > 1 ? "ambiguous" : "none" };
 }
 
 /**

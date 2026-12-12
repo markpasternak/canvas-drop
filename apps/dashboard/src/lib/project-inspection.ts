@@ -6,6 +6,7 @@ import {
   uploadArchiveMaxBytes,
 } from "./canvas-archive.js";
 import type { SelectedUpload } from "./create-recovery.js";
+import { mediaKind } from "./file-kind.js";
 
 export type ImportFile = { path: string; body: Blob };
 export function checkPaths(entries: ImportFile[], limits: UploadLimits) {
@@ -124,6 +125,7 @@ export function inspectProject(input: ImportFile[], prefix: string) {
     choices: Array.from(choices).sort(),
     files,
     entry: entry?.path,
+    media: files.length === 1 && files[0] && mediaKind(files[0].path) ? files[0] : undefined,
     source,
     total: files.reduce((sum, f) => sum + f.body.size, 0),
   };

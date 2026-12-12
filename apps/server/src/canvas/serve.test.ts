@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { type Config, loadConfig } from "@canvas-drop/shared";
 import type { Canvas, Manifest } from "@canvas-drop/shared/db";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DbClient } from "../db/factory.js";
 import { canvasesRepository } from "../db/repositories/canvases.js";
 import { usageEventsRepository } from "../db/repositories/usage-events.js";
@@ -110,6 +110,7 @@ describe("serveCanvas (integration)", () => {
     const files: Record<string, string> = {
       "index.html": "<h1>home</h1>",
       "app.js": "console.log(1)",
+      "film.abcdef12.mp4": "0123456789",
       "assets/app.abcdef12.js": "hashed",
       "_astro/sections.B3rvd3pb.js": "astro hashed",
       "danger.php": "<?php echo 1; ?>",
@@ -142,6 +143,7 @@ describe("serveCanvas (integration)", () => {
     const app = new Hono<AppEnv>();
     app.use("*", async (c, next) => {
       c.set("canvas", updated);
+      c.set("publicLinkEnabled", true);
       c.set("user", owner);
       await next();
     });
@@ -300,6 +302,7 @@ describe("serveCanvas (integration)", () => {
     const app2 = new Hono<AppEnv>();
     app2.use("*", async (c, next) => {
       c.set("canvas", updated);
+      c.set("publicLinkEnabled", true);
       c.set("user", owner);
       await next();
     });
@@ -341,6 +344,45 @@ describe("serveCanvas (integration)", () => {
 
   describe("byte ranges (Safari and iOS media playback)", () => {
     // index.html is "<h1>home</h1>", 13 bytes.
+    it("opens only the requested media bytes and uses metadata alone for HEAD", async () => {
+      const { app } = await setup();
+      const whole = vi.spyOn(storage, "get");
+      const stream = vi.spyOn(storage, "openStream");
+      const url = "/c/s/film.abcdef12.mp4";
+      const head = await app.request(url, { method: "HEAD", headers: { Range: "bytes=0-1" } });
+      expect(head.status).toBe(200);
+      expect(head.headers.get("Content-Length")).toBe("10");
+      expect(head.headers.get("Content-Range")).toBeNull();
+      expect(head.body).toBeNull();
+      const etag = head.headers.get("ETag");
+      expect(etag).toBeTruthy();
+      for (const tag of ["*", `W/${etag}`]) {
+        const res = await app.request(url, {
+          headers: { "If-None-Match": tag, Range: "bytes=4-5" },
+        });
+        expect(res.status).toBe(304);
+        expect(res.headers.has("content-length")).toBe(false);
+      }
+      const invalid = await app.request(url, { headers: { Range: "bytes=10-" } });
+      expect(invalid.status).toBe(416);
+      expect(invalid.headers.get("Content-Range")).toBe("bytes */10");
+      expect(stream).not.toHaveBeenCalled();
+      const request = await app.request(url, { headers: { Range: "bytes=4-5" } });
+      expect(request.status).toBe(206);
+      expect(request.headers.get("Content-Length")).toBe("2");
+      expect(request.headers.get("Content-Type")).toBe("video/mp4");
+      expect(request.headers.get("Content-Disposition")).toBe("inline");
+      expect(request.headers.get("Cache-Control")).toBe("private, no-cache, no-transform");
+      expect(await request.text()).toBe("45");
+      expect(stream).toHaveBeenCalledExactlyOnceWith(
+        expect.any(String),
+        10,
+        { start: 4, end: 5 },
+        expect.any(AbortSignal),
+      );
+      expect(whole).not.toHaveBeenCalled();
+    });
+
     it("advertises ranges on a full response", async () => {
       const { app } = await setup();
       const res = await app.request("/c/s/index.html");

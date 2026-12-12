@@ -57,14 +57,17 @@ export function PublishReviewDialog({
   onPublished,
   plannedAudience,
   selectedFile,
+  previewedMedia: displayed,
 }: {
   canvasId: string;
   onClose: () => void;
   onPublished?: (result: PublishResult) => void | Promise<void>;
   selectedFile?: string;
+  previewedMedia?: { path: string; hash?: string };
   /** Creation-only: the selected audience will be applied after the first publish. */
   plannedAudience?: string;
 }) {
+  const previewedMedia = useRef(displayed).current;
   const query = useQuery({
     queryKey: ["publish-review", canvasId],
     queryFn: async (): Promise<Review> => {
@@ -99,8 +102,14 @@ export function PublishReviewDialog({
       review.grants?.some((g) => g.kind !== "owner"));
   const fileMissing =
     !!selectedFile && !!review && !review.draft.files.some((f) => f.path === selectedFile);
+  const mediaChanged =
+    !!previewedMedia?.hash &&
+    !!review &&
+    !fileMissing &&
+    review.draft.files.find((f) => f.path === previewedMedia.path)?.hash !== previewedMedia.hash;
   const canPublish =
     !!review &&
+    !mediaChanged &&
     !creationChanged &&
     !fileMissing &&
     review.canvas.status === "active" &&
@@ -178,6 +187,12 @@ export function PublishReviewDialog({
               <p className="break-all font-mono text-xs">
                 {fileAddress(review.canvas.url, selectedFile)}
               </p>
+              {mediaChanged && (
+                <p role="alert" className="text-warning text-sm">
+                  The media file changed after your preview. Return to the draft and refresh the
+                  preview or reopen the editor before publishing.
+                </p>
+              )}
               {fileMissing && (
                 <p role="alert" className="text-warning text-sm">
                   Your selected file was removed. Return to the draft to choose another file.
@@ -187,9 +202,14 @@ export function PublishReviewDialog({
                 {review.draft.files.length} {review.draft.files.length === 1 ? "file" : "files"} ·{" "}
                 {formatBytes(review.draft.files.reduce((total, file) => total + file.size, 0))}
               </p>
-              {review.draft.entry?.path && (
+              {review.draft.entry?.path && review.draft.entry.reason !== "media" && (
                 <p className="mt-1 text-xs text-muted">
                   Home page: <code className="break-all">{review.draft.entry.path}</code>
+                </p>
+              )}
+              {review.draft.entry?.reason === "media" && !selectedFile && (
+                <p className="text-sm break-all">
+                  The canvas opens {review.draft.entry.path} directly.
                 </p>
               )}
               {selectedFile && (

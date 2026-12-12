@@ -58,7 +58,10 @@ export function resolveAsset(
     const dirIndex = `${assetPath.replace(/\/$/, "")}/index.html`;
     if (Object.hasOwn(manifest, dirIndex)) return { path: dirIndex };
   }
-  const entry = rootEntry(manifest).path;
+  const root = rootEntry(manifest);
+  // A standalone recording has no client router. Never return it for a missing asset.
+  if (root.reason === "media") return assetPath === "" ? { path: root.path } : null;
+  const entry = root.path;
   // Root → the entry.
   if (assetPath === "" && entry) return { path: entry };
   // SPA fallback → the entry for any unmatched path (client-side routing).

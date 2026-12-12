@@ -281,6 +281,33 @@ describe("draft-first creation and recovery", () => {
     });
     expect(screen.getByLabelText("HTML")).toHaveValue("");
   });
+  it("prepares a lone recording locally and releases the preview when cleared", async () => {
+    const calls = mockFetch();
+    const create = vi.fn(() => "blob:local-clip");
+    const revoke = vi.fn();
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override createObjectURL = create;
+        static override revokeObjectURL = revoke;
+      },
+    );
+    renderNew("/new?method=upload");
+    await screen.findByRole("button", { name: "Choose files" });
+    chooseFiles([new File(["clip"], "My film.MP4")]);
+    expect(await screen.findByLabelText("Preview My film.MP4")).toHaveAttribute(
+      "src",
+      "blob:local-clip",
+    );
+    expect(screen.getByLabelText("Title")).toHaveValue("My film");
+    expect(screen.queryByLabelText(/Link directly/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Create draft" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(revoke).toHaveBeenCalledWith("blob:local-clip");
+    expect(screen.getByRole("button", { name: "Create draft" })).toBeDisabled();
+    expect(calls.every((c) => c.method === "GET")).toBe(true);
+  });
+
   it("requires a real file for a project without a home page", async () => {
     const calls = mockFetch();
     renderNew("/new?method=upload");

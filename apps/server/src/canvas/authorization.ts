@@ -383,7 +383,7 @@ export async function decideAccessFor(
   deps: Pick<CanvasAccessDeps, "canvases" | "teams" | "tenancyActive" | "publicLinksEnabled">,
   canvas: Canvas | null,
   principal: Principal,
-): Promise<AccessDecision> {
+): Promise<AccessDecision & { publicLinkEnabled: boolean }> {
   const ctx = await resolveAccessContext(
     deps.canvases,
     deps.teams ?? NO_TEAM_MATCH,
@@ -391,10 +391,13 @@ export async function decideAccessFor(
     principal,
     { publicLinksEnabled: deps.publicLinksEnabled, tenancyActive: deps.tenancyActive },
   );
-  return decideCanvasAccess(canvas, principal, Date.now(), {
+  const decision = decideCanvasAccess(canvas, principal, Date.now(), {
     ...ctx,
     tenancyActive: deps.tenancyActive,
   });
+  // The editor fast path deliberately skips the public settings lookup.
+  // It can grant access to this viewer, never permission to populate a shared cache.
+  return { ...decision, publicLinkEnabled: ctx.publicEnabled === true };
 }
 
 /**
@@ -440,6 +443,7 @@ export function canvasAccess(deps: CanvasAccessDeps) {
 
     // canvas is non-null on allow
     c.set("canvas", canvas as Canvas);
+    c.set("publicLinkEnabled", decision.publicLinkEnabled);
     c.set("needsPasswordGate", decision.needsPasswordGate);
     c.set("staticOnly", decision.staticOnly);
     await next();

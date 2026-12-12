@@ -13,6 +13,11 @@ Every canvas starts **Restricted**: only you, the owner, can open it. Sharing is
 
 On a phone, use **More** for additional canvas sections. In Share, **Access settings** takes you to the people list, general access, protection and gallery settings. Owners also see **Advanced**. Return to **Overview** to upload a replacement version.
 
+For a standalone recording, **Copy link** and invitation emails use the
+published file URL. The canvas URL in Overview also plays the recording.
+A file link uses the same access settings as the rest of the canvas.
+Anyone you add gets access to the whole canvas, including files added later.
+
 If an administrator pauses public sharing, the page says so. Direct grants still apply.
 
 ## Share with one colleague

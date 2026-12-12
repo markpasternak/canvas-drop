@@ -6,6 +6,7 @@ import type { UsersRepository } from "../db/repositories/users.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import type { DeployEngine } from "../deploy/engine.js";
 import type { StorageDriver } from "../storage/driver.js";
+import { mimeFor } from "./mime.js";
 import { blobKey } from "./storage-keys.js";
 
 /** Match the other storage fan-outs without exhausting the S3 client's socket pool. */
@@ -189,18 +190,15 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
         return {
           versionId,
           files: Object.entries(manifest)
-            .map(([path, file]) => ({
-              path,
-              hash: file.hash,
-              size: file.size,
-              mime: file.mime,
-              preview: previewKind(file),
-            }))
+            .map(([path, { hash, size }]) => {
+              const mime = mimeFor(path).contentType;
+              return { path, hash, size, mime, preview: previewKind({ size, mime }) };
+            })
             .sort((a, b) => a.path.localeCompare(b.path)),
         };
       const file = Object.hasOwn(manifest, path) ? manifest[path] : undefined;
       if (!file) throw new VersionHistoryError("VERSION_NOT_FOUND", "This file is unavailable.");
-      const preview = previewKind(file);
+      const preview = previewKind({ size: file.size, mime: mimeFor(path).contentType });
       if (preview !== "text") return { versionId, path, preview };
       const bytes = await deps.storage.get(blobKey(canvasId, file.hash));
       if (!bytes || bytes.length !== file.size)

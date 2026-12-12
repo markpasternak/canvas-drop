@@ -26,6 +26,18 @@ export function memStorage(failOnPut?: number): StorageDriver {
     async get(key) {
       return store.get(key) ?? null;
     },
+    async openStream(key, size, range) {
+      const bytes = store.get(key);
+      if (!bytes) return null;
+      if (bytes.length !== size) throw new StorageError("Unexpected blob size", "invalid_read");
+      const data = range ? bytes.subarray(range.start, range.end + 1) : bytes;
+      return new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(data));
+          controller.close();
+        },
+      });
+    },
     async delete(key) {
       store.delete(key);
     },

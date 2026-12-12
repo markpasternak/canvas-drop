@@ -20,6 +20,7 @@ describe("servePreview — handler logic (U7)", () => {
   /** Mount servePreview with the canvas pre-set (as canvasAccess would) + a terminal. */
   function app(opts: {
     enabled: boolean;
+    publicLinkEnabled?: boolean;
     storeKey?: string;
     previewMode?: string;
     access?: Canvas["access"];
@@ -30,6 +31,7 @@ describe("servePreview — handler logic (U7)", () => {
     if (opts.storeKey) storage.put(opts.storeKey, webp, { contentType: "image/webp" });
     const a = new Hono<AppEnv>();
     a.use("*", async (c, next) => {
+      c.set("publicLinkEnabled", opts.publicLinkEnabled ?? true);
       c.set("canvas", {
         id: "cv1",
         slug: "s",
@@ -116,7 +118,11 @@ describe("servePreview — handler logic (U7)", () => {
   });
 
   it("og rendition is PRIVATE-cached for a password-protected or expired public link", async () => {
-    for (const gate of [{ passwordHash: "argon2-hash" }, { sharedExpiresAt: Date.now() - 1000 }]) {
+    for (const gate of [
+      { publicLinkEnabled: false },
+      { passwordHash: "argon2-hash" },
+      { sharedExpiresAt: Date.now() - 1000 },
+    ]) {
       const res = await app({
         enabled: true,
         access: "public_link",

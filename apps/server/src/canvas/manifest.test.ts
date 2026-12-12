@@ -10,6 +10,15 @@ const html = (): { size: number; hash: string; mime: string } => ({
 const asset = (mime: string) => ({ size: 1, hash: "h", mime });
 
 describe("manifestFiles", () => {
+  it("projects old media metadata using the same type as the byte response", () => {
+    const legacy = { "film.mov": asset("text/plain") };
+    expect(manifestFiles(legacy, "/c/demo/")[0]).toMatchObject({
+      mime: "video/quicktime",
+      url: "/c/demo/film.mov",
+    });
+    expect(legacy["film.mov"].mime).toBe("text/plain");
+    expect(rootEntry({ "film.mp4": html() })).toEqual({ path: "film.mp4", reason: "media" });
+  });
   it("encodes each segment while preserving nested paths and base routing", () => {
     const path = "pages/Q3 #1%?.html";
     for (const base of ["https://sample.canvas-drop.com/", "https://example.com/c/sample"]) {

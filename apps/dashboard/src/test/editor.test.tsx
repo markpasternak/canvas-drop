@@ -876,6 +876,157 @@ describe("Editor route", () => {
     },
   );
 
+  it.each([
+    ["Trailer #1.MP4", "video/mp4", "video"],
+    ["music/song.m4a", "audio/mp4", "audio"],
+  ])(
+    "plays %s in one hash-pinned player with download, retry and replacement",
+    async (path, mime, tag) => {
+      const file = { path, size: 22 * 1024 * 1024, mime, hash: "saved" };
+      const calls = mockFetch({
+        "GET /api/canvases/c1": () => json(CANVAS),
+        "GET /api/canvases/c1/draft": () =>
+          json(draftView({ files: [file], entry: { reason: "media", path } })),
+      });
+      renderEditor();
+      const player = await screen.findByLabelText(`Preview ${path}`);
+      expect(player.tagName.toLowerCase()).toBe(tag);
+      expect(player).toHaveAttribute("controls");
+      expect(player).toHaveAttribute("preload", "metadata");
+      expect(player).not.toHaveAttribute("autoplay");
+      if (tag === "video") expect(player).toHaveAttribute("playsinline");
+      const src = player.getAttribute("src");
+      expect(src).toContain(`path=${encodeURIComponent(path)}&r=0&hash=saved`);
+      expect(screen.queryByText(/No HTML page|Too large|Can’t edit/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Page text" })).toBeNull();
+      expect(calls.some((c) => c.url.includes("/draft/file"))).toBe(false);
+      fireEvent.error(player);
+      expect(screen.getByText(/couldn’t play/)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Retry preview" })).toBeEnabled();
+      expect(screen.getByRole("link", { name: "Download file" })).toHaveAttribute("href", src);
+      expect(screen.getByRole("button", { name: "Replace file" })).toBeEnabled();
+      await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+      expect(document.querySelectorAll("video,audio,iframe")).toHaveLength(1);
+    },
+  );
+
+  it("keeps a new text edit pending when a media replacement completes without reading it as text", async () => {
+    const file = { path: "film.mp4", size: 5, mime: "video/mp4", hash: "old" };
+    const text = { path: "notes.txt", size: 2, mime: "text/plain", hash: "text" };
+    const updated = draftView({ files: [{ ...file, hash: "new" }, text], dirty: true });
+    let complete!: (value: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      complete = resolve;
+    });
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/draft": () => json(draftView({ files: [file, text] })),
+      "GET /api/canvases/c1/draft/file": () => new Response("hi"),
+      "PUT /api/canvases/c1/draft/file": (init) =>
+        init?.body === "new text" ? json(updated) : pending,
+    });
+    renderEditor();
+    await screen.findByLabelText("Preview film.mp4");
+    const picker = document.querySelector<HTMLInputElement>("input[type=file]:not([multiple])");
+    if (!picker) throw new Error("Missing replacement input");
+    fireEvent.change(picker, { target: { files: [new File(["new clip"], "film.mp4")] } });
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "PUT" && c.url.includes("film.mp4"))).toBe(true),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /notes\.txt/ }));
+    const editor = await screen.findByTestId("code-editor");
+    await waitFor(() => expect(editor).toHaveValue("hi"));
+    fireEvent.change(editor, { target: { value: "new text" } });
+    await act(async () => complete(json(updated)));
+    await screen.findByText("File replaced");
+    expect(editor).toHaveValue("new text");
+    await waitFor(
+      () =>
+        expect(
+          calls.some(
+            (c) => c.method === "PUT" && c.url.includes("notes.txt") && c.body === "new text",
+          ),
+        ).toBe(true),
+      { timeout: 3000 },
+    );
+    expect(calls.some((c) => c.method === "GET" && c.url.includes("film.mp4"))).toBe(false);
+  });
+
+  it("waits for the Files upload before reviewing a replacement recording", async () => {
+    const path = "clip.mp4";
+    let hash = "old";
+    const view = () =>
+      draftView({
+        files: [{ path, size: 12, mime: "video/mp4", hash }],
+        dirty: true,
+        entry: { path, reason: "media" },
+      });
+    let complete!: (value: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      complete = resolve;
+    });
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/draft": () => json(view()),
+      "PUT /api/canvases/c1/draft/file": () => pending,
+    });
+    renderEditor();
+    await screen.findByLabelText("Preview clip.mp4");
+    const button = screen.getByRole("button", { name: "Review and publish" });
+    expect(button).toBeEnabled();
+    const picker = document.querySelector<HTMLInputElement>("input[type=file][multiple]");
+    if (!picker) throw new Error("Missing file upload");
+    fireEvent.change(picker, { target: { files: [new File(["new clip"], path)] } });
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    await waitFor(() => expect(button).toBeDisabled());
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    hash = "new";
+    await act(async () => complete(json(view())));
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.getByLabelText("Preview clip.mp4")).toHaveAttribute(
+      "src",
+      expect.stringContaining("hash=new"),
+    );
+  });
+
+  it("blocks review of changed media until the displayed file is refreshed", async () => {
+    let hash = "old";
+    const path = "clip.mp4";
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/draft": () =>
+        json(
+          draftView({
+            files: [{ path, size: 12, mime: "video/mp4", hash }],
+            dirty: true,
+            entry: { path, reason: "media" },
+          }),
+        ),
+    });
+    renderEditor();
+    const previous = await screen.findByLabelText("Preview clip.mp4");
+    hash = "new";
+    await userEvent.click(screen.getByRole("button", { name: "Review and publish" }));
+    expect(await screen.findByText(/media file changed after your preview/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Publish update" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Back to draft" }));
+    fireEvent.error(previous);
+    await userEvent.click(screen.getByRole("button", { name: "Retry preview" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Preview clip.mp4")).toHaveAttribute(
+        "src",
+        expect.stringContaining("hash=new"),
+      ),
+    );
+    expect(screen.getByRole("link", { name: "Download file" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("hash=new"),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Review and publish" }));
+    expect(await screen.findByRole("button", { name: "Publish update" })).toBeEnabled();
+  });
+
   it("renders an image preview (with Download) instead of the text editor", async () => {
     mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
@@ -936,6 +1087,35 @@ describe("Editor route", () => {
     expect(onPage.disabled).toBe(true);
     expect(onPage.title).toMatch(/single HTML page \(this draft has 2\)/i);
   });
+
+  it.each(["Add file", "Rename"])(
+    "%s rejects reserved names before sending a write",
+    async (action) => {
+      const calls = mockFetch({
+        "GET /api/canvases/c1": () => json(CANVAS),
+        "GET /api/canvases/c1/draft": () => json(draftView()),
+        "GET /api/canvases/c1/draft/file": () => new Response("<h1>x</h1>"),
+      });
+      renderEditor();
+      await screen.findByText("index.html");
+      if (action === "Rename") {
+        fireEvent.click(await screen.findByRole("button", { name: "File actions" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: "Rename file" }));
+      } else {
+        fireEvent.click(await screen.findByRole("button", { name: "Add file" }));
+      }
+      const dialog = within(await screen.findByRole("dialog"));
+      const field = dialog.getByRole("textbox");
+      fireEvent.change(field, { target: { value: "./__proto__" } });
+      expect(dialog.getByText(/valid relative file path/i)).toBeInTheDocument();
+      const submit = dialog.getByRole("button", { name: action });
+      expect(submit).toBeDisabled();
+      fireEvent.submit(submit);
+      await act(async () => {});
+      expect(calls.filter((c) => c.method !== "GET")).toHaveLength(0);
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    },
+  );
 
   it("Add a file refuses an existing path inline and never issues a write", async () => {
     const calls = mockFetch({

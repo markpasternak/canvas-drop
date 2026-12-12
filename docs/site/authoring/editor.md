@@ -132,14 +132,32 @@ rejected (`INVALID_PATH`), and a `..` segment is rejected (`ZIP_SLIP_REJECTED`).
 
 Text files on the editable allowlist (HTML, CSS, JS/TS, JSON, Markdown, SVG, XML, CSV,
 YAML, TOML, plain text, and similar) up to **2 MB** open in the code editor
-(CodeMirror) with syntax highlighting. Everything else, including images, fonts,
-spreadsheets, and larger text files, is a non-editable asset: images preview inline,
-and any such file offers **Download** and **Replace**.
+(CodeMirror) with syntax highlighting. Images, video and audio have inline
+previews. For these and other non-editable files, including large text files and
+spreadsheets, use **Download file** or **Replace file**.
 
 Default limits per canvas (your instance may set others): **25 MB per file** (`FILE_TOO_LARGE`), **100 MB total**
 (`CANVAS_TOO_LARGE`), **2,000 files** (`TOO_MANY_FILES`). A save that would cross a
 limit is rejected with the reason. A text file that looks like it embeds a canvas API
 key is saved but logged as a warning on the server; keys belong server-side only.
+
+### Video and audio
+
+Select a recording in **Files**. The player has native playback, volume and
+seeking controls. On a phone, **Preview** returns from the file list to the
+standalone player. In a website, select the recording to check it on its own
+and use the site preview to see how it fits on the page.
+
+The player supports MP4, M4V, MOV, WebM and OGV video, and MP3, M4A, AAC,
+WAV, FLAC, OGG, OGA, Opus and WebA audio when the browser can decode the file.
+Canvas Drop serves the original bytes. If playback fails, try **Retry preview**
+or download the file to check it in another player. Renaming the extension
+doesn't convert the recording.
+
+If someone replaces the file while you are watching, use **Refresh media preview**
+in the editor or **Refresh preview** during creation to check the latest draft.
+A seek using an older draft hash cannot read the replacement. Review checks for
+a change to the recording before you publish.
 
 ### The root page
 
@@ -149,11 +167,12 @@ Name your home page `index.html` at the canvas root. Resolution at the canvas UR
   `docs/index.html`.
 - No `index.html` but exactly one HTML file: that file is served at the root,
   whatever its name.
+- A single audio or video file opens directly, even without HTML. Extra files require a home page or an exact file URL.
 - Several HTML files and no `index.html`: the root returns 404, because there is no
   way to pick the home page.
 
 With **Single-page app mode** on (Settings, URL & routing), any unmatched path serves
-the same root page, so client-side routes survive a reload.
+the same HTML page, so client-side routes survive a reload. A recording only answers at its exact file URL and, when alone, the canvas root.
 
 The editor flags each state above the tree: **No HTML page in this draft** (with
 **Add index.html**), **Home page is inferred** (with **Rename to index.html**), and

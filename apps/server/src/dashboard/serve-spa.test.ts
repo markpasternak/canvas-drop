@@ -49,6 +49,8 @@ describe("serveSpa", () => {
     expect(csp).not.toContain("frame-src 'self' https://");
     // Allows IdP avatars (e.g. Google) over https while blocking http:/other schemes.
     expect(csp).toContain("img-src 'self' data: https:");
+    expect(csp).toContain("media-src 'self' blob:;");
+    expect(csp).toContain("script-src 'self';");
     // CodeMirror injects its theme as runtime inline styles — required for the editor.
     expect(csp).toContain("style-src 'self' 'unsafe-inline'");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");

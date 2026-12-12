@@ -398,12 +398,15 @@ unauthenticated `GET` returns a login page, not your files. Verify through the s
 
 - The deploy or finalize result already returns `{url, version, fileCount, totalBytes}`.
 - `list_versions` shows the new version as `current`.
-- `get_canvas_file` reads back what is live: no `path` lists the live files (`path`,
-  `size`, `mime`, `hash`); a `path` such as `index.html` returns that file's content
+- Call `get_canvas_file` without `path` to list live files with `path`, `url`,
+  `size`, `mime` and `hash`. Share the returned `url` for a specific file. A
+  standalone audio or video file also opens at the canvas URL. A `path`
+  such as `index.html` returns that file's content
   (text as UTF-8, binary as base64; files over 256 KiB return their hash only, so compare
   it to what you deployed).
 - Over curl, the same read-back is `GET {apiBase}/files`, with `?path=` for raw bytes and
-  no size cap. `apiBase` comes from the `deploy` block.
+  no size cap. It also accepts a single `Range` header for part of a file.
+  `apiBase` comes from the `deploy` block.
 
 Each `list_versions` row carries a `downloadUrl` for a complete ZIP export of that
 immutable version. Fetch it with the same OAuth access token in the

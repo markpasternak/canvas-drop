@@ -10,9 +10,11 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { api, type DraftView } from "../lib/api.js";
 import { cn } from "../lib/cn.js";
+import { draftAssetUrl, mediaKind } from "../lib/file-kind.js";
 import { checkLocalReferences } from "../lib/project-inspection.js";
 import { useModalLayer } from "../lib/use-modal-layer.js";
 import { IconButton, IconLink } from "./IconButton.js";
+import { DraftMediaPreview } from "./MediaPreview.js";
 import { NativeSelect } from "./NativeSelect.js";
 import { PaneHeader, WorkspacePane } from "./Surface.js";
 
@@ -38,6 +40,8 @@ export interface DraftPreviewProps {
   usesScripts?: boolean;
   draft?: DraftView;
   pathMode?: boolean;
+  /** Explicit direct link when a project has no home page. */
+  target?: string;
 }
 
 const iconBtn = "border-border bg-surface-raised text-muted hover:bg-surface-hover hover:text-fg";
@@ -62,11 +66,24 @@ export function DraftPreview({
   usesScripts = false,
   draft,
   pathMode = true,
+  target,
 }: DraftPreviewProps) {
   const src = `/api/canvases/${canvasId}/preview/?r=${refreshKey}`;
   // The full-size preview in a new tab. The server sandboxes it (opaque origin), so
   // like the frame it runs classic scripts but never with the dashboard session.
-  const fullSrc = `/api/canvases/${canvasId}/preview/`;
+  const mediaPath =
+    draft?.entry?.reason === "media"
+      ? draft.entry.path
+      : draft?.entry?.path === null
+        ? target
+        : undefined;
+  const media =
+    mediaPath && mediaKind(mediaPath)
+      ? draft?.files.find((file) => file.path === mediaPath)
+      : undefined;
+  const fullSrc = media
+    ? draftAssetUrl(canvasId, media, refreshKey)
+    : `/api/canvases/${canvasId}/preview/`;
 
   // For a scripted draft we start on the notice and let the owner opt into running it
   // in the sandboxed frame ("Run preview"). Static drafts show the frame immediately.
@@ -84,7 +101,7 @@ export function DraftPreview({
   const [checking, setChecking] = useState(false);
   const [diagnosis, setDiagnosis] = useState<{ revision: string; issues: string[] } | null>(null);
   useEffect(() => {
-    if (!checking || !draft) return;
+    if (!checking || !draft || media) return;
     const path = draft.entry?.path;
     const file = draft.files.find((f) => f.path === path);
     let active = true;
@@ -111,13 +128,13 @@ export function DraftPreview({
     return () => {
       active = false;
     };
-  }, [draft, canvasId, checking, pathMode, revision]);
+  }, [draft, canvasId, checking, pathMode, revision, media]);
 
   // Fullscreen participates in the same focus/Escape/scroll stack as dialogs.
   const overlayRef = useRef<HTMLDivElement>(null);
   useModalLayer({ open: fullscreen, panelRef: overlayRef, onClose: onToggleFullscreen });
   // The sandboxed frame is shown for a static draft, or once the owner runs a scripted one.
-  const showFrame = !usesScripts || ranScripted;
+  const showFrame = !!media || !usesScripts || ranScripted;
 
   const openInNewTab = (
     <IconLink
@@ -260,7 +277,7 @@ export function DraftPreview({
       </span>
       <span className="flex min-w-0 items-center gap-2">
         <span className="truncate font-mono text-[0.6875rem] text-subtle">
-          /api/canvases/{canvasId}/preview/
+          {media?.path ?? `/api/canvases/${canvasId}/preview/`}
         </span>
         <a
           href={fullSrc}
@@ -341,7 +358,9 @@ export function DraftPreview({
       )}
     </div>
   );
-  const body = showFrame ? (
+  const body = media ? (
+    <DraftMediaPreview file={media} src={fullSrc} onRetry={onRefresh} />
+  ) : showFrame ? (
     <div className="h-full overflow-auto bg-surface-sunken">
       <div className="mx-auto h-full" style={{ width: width === "fit" ? "100%" : Number(width) }}>
         {frame}
@@ -377,7 +396,7 @@ export function DraftPreview({
         )}
       >
         {header}
-        {options}
+        {!media && options}
         <div className="min-h-0 flex-1">{body}</div>
         {draftRibbon}
       </WorkspacePane>

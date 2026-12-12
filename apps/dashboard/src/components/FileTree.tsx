@@ -3,6 +3,7 @@ import {
   CaretRight,
   File,
   FileArchive,
+  FileAudio,
   FileCode,
   FileCss,
   FileCsv,
@@ -15,6 +16,7 @@ import {
   FileSvg,
   FileText,
   FileTs,
+  FileVideo,
   FileXls,
   FolderSimple,
   type Icon,
@@ -22,7 +24,7 @@ import {
 import { useMemo, useState } from "react";
 import type { DraftFile } from "../lib/api.js";
 import { cn } from "../lib/cn.js";
-import { fileLabel, isImage } from "../lib/file-kind.js";
+import { fileLabel, isImage, mediaKind } from "../lib/file-kind.js";
 import { formatBytes } from "../lib/format.js";
 
 interface TreeNode {
@@ -209,6 +211,8 @@ function TreeRow({
 function iconForFile(file: Pick<DraftFile, "path" | "mime">): Icon {
   const ext = file.path.slice(file.path.lastIndexOf(".") + 1).toLowerCase();
   if (isImage(file)) return FileImage;
+  const media = mediaKind(file.path);
+  if (media) return media === "video" ? FileVideo : FileAudio;
   if (["html", "htm", "xhtml"].includes(ext)) return FileHtml;
   if (["css", "scss", "sass", "less"].includes(ext)) return FileCss;
   if (["js", "mjs", "cjs", "jsx"].includes(ext)) return FileJs;

@@ -41,8 +41,9 @@ export const PREVIEW_ASSET_PATH = "__canvasdrop_preview";
 // version-cache-busted, so a public_link og is safe to shared-cache — unless it is
 // password-gated or expired, which only some requesters may see (same rule as the
 // canvas assets' CDN scope).
-const cacheControl = (rendition: ScreenshotRendition, canvas: Canvas): string => {
+const cacheControl = (rendition: ScreenshotRendition, canvas: Canvas, enabled: boolean): string => {
   const shareable =
+    enabled &&
     rendition === "og" &&
     isAnonymouslyPublic(
       canvas.access,
@@ -88,7 +89,7 @@ export function servePreview(deps: ServePreviewDeps) {
 
     const headers: Record<string, string> = {
       "Content-Type": "image/webp",
-      "Cache-Control": cacheControl(rendition, canvas),
+      "Cache-Control": cacheControl(rendition, canvas, c.get("publicLinkEnabled") === true),
     };
     // The dashboard loads covers from each canvas host with `crossorigin=use-credentials`
     // so a restricted canvas can refuse plain cross-origin embeds (resource-policy.ts)
@@ -101,8 +102,7 @@ export function servePreview(deps: ServePreviewDeps) {
         headers["Access-Control-Allow-Credentials"] = "true";
       }
     }
-    // Copy into a fresh Uint8Array so the body is a plain ArrayBuffer view (mirrors
-    // serveCanvas).
+    // Copy the small thumbnail into a plain ArrayBuffer view.
     return new Response(new Uint8Array(bytes), { status: 200, headers });
   });
 }

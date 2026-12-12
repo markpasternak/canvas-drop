@@ -171,6 +171,31 @@ describe("buildApp", () => {
         "public, max-age=31536000, immutable",
       );
       await publicConditional.text();
+      // A paused public link still admits an owner, an editor and directly
+      // invited viewers, but none may fill a shared cache, even on a seek.
+      await users.setPublishPublic(owner.id, false);
+      expect((await get(undefined, etag)).status).not.toBe(304);
+      for (const role of ["viewer", "editor"] as const) {
+        const person = await canvases.addAllowlistEntry({
+          canvasId: cv.id,
+          principalKind: "member",
+          userId: viewer.id,
+          role,
+        });
+        for (const who of ["owner", "viewer"]) {
+          for (const method of ["GET", "HEAD"]) {
+            const r = await a.request(`${prefix}/_astro/sections.B3rvd3pb.js`, {
+              method,
+              headers: { host, "x-test-user": who, Range: "bytes=0-1" },
+            });
+            expect(r.status).toBe(method === "GET" ? 206 : 200);
+            expect(r.headers.get("Cache-Control")).toMatch(/^private,/);
+            await r.text();
+          }
+        }
+        await canvases.removeAllowlistEntry(cv.id, person.id);
+      }
+      await users.setPublishPublic(owner.id, true);
       await canvases.setPassword(cv.id, "protected");
       const password = await get(undefined, etag);
       expect(password.status).not.toBe(304);
