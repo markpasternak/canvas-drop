@@ -31,6 +31,8 @@
     "@tanstack/react-router": "^1.170.46",
     "downshift": "^9.4.0",
     "fflate": "^0.8.3",
+    "marked": "18.1.2",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-dropzone": "^20.1.4"

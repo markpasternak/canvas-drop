@@ -1,5 +1,7 @@
 import { DownloadSimple, UploadSimple } from "@phosphor-icons/react";
+import { lazy, Suspense } from "react";
 import type { DraftFile } from "../lib/api.js";
+import { binaryView } from "../lib/asset-preview.js";
 import {
   draftAssetUrl,
   fileLabel,
@@ -12,6 +14,9 @@ import { Button } from "./Button.js";
 import { FileKindIcon } from "./FileTree.js";
 import { MediaPreview } from "./MediaPreview.js";
 
+const BinaryAsset = lazy(() =>
+  import("./BinaryAsset.js").then((m) => ({ default: m.BinaryAsset })),
+);
 export interface NonEditableFileViewProps {
   canvasId: string;
   file: DraftFile;
@@ -49,7 +54,16 @@ export function NonEditableFileView({
     <div className="flex h-full min-w-0 flex-col overflow-auto bg-surface p-3 text-center sm:p-5">
       <div className="my-auto flex w-full flex-col items-center gap-4">
         {media ? (
-          <MediaPreview src={src} path={file.path} onRetry={onRetry} />
+          <MediaPreview
+            draft={{ canvasId, size: file.size }}
+            src={src}
+            path={file.path}
+            onRetry={onRetry}
+          />
+        ) : binaryView(file.path) ? (
+          <Suspense fallback={<p>Loading file preview…</p>}>
+            <BinaryAsset key={src} src={src} path={file.path} size={file.size} />
+          </Suspense>
         ) : isImage(file) ? (
           <img
             src={src}

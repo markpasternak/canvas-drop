@@ -11,6 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { verifyDesign } from "./design-checks.mjs";
+import { filePreviewChecks } from "./file-preview-checks.mjs";
 import { launchChromiumWithChromeFallback } from "./playwright-launch.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -852,6 +853,7 @@ try {
     assert.match(run.output, /already populated/);
     assert.equal((await (await fetch(`${run.server}/api/canvases`)).json()).total, 2);
   });
+  await instance("built", "preview", false, (run) => filePreviewChecks(page, run));
   await instance("built", "public", false, async (run) => {
     await landingStory(browser, run);
     await importExample(page, run);
@@ -1047,6 +1049,9 @@ try {
       const video = document.querySelector("video");
       return !video.seeking && video.currentTime >= 2 && video.readyState >= 2;
     });
+    await page.getByRole("button", { name: "Use frame as cover" }).click();
+    await page.getByText(/anyone with the link can see this frame/).waitFor();
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
     await page.setViewportSize({ width: 390, height: 844 });
     const panes = page.getByRole("group", { name: "Editor panes" });
     await player.evaluate((v) => {

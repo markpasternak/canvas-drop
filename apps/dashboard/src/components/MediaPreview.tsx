@@ -2,15 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import { mediaKind } from "../lib/file-kind.js";
 import { formatBytes } from "../lib/format.js";
 import { Button } from "./Button.js";
+import { MediaTools } from "./MediaTools.js";
 
-type Media = { path: string; src: string; onRetry?: () => void };
+type Media = {
+  draft?: { canvasId: string; size: number };
+  path: string;
+  src: string;
+  onRetry?: () => void;
+};
 
 /** No autoplay or script execution. A fresh URL resets the player after replacement. */
 export function MediaPreview(props: Media) {
   return <Player key={props.src} {...props} />;
 }
 
-function Player({ path, src, onRetry }: Media) {
+function Player({ path, src, onRetry, draft }: Media) {
   const [failed, setFailed] = useState(false);
   const [dimensions, setDimensions] = useState("");
   const ref = useRef<HTMLVideoElement>(null);
@@ -52,10 +58,13 @@ function Player({ path, src, onRetry }: Media) {
           {...props}
           playsInline
           ref={ref}
-          className="mx-auto max-h-[45dvh] w-full rounded-md bg-black object-contain"
+          className="mx-auto max-h-[58dvh] w-full rounded-md bg-black object-contain"
         />
       ) : (
         <audio {...props} ref={ref} className="mx-auto w-full max-w-lg" />
+      )}
+      {draft && !failed && (
+        <MediaTools player={ref} src={src} video={kind === "video"} {...draft} />
       )}
       {failed ? (
         <div role="status" className="space-y-2">
