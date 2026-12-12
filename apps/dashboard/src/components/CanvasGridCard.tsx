@@ -16,7 +16,7 @@ export { coverType };
 
 /** The themed name link stretches its hit area across the caption. */
 export const cardNameLinkClass =
-  "min-w-0 max-w-full truncate font-display text-[1.05rem] text-fg underline-offset-2 " +
+  "min-w-0 max-w-full truncate font-semibold text-card tracking-[-0.012em] text-fg underline-offset-2 " +
   "outline-none after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:underline";
 
 export interface CanvasGridCardProps {

@@ -5,7 +5,7 @@ import { Row, RowDivider, Section } from "../components/SettingsSection.js";
 /**
  * The settings-section primitive renders FLAT (a hairline-divided band), not a
  * boxed card. These guard the flat treatment introduced in the canvas-detail
- * redesign (KTD1/KTD2): serif heading, no rounded/shadow card wrapper, danger
+ * redesign (KTD1/KTD2): sans heading, no rounded/shadow card wrapper, danger
  * tone via heading color (not a red box).
  */
 describe("Section (flat settings primitive)", () => {
@@ -17,7 +17,8 @@ describe("Section (flat settings primitive)", () => {
     );
     const heading = screen.getByRole("heading", { level: 2, name: "General" });
     expect(heading).toBeInTheDocument();
-    expect(heading.className).toContain("font-display");
+    expect(heading).toHaveClass("font-semibold", "text-h2");
+    expect(heading).not.toHaveClass("font-display");
   });
 
   it("is flat — no rounded-xl/shadow card wrapper", () => {

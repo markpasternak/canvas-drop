@@ -5,6 +5,7 @@ import { getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import type { AuditLog } from "../audit/audit-log.js";
 import {
+  CANVAS_HOST_STYLES,
   escapeHtml,
   SYSTEM_PAGE_BRAND,
   SYSTEM_PAGE_STYLES,
@@ -106,6 +107,9 @@ export function passwordGate(deps: PasswordGateDeps) {
       return next();
     }
 
+    const showGate = (state?: PasswordGateState) =>
+      gatePage(canvas.title, state, deps.config.urlMode);
+
     // Gate submission: a POST carrying the password.
     if (c.req.method === "POST") {
       // Throttle password-gate attempts (§12.3 5/min/user/canvas) — slows brute
@@ -123,10 +127,7 @@ export function passwordGate(deps: PasswordGateDeps) {
         );
         if (!r.allowed) {
           c.header("Retry-After", String(r.retryAfterSec));
-          return c.html(
-            gatePage(canvas.title, { kind: "rate_limited", retryAfterSec: r.retryAfterSec }),
-            429,
-          );
+          return c.html(showGate({ kind: "rate_limited", retryAfterSec: r.retryAfterSec }), 429);
         }
       }
       const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
@@ -140,7 +141,7 @@ export function passwordGate(deps: PasswordGateDeps) {
         if (!(err instanceof PasswordCheckBusy)) throw err;
         // Too many checks in flight instance-wide: ask the visitor to retry shortly.
         c.header("Retry-After", "2");
-        return c.html(gatePage(canvas.title, { kind: "busy", retryAfterSec: 2 }), 503);
+        return c.html(showGate({ kind: "busy", retryAfterSec: 2 }), 503);
       }
       deps.audit.recordAudit({
         action: "password_attempt",
@@ -158,10 +159,10 @@ export function passwordGate(deps: PasswordGateDeps) {
         );
         return c.redirect(c.req.path, 303); // re-GET, now past the gate
       }
-      return c.html(gatePage(canvas.title, { kind: "incorrect" }), 401);
+      return c.html(showGate({ kind: "incorrect" }), 401);
     }
 
-    return c.html(gatePage(canvas.title), 401);
+    return c.html(showGate(), 401);
   });
 }
 
@@ -175,7 +176,11 @@ export type PasswordGateState =
   | { kind: "incorrect" }
   | { kind: "rate_limited" | "busy"; retryAfterSec: number };
 
-export function gatePage(title: string, state?: PasswordGateState): string {
+export function gatePage(
+  title: string,
+  state?: PasswordGateState,
+  mode: Config["urlMode"] = "path",
+): string {
   const name = title ? escapeHtml(title) : "This canvas";
   const wait = state && "retryAfterSec" in state ? Math.max(1, Math.ceil(state.retryAfterSec)) : 0;
   const error =
@@ -195,7 +200,7 @@ export function gatePage(title: string, state?: PasswordGateState): string {
 <title>Password required</title>
 ${SYSTEM_THEME_INIT}
 <style>
-${SYSTEM_PAGE_STYLES}
+${mode === "subdomain" ? CANVAS_HOST_STYLES : SYSTEM_PAGE_STYLES}
   main { width: min(100%, 27rem); }
   .content { padding: clamp(1.5rem, 4vw, 2rem); }
   h1 { overflow-wrap: anywhere; margin: 0; color: var(--fg); font-family: var(--font-serif); font-optical-sizing: auto; font-weight: 500; font-size: 1.6rem; line-height: 1.2; letter-spacing: -.015em; }
@@ -221,6 +226,7 @@ ${SYSTEM_PAGE_STYLES}
     color: var(--fg);
     font: inherit;
   }
+  input[name="password"] { font-size: 1rem; }
   input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--accent); }
   label { display: block; margin-bottom: .4rem; font-size: .9rem; font-weight: 600; }
   .show { min-height: 2.75rem; display: flex; align-items: center; gap: .5rem; margin-bottom: 1rem; font-weight: 400; }
@@ -235,7 +241,8 @@ ${SYSTEM_PAGE_STYLES}
     border-radius: .5rem;
     background: var(--accent);
     color: var(--accent-fg);
-    font: 650 .9rem/1 inherit;
+    font: inherit;
+    font-weight: 600;
     cursor: pointer;
     transition: transform .1s cubic-bezier(.16, 1, .3, 1), background-color .1s cubic-bezier(.16, 1, .3, 1);
   }

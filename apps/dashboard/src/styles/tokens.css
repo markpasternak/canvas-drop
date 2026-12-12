@@ -233,7 +233,7 @@
  * runtime vars so theme switches are live, not baked at build.
  */
 @theme inline {
-  /* Three voices: serif (content) · sans (controls) · mono (identifiers). */
+  /* Three voices: display (main title) · sans (workflows) · mono (identifiers). */
   --font-serif: "Newsreader Variable", Georgia, "Times New Roman", serif;
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
@@ -283,16 +283,16 @@
   /* Type scale (text-*): serif display steps + sans UI steps share one scale. */
   --text-meta: 0.6875rem;
   --text-meta--line-height: 1.4;
-  --text-label: 0.8125rem;
+  --text-label: 0.875rem;
   --text-label--line-height: 1.3;
   --text-body: 0.9375rem;
   --text-body--line-height: 1.55;
   --text-title: 1.0625rem;
   --text-title--line-height: 1.3;
-  --text-card: 1.125rem;
-  --text-card--line-height: 1.25;
-  --text-h2: 1.375rem;
-  --text-h2--line-height: 1.2;
+  --text-card: 1rem;
+  --text-card--line-height: 1.4;
+  --text-h2: 1.125rem;
+  --text-h2--line-height: 1.35;
   --text-h1: 1.9rem;
   --text-h1--line-height: 1.08;
   --text-hero: 2.6rem;

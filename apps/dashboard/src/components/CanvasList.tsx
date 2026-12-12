@@ -311,7 +311,7 @@ export function CanvasRow({
         <Link
           to="/canvases/$id"
           params={{ id: canvas.id }}
-          className="min-w-0 basis-full truncate rounded-sm font-display text-lg leading-snug text-fg underline-offset-2 outline-none transition-colors hover:text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent/50"
+          className="min-w-0 basis-full truncate rounded-sm font-semibold text-card tracking-[-0.012em] leading-snug text-fg underline-offset-2 outline-none transition-colors hover:text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent/50"
           aria-label={`View details for ${title}`}
         >
           {title}

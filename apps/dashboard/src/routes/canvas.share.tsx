@@ -328,11 +328,7 @@ function ShareCanvas({ id }: { id: string }) {
       />
       <div className="space-y-6">
         <header className="space-y-1">
-          <h2
-            ref={sharingHeading}
-            tabIndex={-1}
-            className="font-display text-h1 leading-tight tracking-[var(--display-tracking)] text-fg"
-          >
+          <h2 ref={sharingHeading} tabIndex={-1} className="text-xl font-semibold text-fg">
             Sharing and permissions
           </h2>
           <p className="text-sm text-muted">

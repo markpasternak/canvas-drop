@@ -11,3 +11,9 @@ export const BRAND_MARK = brandMarkSvg({
   frame: "var(--logo-frame)",
   drop: "var(--logo-drop)",
 });
+
+// The public site and system pages load the same self-hosted faces on demand.
+export const BRAND_FONTS = `@font-face { font-family: "Newsreader Variable"; font-style: normal; font-display: swap; font-weight: 200 800; src: url(/fonts/newsreader-latin-wght-normal.woff2) format("woff2-variations"); }
+@font-face { font-family: "Newsreader Variable"; font-style: italic; font-display: swap; font-weight: 200 800; src: url(/fonts/newsreader-latin-standard-italic.woff2) format("woff2-variations"); }
+@font-face { font-family: "Geist Variable"; font-style: normal; font-display: swap; font-weight: 100 900; src: url(/fonts/geist-latin-wght-normal.woff2) format("woff2-variations"); }
+@font-face { font-family: "Geist Mono Variable"; font-style: normal; font-display: swap; font-weight: 100 900; src: url(/fonts/geist-mono-latin-wght-normal.woff2) format("woff2-variations"); }`;

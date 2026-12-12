@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { BRAND, rampCssVars } from "@canvas-drop/shared";
 import { THEME_CLIENT_JS } from "../docs/theme.client.js";
-import { BRAND_MARK } from "./brand.js";
+import { BRAND_FONTS, BRAND_MARK } from "./brand.js";
 import { escapeHtml } from "./error-pages.js";
 import { skinStyleCss } from "./skin-html.js";
 
@@ -9,13 +9,10 @@ import { skinStyleCss } from "./skin-html.js";
 export const SITE_THEME_SCRIPT = `<script src="/docs/theme.js?v=${createHash("sha256").update(THEME_CLIENT_JS).digest("hex").slice(0, 8)}"></script>`;
 
 export const SITE_STYLES = `
-@font-face { font-family: "Newsreader Variable"; font-style: normal; font-display: swap; font-weight: 200 800; src: url(/fonts/newsreader-latin-wght-normal.woff2) format("woff2-variations"); }
-@font-face { font-family: "Newsreader Variable"; font-style: italic; font-display: swap; font-weight: 200 800; src: url(/fonts/newsreader-latin-standard-italic.woff2) format("woff2-variations"); }
-@font-face { font-family: "Geist Variable"; font-style: normal; font-display: swap; font-weight: 100 900; src: url(/fonts/geist-latin-wght-normal.woff2) format("woff2-variations"); }
-@font-face { font-family: "Geist Mono Variable"; font-style: normal; font-display: swap; font-weight: 100 900; src: url(/fonts/geist-mono-latin-wght-normal.woff2) format("woff2-variations"); }
+${BRAND_FONTS}
 :root {
 ${rampCssVars("light")}
-  color-scheme: light; --font-serif: ${BRAND.fontSerif}; --font-display: var(--font-serif);
+  color-scheme: light; --font-sans: ${BRAND.fontSans}; --font-serif: ${BRAND.fontSerif}; --font-display: var(--font-serif);
   --display-weight: 450; --display-tracking: -.025em; --radius-scale: 1; --site-header-height: 5rem;
 }
 @media (prefers-color-scheme: dark) { :root {
@@ -35,7 +32,9 @@ ${skinStyleCss({ darkToggle: true })}
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--site-header-height) + 1rem); }
 body { margin: 0; min-height: 100dvh; background: var(--canvas); color: var(--fg); font: 16px/1.65 ${BRAND.fontSans}; -webkit-font-smoothing: antialiased; }
-button, input { font: inherit; }
+button, input, select { font: inherit; }
+h1, h2, h3, h4 { overflow-wrap: anywhere; }
+h2, h3, h4 { font-family: var(--font-sans); font-weight: 600; line-height: 1.3; letter-spacing: -.012em; }
 code, pre { font-family: ${BRAND.fontMono}; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .site-skip { position: fixed; top: .5rem; left: 1rem; z-index: 50; padding: .65rem 1rem; background: var(--fg); color: var(--canvas); border-radius: .5rem; transform: translateY(-200%); }

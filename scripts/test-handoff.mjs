@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { verifyDesign } from "./design-checks.mjs";
 import { launchChromiumWithChromeFallback } from "./playwright-launch.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -830,6 +831,14 @@ try {
   await instance("built", "public", false, async (run) => {
     await landingStory(browser, run);
     await importExample(page, run);
+  });
+  // A separate process keeps the layout sweep out of the management request
+  // window used by import, publication and selective recovery below.
+  await instance("built", "starter", false, async (run) => {
+    const { canvases } = await (await fetch(`${run.server}/api/canvases`)).json();
+    const example = canvases.find((item) => item.slug === "pricing-calculator-example");
+    assert.ok(example?.starterExample);
+    await verifyDesign(browser, run, example);
   });
   await instance("built", "starter", false, async (run) => {
     await samples(page, run);

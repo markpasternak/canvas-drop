@@ -72,10 +72,10 @@ screenshots off. Covers and content are where colour is allowed to be loud.
 
 Three voices, strict separation of duties.
 
-### Serif — Newsreader *(the content voice)*
+### Serif — Newsreader *(the main title)*
 Variable, optical-sizing on, has a real italic. **This is the editorial signature.**
-- **Use for:** page titles, section headings, card titles, detail-rail titles,
-  lead/intro prose, marketing headlines.
+- **Use for:** the main page, project or article title and the marketing headline
+  when the selected skin uses Newsreader.
 - **Weights:** 400 for display/hero, 500 for titles. Never bold-heavy.
 - **Optical sizing: auto** — large cuts get character, small cuts stay legible.
 - **Tracking:** slightly tight on large headings (`-0.02em`).
@@ -83,7 +83,7 @@ Variable, optical-sizing on, has a real italic. **This is the editorial signatur
   colour (e.g. "Drop it in. *Share it out.*"). Use sparingly, once per view.
 
 ### Sans — Geist *(the functional voice)*
-- **Use for:** body text, labels, buttons, nav, meta, stats, tables, forms,
+- **Use for:** section and card titles, body text, labels, buttons, nav, stats, forms,
   tooltips — everything operational.
 - **Weights:** 400 body, 500 labels, 600 emphasis/buttons.
 
@@ -92,8 +92,8 @@ Variable, optical-sizing on, has a real italic. **This is the editorial signatur
   keys, version numbers, code.
 - **Tabular figures** for stats, counts, sizes, dates so columns stay aligned.
 
-**The rule:** serif carries meaning, sans carries controls, mono carries
-identifiers. Never set a button, table cell, or dense data in serif.
+The skin sets the main title. Use Geist for the interface and Geist Mono
+for identifiers and code.
 
 Fonts are **self-hosted** in production (org-agnostic, no phone-home). All three
 are brand tokens — a self-hoster swaps `fontSerif`/`fontSans`/`fontMono` to
@@ -135,7 +135,7 @@ Calm, plain, confident, a little editorial. Lowercase product name "canvas-drop"
 
 ## Do / Don't
 
-**Do:** warm neutrals everywhere; serif for headings + lead; one teal accent in the
+**Do:** warm neutrals everywhere; serif for the main title; one teal accent in the
 app (amber only on marketing); soft depth; generous whitespace; let covers be the colour.
 **Don't:** indigo-violet (the SaaS default); pure white or pure black; cool grey chrome;
 gradient-on-everything; serif on controls/data; accent as decoration; hard crisp shadows;

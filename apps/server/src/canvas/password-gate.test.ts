@@ -71,7 +71,7 @@ function canvas(overrides: Partial<Canvas> = {}): Canvas {
   };
 }
 
-function buildApp(cv: Canvas, audit: AuditLog) {
+function buildApp(cv: Canvas, audit: AuditLog, settings = config) {
   const app = new Hono<AppEnv>();
   app.use("*", async (c, next) => {
     c.set("user", { id: "viewer" } as never);
@@ -80,7 +80,7 @@ function buildApp(cv: Canvas, audit: AuditLog) {
     c.set("needsPasswordGate", cv.passwordHash !== null);
     await next();
   });
-  app.use("*", passwordGate({ config, audit }));
+  app.use("*", passwordGate({ config: settings, audit }));
   app.all("/c/:slug/*", (c) => c.text("CANVAS CONTENT"));
   app.all("*", (c) => c.text("CANVAS CONTENT"));
   return app;
@@ -106,6 +106,17 @@ describe("passwordGate", () => {
     audit = createAuditLog(auditRepository(client), silent);
     return audit;
   }
+
+  it("does not fetch platform fonts from a canvas subdomain", async () => {
+    const app = buildApp(canvas({ passwordHash: "present" }), await mkAudit(), {
+      ...config,
+      urlMode: "subdomain",
+    });
+    const res = await app.request("https://s.example.com/");
+    expect(res.status).toBe(401);
+    expect(await res.text()).not.toContain("/fonts/");
+    expect(gatePage("Secret")).toContain("/fonts/geist-latin-wght-normal.woff2");
+  });
 
   it("wrong password → 401, no cookie, gate re-shown, failure audited", async () => {
     const cv = canvas({ passwordHash: await hashPassword("right") });

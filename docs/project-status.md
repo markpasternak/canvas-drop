@@ -1,5 +1,10 @@
 # Project status
 
+The [design refresh](plans/2026-12-12-004-feat-design-refresh-plan.md)
+is tracked in [#173](https://github.com/markpasternak/canvas-drop/issues/173).
+The page title follows the selected skin. Working headings and canvas names
+use Geist. See the [rendered checks](solutions/2026-12-12-design-refresh-verification.md).
+
 [From first draft to a team tool](plans/2026-12-12-002-feat-first-draft-to-team-tool-plan.md)
 is tracked in [#166](https://github.com/markpasternak/canvas-drop/issues/166).
 The six changes cover working starter examples, recoverable imports, sharing

@@ -8,7 +8,7 @@ import { ActionRow } from "./Surface.js";
 export const flatBandClass = "border-t border-border pt-6 first:border-t-0 first:pt-0";
 
 /** A titled, flat section grouping related controls. Renders as a hairline-divided
- *  band (serif heading + content) — not a boxed card — so stacked sections read as
+ *  band (sans heading + content) — not a boxed card — so stacked sections read as
  *  editorial bands (DESIGN §Typography/§"Patterns to avoid"). `tone="danger"` colors
  *  the heading `text-danger` (no red box); the destructive control carries the tone. */
 export function Section({
@@ -37,7 +37,7 @@ export function Section({
       <div className="mb-5 space-y-1">
         <Heading
           className={cn(
-            "font-display text-h2 leading-tight tracking-[-0.01em]",
+            "font-semibold text-h2 leading-tight tracking-[-0.01em]",
             tone === "danger" ? "text-danger" : "text-fg",
           )}
         >

@@ -1,8 +1,9 @@
-import { accountAvatarCss, accountAvatarHue, rampCssVars } from "@canvas-drop/shared";
+import { accountAvatarCss, accountAvatarHue, BRAND, rampCssVars } from "@canvas-drop/shared";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { accountChooserUrl, loginUrl, requestReturnTo } from "../auth/return-to.js";
-import { BRAND_MARK } from "./brand.js";
+import { resolveRequest } from "../routing/resolve-request.js";
+import { BRAND_FONTS, BRAND_MARK } from "./brand.js";
 import { baseSecurityHeaders } from "./security-headers.js";
 import type { AppEnv } from "./types.js";
 
@@ -136,7 +137,7 @@ export function errorPageMiddleware() {
     const details = detailsFromBody(c, res.status, res.statusText, body);
     const headers = new Headers(res.headers);
     htmlHeaders(headers);
-    c.res = new Response(renderErrorPage(details, recoveryContext(c)), {
+    c.res = new Response(renderErrorPage(c, details), {
       status: res.status,
       statusText: res.statusText,
       headers,
@@ -156,7 +157,7 @@ export function errorResponse(
 
   if (wantsHtmlError(c.req.header("accept")) && c.req.method !== "HEAD") {
     htmlHeaders(headers);
-    return new Response(renderErrorPage(withRequestPath(c, details), recoveryContext(c)), {
+    return new Response(renderErrorPage(c, withRequestPath(c, details)), {
       status: details.status,
       headers,
     });
@@ -190,20 +191,11 @@ export const DARK_TOKENS = `${rampCssVars("dark", "    ")}
  * block + brand header so they render in ONE design language and cannot drift
  * apart. Page-specific layout (error meta grid, gate form) is layered after.
  */
-export const SYSTEM_PAGE_STYLES = `  /* Self-hosted Newsreader (the editorial serif), served same-origin by
-     brandAssetRoutes() — these pre-gateway pages need no CDN, matching the
-     landing page + the dashboard @fontsource definitions. */
-  @font-face {
-    font-family: "Newsreader Variable";
-    font-style: normal;
-    font-display: swap;
-    font-weight: 200 800;
-    src: url(/fonts/newsreader-latin-wght-normal.woff2) format("woff2-variations");
-  }
+const SYSTEM_LAYOUT = `
   :root {
     color-scheme: light dark;
 ${LIGHT_TOKENS}
-    --font-serif: "Newsreader Variable", Georgia, "Times New Roman", serif;
+    --font-serif: ${BRAND.fontSerif};
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -217,13 +209,14 @@ ${LIGHT_TOKENS}
       radial-gradient(circle at 18% 12%, color-mix(in srgb, var(--accent-subtle), transparent 30%), transparent 32rem),
       linear-gradient(155deg, var(--canvas), var(--surface-sunken));
     color: var(--fg);
-    font: 15px/1.55 "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font: .9375rem/1.55 ${BRAND.fontSans};
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
   /* Flat + card-less: content sits on the page (brand mark + content), not boxed in
      a heavy card with a filled header bar — mirrors the dashboard's flat surfaces. */
-  main { width: min(100%, 40rem); }
+  main { width: min(100%, 40rem); min-width: 0; overflow-wrap: anywhere; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .brand {
     display: flex;
     align-items: center;
@@ -257,6 +250,11 @@ ${LIGHT_TOKENS}
       transition-duration: .01ms !important;
     }
   }`;
+
+// Canvas subdomains own every static path, including /fonts. On those hosts
+// the same family stacks fall back locally, without requesting tenant files.
+export const SYSTEM_PAGE_STYLES = BRAND_FONTS + SYSTEM_LAYOUT;
+export const CANVAS_HOST_STYLES = SYSTEM_LAYOUT;
 
 /**
  * Pre-paint theme sync for self-contained server pages. Mirrors the dashboard +
@@ -297,7 +295,13 @@ export const SYSTEM_PAGE_BRAND_INLINE = SYSTEM_PAGE_BRAND.replace(
   '<span class="brand">',
 ).replace("</div>", "</span>");
 
-function renderErrorPage(input: ErrorPageDetails, recovery?: RecoveryContext): string {
+function renderErrorPage(c: Context<AppEnv>, input: ErrorPageDetails): string {
+  const recovery = recoveryContext(c);
+  const config = c.get("config");
+  const servesFonts =
+    !config ||
+    resolveRequest({ host: c.req.header("host") ?? "", pathname: "/fonts/" }, config).role ===
+      "dashboard";
   const details = normalizeDetails(input);
   const title = escapeHtml(details.title);
   const message = escapeHtml(details.message);
@@ -385,7 +389,7 @@ function renderErrorPage(input: ErrorPageDetails, recovery?: RecoveryContext): s
 <title>${pageTitle === title ? `${status} ${title}` : pageTitle}</title>
 ${SYSTEM_THEME_INIT}
 <style>
-${SYSTEM_PAGE_STYLES}
+${servesFonts ? SYSTEM_PAGE_STYLES : CANVAS_HOST_STYLES}
   .technical { margin-top: 1.5rem; color: var(--muted); font-size: .875rem; }
   .technical summary { cursor: pointer; }
   .technical summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

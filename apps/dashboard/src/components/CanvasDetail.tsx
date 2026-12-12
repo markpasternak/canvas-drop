@@ -53,7 +53,7 @@ export function CanvasDetailChrome({
               <h1
                 className={cn(
                   "min-w-0 break-words font-display leading-tight tracking-[var(--display-tracking)] text-fg",
-                  compact ? "text-h2" : "text-h1",
+                  compact ? "text-xl" : "text-h1",
                 )}
               >
                 {title}

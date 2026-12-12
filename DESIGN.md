@@ -14,7 +14,7 @@ editing the **brand layer**, never components.
 ## Theme
 
 **Editorial Creator OS.** A calm, premium workspace for publishing and managing
-visual artifacts. Editorial serif typography, warm neutral surfaces, restrained
+visual artifacts. One distinctive title, warm neutral surfaces, restrained
 color, soft tactile depth, and a three-panel app structure. The system UI stays
 **quiet so the canvases carry the visual energy** — color comes from canvas covers,
 status pills, the primary CTA, and the selected state, not from the chrome.
@@ -28,7 +28,7 @@ default indigo-violet SaaS palette.
   with a manual override via `[data-theme]`.
 - **Color strategy: quiet chrome, expressive canvases.** The homepage and app share
   the active skin's neutral surfaces, display face, and primary accent. The homepage
-  leads with a multi-view product walkthrough, including Gallery. Committed example content
+  leads with the workshop planner and follows with a product tour including Gallery. Committed example content
   carries the visual interest; marketing never links visitors into the authenticated Gallery.
   Avoid introducing a separate hero palette that disconnects marketing from the app.
 
@@ -91,33 +91,32 @@ where color is allowed to be loud.
 
 ## Typography
 
-Three voices, strict duties. All three are brand tokens (swappable to re-voice) and
-**self-hosted** in production (org-agnostic, no phone-home).
+The page title says where you are. Everything below it helps you decide
+what to do. Each typeface is self-hosted.
 
-### Serif — Newsreader *(the content voice — the editorial signature)*
-Variable, optical-sizing on, real italic.
-- **Use for:** page titles, section headings, card titles, detail-rail titles, lead /
-  intro prose, marketing headlines.
-- **Weights:** 400 display/hero, 500 titles. Optical sizing **auto** (large cuts get
-  character, small cuts stay legible). Tight tracking on large headings (`-0.02em`).
-- **Italic = emphasis**, in the accent color, sparingly — once per view (the house
-  move, e.g. "Drop it in. *Share it out.*").
+### Page titles
 
-### Sans — Geist *(the functional voice)*
-Body, labels, buttons, nav, meta, stats, tables, forms. Weights 400 body / 500 label /
-600 emphasis. `.tabular-nums` for stats, counts, sizes, versions.
+Use the active skin’s display face on the primary page, guide or canvas title.
+Editorial and Studio use Newsreader. Workshop uses Geist Mono and Canvas
+uses Geist. Keep the short italic accent on the homepage. Secondary headings
+and repeated canvas names stay in the interface font in every skin.
 
-### Mono — Geist Mono *(the machine voice)*
-Slugs, URLs, primitive tags (`kv`), API names (`me()`), keys, version numbers, code.
+### Workflows
 
-**The rule:** serif carries meaning, sans carries controls, mono carries identifiers.
-Never set a button, table cell, or dense data in serif.
+Use Geist for sections, cards, dialogs, labels, navigation, reading and
+controls. Keep semantic heading levels independent of the visual treatment.
+A nested onboarding checklist and a standalone guide can share content while
+using different title styles. Present changing values and statistics in
+tabular figures. Use Geist Mono for slugs, paths, URLs, keys, API identifiers,
+versions and code.
 
-### Scale (registered as `--text-*` utilities)
-Fixed-rem (product UI, not fluid). Serif display steps + sans UI steps share one
-scale: hero serif `~2.4rem/400`, page-title serif `~1.9rem/400`, section serif
-`1.3rem/500`, card-title serif `1.05–1.15rem/500`, body sans `0.9375rem`, label
-`0.8125rem/500`, meta `0.6875–0.75rem/500 --subtle`.
+### Type scale
+
+Use fixed rem steps in the dashboard. Page titles use 1.9rem with the skin's
+weight and tracking. A task title can use 1.25rem. Use 1.125rem semibold
+for sections, 1rem semibold for canvas names, 0.9375rem for body text and
+0.875rem for field labels. Secondary metadata can step down to 0.75rem.
+Use at least 1rem for text entry on phones. Allow long headings to wrap.
 
 ## Elevation & shape — soft, tactile ("paper & objects")
 
@@ -133,7 +132,7 @@ graphite in dark. Softer and slightly larger than crisp — but never a muddy 60
 ## Motion
 
 State, feedback, reveal — never decoration. `--ease-out` `cubic-bezier(0.16,1,0.3,1)`,
-**≤180ms**. A small keyframe set: fade+scale for overlays/menus, slide-up for toasts,
+**≤150ms**. A small keyframe set: fade+scale for overlays/menus, slide-up for toasts,
 2–3px hover-lift on cards, tactile button press. Animate transform/opacity only. Every
 animation has a `prefers-reduced-motion` path (and reduced-motion must preserve
 essential feedback — e.g. a "Saving…" label when a spinner is suppressed).
@@ -142,10 +141,10 @@ essential feedback — e.g. a "Saving…" label when a spinner is suppressed).
 
 The dashboard is an **app shell**, not a page:
 
-- **Left rail** — primary nav (Canvases, Gallery, and Admin for admins) + account.
-  (Templates / Shared / Trash are aspirational — not shipped as their own sections.)
+- **Left rail** — primary navigation to Canvases, Shared, Gallery, Teams and
+  administration where available, with account controls nearby.
 - **Center** — the working library: **gallery-first**, cards are the hero, metadata
-  secondary; a stat strip, search, segmented filters, filter chips above the grid.
+  secondary; search, scope, sort and view controls above the results.
 - **Right detail rail** — the selected canvas as a living object: cover, status, primary
   actions (Open / Share / Duplicate / More), Details (Access / Visibility / Status /
   edited / created), and recent activity. Selecting a card populates the rail (no

@@ -62,7 +62,13 @@ export default function Onboarding() {
     <div className="mx-auto max-w-6xl space-y-6">
       <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0 space-y-1">
-          <Heading className="font-display text-h1 leading-tight tracking-[var(--display-tracking)] text-fg">
+          <Heading
+            className={
+              standalone
+                ? "font-display text-h1 leading-tight tracking-[var(--display-tracking)]"
+                : "text-xl font-semibold"
+            }
+          >
             Ship your first canvas
           </Heading>
           <p className="max-w-2xl text-sm text-muted">
@@ -80,7 +86,7 @@ export default function Onboarding() {
       </header>
 
       <section aria-label="Member quickstart" className="space-y-3 border-b border-border pb-5">
-        <SectionHeading className="font-display text-h2 text-fg">
+        <SectionHeading className="font-semibold text-h2 text-fg">
           Three steps to a working link
         </SectionHeading>
         <ol className="grid gap-4 text-sm sm:grid-cols-3">
@@ -110,7 +116,7 @@ export default function Onboarding() {
           className="min-w-0 space-y-3 rounded-xl border border-border bg-surface p-5"
           aria-label="Creation paths"
         >
-          <SectionHeading className="font-display text-h2 text-fg">
+          <SectionHeading className="font-semibold text-h2 text-fg">
             Start from your files
           </SectionHeading>
           <PathCard
@@ -163,7 +169,7 @@ export default function Onboarding() {
           aria-labelledby="connect-agent-title"
         >
           <Code size={28} className="text-accent" aria-hidden />
-          <SectionHeading id="connect-agent-title" className="font-display text-h2 text-fg">
+          <SectionHeading id="connect-agent-title" className="font-semibold text-h2 text-fg">
             Connect your agent
           </SectionHeading>
           <p className="max-w-prose text-sm leading-relaxed text-muted">

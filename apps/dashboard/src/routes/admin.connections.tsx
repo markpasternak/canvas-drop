@@ -234,7 +234,7 @@ function CreateProfile({
   return (
     <Panel className="space-y-5">
       <div>
-        <h2 className="font-display text-h2 text-fg">New connection</h2>
+        <h2 className="font-semibold text-h2 text-fg">New connection</h2>
         <p className="text-sm text-muted">
           Approve one exact upstream origin for selected canvases.
         </p>
@@ -577,7 +577,7 @@ function ProfileCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-h2 text-fg">{profile.label}</h2>
+            <h2 className="font-semibold text-h2 text-fg">{profile.label}</h2>
             <Badge tone={profile.enabled ? "success" : "warning"}>
               {profile.enabled ? "Enabled" : "Disabled"}
             </Badge>
@@ -761,7 +761,7 @@ function CanvasAuthorityInspector() {
   return (
     <Panel className="space-y-4">
       <div>
-        <h2 className="font-display text-h2 text-fg">Inspect by canvas</h2>
+        <h2 className="font-semibold text-h2 text-fg">Inspect by canvas</h2>
         <p className="text-sm text-muted">
           See the complete outbound authority granted to one canvas.
         </p>

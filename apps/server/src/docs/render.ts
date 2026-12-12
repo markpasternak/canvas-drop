@@ -93,15 +93,15 @@ const DOCS_STYLES = `${SITE_STYLES}
   }
   .doc { max-width: 46rem; overflow-wrap: anywhere; }
   .doc img { display: block; max-width: 100%; height: auto; border-radius: .75rem; }
-  .doc h1, .doc h2, .doc h3 { font-family: var(--font-display); font-optical-sizing: auto; font-weight: var(--display-weight, 500); letter-spacing: var(--display-tracking, -.02em); }
+  .doc h1 { font-family: var(--font-display); font-optical-sizing: auto; font-weight: var(--display-weight, 500); letter-spacing: var(--display-tracking, -.02em); }
   .doc h1 { margin: 0 0 1rem; font-size: clamp(1.7rem, 5vw, 2.3rem); line-height: 1.1; letter-spacing: -.02em; }
   /* Lede treatment: the page's opening heading reads larger, and the intro
      paragraph that follows it is set as a muted lede with a hairline rule, so each
      doc opens deliberately instead of dropping straight into body copy. */
-  .doc > h1:first-child { font-size: clamp(2rem, 5vw, 2.75rem); letter-spacing: -.028em; margin-bottom: .85rem; }
+  .doc > h1:first-child { font-size: clamp(2rem, 5vw, 2.75rem); letter-spacing: var(--display-tracking, -.028em); margin-bottom: .85rem; }
   .doc > h1:first-child + p { font-size: 1.075rem; line-height: 1.65; color: var(--muted); padding-bottom: 1.4rem; margin-bottom: 1.6rem; border-bottom: 1px solid var(--border); }
   .doc h2 { margin: 2rem 0 .6rem; font-size: 1.25rem; letter-spacing: -.01em; scroll-margin-top: 1rem; }
-  .doc h3 { margin: 1.5rem 0 .5rem; font-size: 1.05rem; scroll-margin-top: 1rem; }
+  .doc h3 { margin: 1.5rem 0 .5rem; font-size: 1.125rem; scroll-margin-top: 1rem; }
   .doc p, .doc li { color: var(--muted); }
   .doc a { color: var(--accent); text-decoration: none; }
   .doc a:hover { text-decoration: underline; }

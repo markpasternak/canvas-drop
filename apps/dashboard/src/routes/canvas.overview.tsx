@@ -354,7 +354,7 @@ export default function Overview() {
         )}
         <div className="min-w-0 space-y-5">
           <div className="space-y-2">
-            <h2 className="font-display text-h2 leading-tight tracking-tight">
+            <h2 className="font-semibold text-h2 leading-tight tracking-tight">
               {current
                 ? `Published version ${current.number}`
                 : canvas.currentVersionId
@@ -466,7 +466,7 @@ export default function Overview() {
         </dl>
       </section>
       <details id="basics" className={flatBandClass}>
-        <summary className="cursor-pointer font-display text-h2 tracking-tight">
+        <summary className="cursor-pointer font-semibold text-h2 tracking-tight">
           Edit details
         </summary>
         <p className="mt-2 text-sm text-muted">

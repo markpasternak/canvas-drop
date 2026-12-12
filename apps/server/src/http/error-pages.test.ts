@@ -185,6 +185,14 @@ describe("errorPageMiddleware", () => {
 });
 
 describe("error-page recovery actions", () => {
+  it("uses local fallbacks on canvas hosts and loads brand fonts at the apex", async () => {
+    const app = recoveryApp(subdomainConfig("dev"));
+    for (const path of ["/missing", "/denied"]) {
+      expect(await htmlOf(app, path)).not.toContain("/fonts/");
+      const apex = await app.request(path, { headers: { ...HTML, Host: "canvases.example.com" } });
+      expect(await apex.text()).toContain("/fonts/geist-latin-wght-normal.woff2");
+    }
+  });
   it("puts diagnostics in a disclosure after safe recovery without identifying the unavailable canvas", async () => {
     const html = await htmlOf(recoveryApp(subdomainConfig("dev")), "/missing");
     expect(html).toContain(
