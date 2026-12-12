@@ -48,11 +48,10 @@ pnpm dev
 
 Open the dashboard address printed by `pnpm dev` (normally **[localhost:5173](http://localhost:5173)**). You're signed in as a local development user, with three example canvases. Open **Pricing Calculator** and move the seats slider to check your setup. SQLite and local file storage are included; no accounts or external services are needed. Keep the terminal running while you use the app.
 
-Try the **Workshop planner** at [the local welcome page](http://localhost:5173/welcome).
-Review a change from 124 to 140 seats, publish it in the simulation and restore
-it. This works entirely in the page. Select **Open the example in Create**,
-then **Load workshop files** to inspect the real project before saving a
-Restricted draft. You can also [download the ZIP](http://localhost:3000/examples/workshop-planner.zip)
+On the [local welcome page](http://localhost:5173/welcome), follow **How to share a recording**
+to publish a video at a stable link. To try the **Workshop planner**, select
+**Open the example in Create**, then **Load workshop files**. Review the three
+files and save a Restricted draft. You can also [download the ZIP](http://localhost:3000/examples/workshop-planner.zip)
 on the default local instance.
 
 ### Publish your first canvas

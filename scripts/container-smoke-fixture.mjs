@@ -152,6 +152,7 @@ if (mode === "seed") {
     ["/docs/mermaid.js", "application/javascript"],
     ["/docs/assets/landing-carousel.js", "application/javascript"],
     ["/docs/assets/landing-dashboard.webp", "image/webp"],
+    ["/docs/assets/landing-sundown.webp", "image/webp"],
     ["/og.png", "image/png"],
     ["/skill.zip", "application/zip"],
   ]) {

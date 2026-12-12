@@ -28,7 +28,9 @@ async function hierarchy(page, path, selector) {
       );
       await document.fonts.ready;
       const wrongFace = [
-        ...document.querySelectorAll("h2,h3,h4,.capacity b,.text-card,.font-display:not(h1)"),
+        ...document.querySelectorAll(
+          "h2,h3,h4,.recording-file strong,.text-card,.font-display:not(h1)",
+        ),
       ]
         .filter((el) => primary(el) !== "Geist Variable")
         .map((el) => el.textContent.trim().slice(0, 40));
@@ -335,7 +337,7 @@ export async function verifyDesign(browser, { server }, example) {
       [`${canvas}/share`, "#people h3"],
       [`${canvas}/versions`, 'nav[aria-label="Canvas sections"]'],
       ["/admin/settings#cfg-auth", "#cfg-auth"],
-      ["/welcome", ".capacity b"],
+      ["/welcome", ".recording-file strong"],
       ["/docs/quickstart", ".doc h2"],
       ["/privacy", ".legal-content h2"],
     ]) {
@@ -374,11 +376,13 @@ export async function verifyDesign(browser, { server }, example) {
         );
       }
       if (path === "/welcome") {
-        const figures = await page
-          .locator(selector)
-          .first()
-          .evaluate((el) => getComputedStyle(el).fontVariantNumeric);
-        assert.match(figures, /tabular-nums/);
+        const caption = page.locator(selector);
+        assert.equal(await caption.textContent(), "Sundown.mp4");
+        assert.ok(await caption.evaluate((el) => Number(getComputedStyle(el).fontWeight) >= 550));
+        assert.equal(
+          await page.locator(".recording img").evaluate((el) => getComputedStyle(el).objectFit),
+          "cover",
+        );
       }
     }
     await dailyTasks(page, server, canvas);

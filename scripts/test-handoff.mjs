@@ -137,19 +137,17 @@ async function landingStory(browser, run) {
         if (r.method() !== "GET") writes.push(r.method());
       });
       await page.goto(path, { waitUntil: "networkidle" });
-      const demo = page.getByRole("region", { name: "Workshop planner" });
-      const advance = demo.locator("[data-advance]");
-      const status = async (a, b) => {
-        assert.equal(await demo.locator("[data-live]").textContent(), String(a));
-        assert.equal(await demo.locator("[data-draft]").textContent(), String(b));
-        assert.equal(await demo.locator("code").textContent(), "/c/workshop");
-      };
-      await status(124, 140);
-      assert.equal(await advance.isVisible(), script);
-      if (!script) {
-        assert.ok(await demo.getByText(/Publishing would update/).isVisible());
-        continue;
-      }
+      const example = page.locator(".hero figure");
+      const guide = example.getByRole("link", { name: "How to share a recording" });
+      assert.equal(await page.locator("[data-workshop],.hero button,.hero video").count(), 0);
+      assert.equal(
+        await guide.getAttribute("href"),
+        "/docs/authoring/create-and-publish#upload-a-recording",
+      );
+      assert.ok(
+        await example.locator("img").evaluate((img) => img.complete && img.naturalWidth === 2000),
+      );
+      assert.ok(await guide.isVisible());
       for (const skin of ["editorial", "studio", "workshop", "canvas"]) {
         await page.evaluate((s) => {
           if (s === "editorial") document.documentElement.removeAttribute("data-skin");
@@ -160,7 +158,7 @@ async function landingStory(browser, run) {
           await page.emulateMedia({ colorScheme: width % 3 === 0 ? "dark" : "light" });
           await page.evaluate(() => document.fonts.ready);
           assert.ok(
-            await demo.evaluate(
+            await example.evaluate(
               (el) =>
                 el.scrollWidth <= el.clientWidth + 1 &&
                 document.documentElement.scrollWidth <= innerWidth,
@@ -170,35 +168,12 @@ async function landingStory(browser, run) {
         }
       }
       await page.setViewportSize({ width: 390, height: 844 });
-      await demo.scrollIntoViewIfNeeded();
-      await page.waitForLoadState("networkidle");
-      await advance.focus();
-      await page.evaluate(() => document.fonts.ready);
-      const attempts = [];
-      page.on("request", (request) => attempts.push(new URL(request.url()).pathname));
-      for (const offline of [false, true]) {
-        await context.setOffline(offline);
-        for (const [label, a, b] of [
-          ["Review change", 124, 140],
-          ["Publish demo", 140, 140],
-          ["Restore to draft", 140, 124],
-          ["Publish restored draft", 124, 124],
-          ["Try 140 seats", 124, 140],
-        ]) {
-          assert.equal(await advance.textContent(), label);
-          if (offline) await advance.tap();
-          else await page.keyboard.press("Enter");
-          await status(a, b);
-        }
-      }
-      await demo.getByRole("button", { name: "Reset" }).click();
-      await status(124, 140);
-      await page.evaluate(
-        () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
-      );
-      assert.deepEqual(attempts, []);
+      await guide.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/create-and-publish#upload-a-recording$/);
+      await page.locator("#upload-a-recording").waitFor();
       assert.deepEqual(writes, []);
-      console.log("Landing demo: 4 skins, 6 widths, static and interactive, 0 action requests");
+      console.log("Recording guide works across 4 skins and 6 widths with script", script);
     } finally {
       await context.close();
     }

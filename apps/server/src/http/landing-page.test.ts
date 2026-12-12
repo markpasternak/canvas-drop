@@ -204,11 +204,12 @@ describe("landing page — rendered content", () => {
     ])
       expect(html).toContain(`/docs/assets/${view}.webp`);
     expect(html).not.toContain('href="/gallery"');
-    expect(html).toContain("data-workshop");
-    expect(html).toContain("<b data-live>124</b>");
-    expect(html).toContain("<b data-draft>140</b>");
-    expect(html).toContain("<noscript><p>Publishing would update");
-    expect(html).toContain("hidden data-step");
+    expect(html).not.toMatch(
+      /data-workshop|data-advance|data-live|data-draft|Interactive demo|Review change|Alex sees/,
+    );
+    expect(html).toMatch(/src="\/docs\/assets\/landing-sundown\.webp\?v=[a-f0-9]{8}"/);
+    expect(html).toContain('href="/docs/authoring/create-and-publish#upload-a-recording"');
+    expect(html).toContain("Sundown.mp4");
     expect(html).not.toContain("Dashboards, calculators, roadmaps, and the next useful idea.");
     expect(html).toContain("Make it with AI.");
     expect(html).toContain("Share a web app, a page or a recording");
