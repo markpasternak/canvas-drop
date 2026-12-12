@@ -724,6 +724,7 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
     "/api/canvases",
     managementRoutes({
       config: deps.config,
+      drafts: deps.drafts,
       canvases: deps.canvases,
       teams,
       users: deps.users,

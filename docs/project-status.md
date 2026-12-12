@@ -1,5 +1,12 @@
 # Project status
 
+[From first draft to a team tool](plans/2026-12-12-002-feat-first-draft-to-team-tool-plan.md)
+is tracked in [#166](https://github.com/markpasternak/canvas-drop/issues/166).
+The first PR includes working samples, draft upload recovery and a local
+browser check. Run `pnpm build` then `pnpm test:handoff` with Playwright
+Chromium or Chrome installed. The check uses temporary stores and ports.
+See the tracking issue for the current merge status.
+
 Internal status ledger, moved from the README so its entry point stays focused on adoption. Verify current release work against merged pull requests and the relevant tracking issue.
 
 The [full-scope UX round](plans/2026-11-01-001-feat-full-scope-ux-plan.md), tracked in

@@ -40,13 +40,15 @@ if (process.env.CANVAS_DROP_DEV_SEED !== "0") {
 // SIGTERM to the launcher is forwarded to its pnpm child, which stops vite + tsx.
 const PID_FILE = new URL("../.dev.pid", import.meta.url);
 const cleanup = () => {
+  if (smoke) return;
   try {
     unlinkSync(PID_FILE);
   } catch {}
 };
 
 const child = spawn("pnpm", ["-r", "--parallel", "dev"], { stdio: "inherit" });
-writeFileSync(PID_FILE, String(process.pid));
+const smoke = process.argv.includes("--handoff");
+if (!smoke) writeFileSync(PID_FILE, String(process.pid));
 
 const forward = (signal) => child.kill(signal);
 process.on("SIGINT", forward);
