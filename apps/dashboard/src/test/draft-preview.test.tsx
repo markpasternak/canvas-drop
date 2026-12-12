@@ -72,8 +72,17 @@ describe("DraftPreview script-aware rendering", () => {
       expect(frame().parentElement).toHaveStyle({ width: "1280px" });
       await user.click(screen.getByRole("button", { name: "Run scripts" }));
       expect(frame()).toHaveAttribute("sandbox", "allow-scripts allow-forms");
+      const first = frame(),
+        initial = first.getAttribute("src");
       rerender(page("v2"));
+      expect(frame()).toBe(first);
+      expect(frame()).toHaveAttribute("src", initial);
       expect(frame()).toHaveAttribute("sandbox", "");
+      expect(screen.getByText(/Previous run ·/)).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Run latest" }));
+      expect(frame()).not.toBe(first);
+      expect(frame()).toHaveAttribute("sandbox", "allow-scripts allow-forms");
+      expect(screen.queryByText(/Previous run/)).toBeNull();
     } finally {
       read.mockRestore();
     }

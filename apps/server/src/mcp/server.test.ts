@@ -1148,7 +1148,24 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
       name: "write_draft_file",
       arguments: { id: cv.id, path: "index.html", content: "<h1>draft</h1>" },
     });
-    const pub = payload(await mcp.callTool({ name: "publish_draft", arguments: { id: cv.id } }));
+    const check = payload(await mcp.callTool({ name: "get_draft", arguments: { id: cv.id } }));
+    const { publicationToken } = payload(
+      await mcp.callTool({ name: "get_canvas", arguments: { id: cv.id } }),
+    );
+    const review = check.review;
+    expect(review).toMatchObject({
+      expectedDraftUpdatedAt: check.updatedAt,
+      expectedPublicationToken: publicationToken,
+    });
+    const reject = await mcp.callTool({
+      name: "publish_draft",
+      arguments: { id: cv.id, review: { ...review, expectedDraftUpdatedAt: 0 } },
+    });
+    expect(isError(reject)).toBe(true);
+    expect(JSON.stringify(reject)).toContain("PUBLICATION_CHANGED");
+    const pub = payload(
+      await mcp.callTool({ name: "publish_draft", arguments: { id: cv.id, review } }),
+    );
     expect(pub.version).toBe(1);
     const live = payload(
       await mcp.callTool({ name: "get_canvas_file", arguments: { id: cv.id, path: "index.html" } }),

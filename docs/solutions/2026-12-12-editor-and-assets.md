@@ -29,3 +29,13 @@ PDF rendering observes the available width after switching panes. It cancels old
 Resolve literal static references against the containing file and label partial text matches separately. Open HTML through its encoded draft preview route. The published comparison requires a current manifest path and hash plus editor access. Treat expired canvases as offline. Display SVG only through an image element and bound both sides of the comparison before requesting any bytes.
 
 Drawing a native animated image to a canvas shows the first frame. Use a single decoder cursor for playback, pause and seeking where supported. Test distinct pixels in both directions. In other browsers explicitly offer the first frame.
+
+## Testing and review
+
+Keep the original sandbox document mounted through autosave. Revoke script permission for the next navigation and mark the previous run. A new run starts a new document. Never serialize or replay form fields in the editor.
+
+Compare saved content against an immutable version and require both the latest reviewed draft revision and the publication token in the activation statement. A metadata-only save with identical bytes can use the refreshed revision. Content changes require review again. Clean up unsuccessful activations before audit, screenshot scheduling or draft reset. The same optional precondition is accepted by publish_draft.
+
+Use a revision path for the entire preview, including late relative assets. A query on the initial document cannot pin a script loaded afterwards. A stale test returns 409. Do not rely on a sandbox attribute change to stop already running code.
+
+Both client surfaces can pass the review returned by get_draft. The draft stamp, publication token, canvas settings revision and current actor are checked in the activation statement. Return the SQL predicate from async permission helpers. Returning a thenable query would execute the subquery before the write.

@@ -52,11 +52,14 @@ its tooltip says why: **The published version already matches this draft**, or *
 a file to the draft before publishing**. The `⌘↵` shortcut uses the same gate and is
 ignored while a dialog (Add file, Rename, Delete) is open.
 
-The review checks the saved draft and access again when you confirm. If either changed,
-it shows the updated details and asks you to review again. A failed refresh blocks
-publishing; a save conflict keeps your text in the editor. If publishing is not
-confirmed, check **Versions** before retrying. Review does not lock other editors
-out: the existing publish endpoint snapshots the saved draft when it executes.
+Expand a changed file to see its size, image comparison or a bounded source
+diff. Select an added line number to return to the editor. Large files keep
+their download and version recovery options.
+
+When you confirm, Canvas Drop rechecks the saved content and audience.
+A change to the draft, settings or published version during review can require
+fresh confirmation. A save conflict keeps your text in the editor. If a
+publish response is lost, check **Versions** before retrying.
 
 Publishing snapshots the draft's file list into a new immutable version, points the
 canvas at it, and prunes history beyond the last **10** versions. Files are already
@@ -294,7 +297,13 @@ needs the owner or editor role; a canvas you hold no role on reads 404.
 | `POST /api/canvases/{id}/restore` | `{version}`. Copies that version's files into the draft. |
 | `GET /api/canvases/{id}/versions/{number}/inspect` | Supply `versionId` and optionally `path` as query parameters for the file list or selected source. |
 | `POST /api/canvases/{id}/restore-file` | Send `version`, `versionId`, `path` and `expectedHash` (`"none"` if absent) to copy one file into the draft. |
-| `GET /api/canvases/{id}/preview/{path}` | The draft as a site (used by the Preview pane). |
+| `GET /api/canvases/{id}/preview/{path}` | Current draft as a sandboxed site. |
+| `GET /api/canvases/{id}/preview-run/{revision}/{path}` | Preview a saved revision including its relative assets. A later edit returns 409. |
+
+To publish the reviewed snapshot over HTTP, send `If-Draft-Revision`,
+`If-Canvas-Revision` and `If-Publication-Token` together with the respective
+`expectedDraftUpdatedAt`, `expectedCanvasUpdatedAt` and `expectedPublicationToken`
+from the draft's `review` object. Refresh the review on `PUBLICATION_CHANGED`.
 
 See also [Create & publish](/docs/authoring/create-and-publish) for the direct deploy
 paths (folder, ZIP, paste, Deploy API) and [Sharing & access](/docs/authoring/sharing)

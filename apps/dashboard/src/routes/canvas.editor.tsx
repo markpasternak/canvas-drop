@@ -1280,6 +1280,7 @@ function EditorWorkspace({ id }: { id: string }) {
         )}
       >
         <DraftPreview
+          liveUrl={fileIsLive ? canvas?.url : undefined}
           canvasId={id}
           refreshKey={refreshKey}
           onRefresh={() => setRefreshKey((k) => k + 1)}
@@ -1575,6 +1576,23 @@ function EditorWorkspace({ id }: { id: string }) {
       {reviewCanvasId === id && (
         <PublishReviewDialog
           canvasId={id}
+          onJump={(path, line, hash) =>
+            void (async () => {
+              if (!(await flush())) return;
+              const latest = await refetchDraft();
+              if (
+                latest.isError ||
+                !latest.data?.files.some((f) => f.path === path && f.hash === hash)
+              ) {
+                toast(
+                  "This file changed after review. Review the latest draft to find that line.",
+                  "error",
+                );
+                return;
+              }
+              await openFile(path, line);
+            })()
+          }
           selectedFile={shareFile}
           previewedMedia={selectedFile && mediaKind(selectedFile.path) ? selectedFile : undefined}
           onClose={() => setReviewCanvasId(null)}

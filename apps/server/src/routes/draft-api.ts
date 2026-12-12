@@ -21,7 +21,7 @@ import { DeployError, DraftConflictError } from "../deploy/errors.js";
 import { injectOnPageEditor } from "../draft/onpage.js";
 import { searchDraftInput } from "../draft/search.js";
 import type { DraftService } from "../draft/service.js";
-import { restoreFileSchema } from "../draft/service.js";
+import { publishReview, restoreFileSchema } from "../draft/service.js";
 import { requireSameOrigin } from "../http/same-origin.js";
 import { canvasFrameAncestors } from "../http/security-headers.js";
 import type { AppEnv } from "../http/types.js";
@@ -61,7 +61,10 @@ function deployErr(c: Context<AppEnv>, err: unknown): Response | never {
     return c.json({ code: err.code, message: err.message, ...err.conflict }, 409);
   }
   if (err instanceof DeployError) {
-    return c.json({ code: err.code, message: err.message, path: err.path }, 400);
+    return c.json(
+      { code: err.code, message: err.message, path: err.path },
+      err.code === "PUBLICATION_CHANGED" ? 409 : 400,
+    );
   }
   throw err;
 }
@@ -106,7 +109,7 @@ export function draftApiRoutes(deps: DraftApiDeps) {
 
   async function viewOf(c: Context<AppEnv>, cv: Canvas, draft: Draft): Promise<Response> {
     const live = await liveManifest(deps.versions, cv.currentVersionId);
-    return c.json(await deps.drafts.describe(draft, live?.manifest ?? null));
+    return c.json(await deps.drafts.describe(draft, live?.manifest ?? null, cv));
   }
 
   /** The per-mutation options from the request: the acting user + the precondition. */
@@ -258,7 +261,33 @@ export function draftApiRoutes(deps: DraftApiDeps) {
       );
     }
     try {
-      const result = await deps.drafts.publish(cv, c.get("user").id);
+      const stamp = c.req.header("If-Draft-Revision");
+      const token = c.req.header("If-Publication-Token");
+      const settings = c.req.header("If-Canvas-Revision");
+      const review = publishReview.optional().safeParse(
+        stamp === undefined && token === undefined && settings === undefined
+          ? undefined
+          : {
+              expectedDraftUpdatedAt: stamp && /^\d+$/.test(stamp) ? Number(stamp) : undefined,
+              expectedPublicationToken: token,
+              expectedCanvasUpdatedAt:
+                settings && /^\d+$/.test(settings) ? Number(settings) : undefined,
+            },
+      );
+      if (!review.success)
+        return c.json(
+          {
+            code: "INVALID_REQUEST",
+            message: "Provide the draft, canvas and publication revisions.",
+          },
+          400,
+        );
+      const result = await deps.drafts.publish(
+        cv,
+        c.get("user").id,
+        review.data,
+        c.get("orgIds") ?? new Set<string>(),
+      );
       return c.json(result);
     } catch (err) {
       return deployErr(c, err);
@@ -274,11 +303,27 @@ export function draftApiRoutes(deps: DraftApiDeps) {
     if (!cv) return c.json({ error: "not_found" }, 404);
     try {
       const draft = await deps.drafts.getOrCreate(cv);
+      const stamp = c.req.param("revision");
+      if (stamp !== undefined && stamp !== String(draft.updatedAt)) {
+        return new Response(
+          "This test is out of date. Refresh the editor and run the latest draft.",
+          {
+            status: 409,
+            headers: {
+              "Cache-Control": "no-store",
+              "Content-Type": "text/plain; charset=utf-8",
+              "X-Content-Type-Options": "nosniff",
+              "Content-Security-Policy": "sandbox; default-src 'none'",
+            },
+          },
+        );
+      }
       const manifest = draft.manifest as Manifest;
       // Derive the asset sub-path from the URL (Hono doesn't populate param("*") for
       // a trailing wildcard) by stripping the `/api/canvases/:id/preview` prefix.
-      const prefix = `/api/canvases/${c.req.param("id")}/preview`;
+      const prefix = `/api/canvases/${c.req.param("id")}/${stamp === undefined ? "preview" : `preview-run/${stamp}`}`;
       const raw = new URL(c.req.url).pathname;
+      if (raw !== prefix && !raw.startsWith(`${prefix}/`)) return previewNotFound(c);
       const assetPath = decodeAssetPath(
         raw.startsWith(prefix) ? raw.slice(prefix.length).replace(/^\/+/, "") : "",
       );
@@ -314,6 +359,9 @@ export function draftApiRoutes(deps: DraftApiDeps) {
       return previewNotFound(c);
     }
   };
+  // Pin relative asset requests as well as the initial document. A query
+  // parameter on the top-level page would be lost on the first script load.
+  app.get("/:id/preview-run/:revision/*", servePreview);
   app.get("/:id/preview", servePreview);
   app.get("/:id/preview/*", servePreview);
 

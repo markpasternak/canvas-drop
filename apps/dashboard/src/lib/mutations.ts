@@ -418,7 +418,8 @@ export function useRenameDraftFile(id: string) {
 export function usePublishDraft(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.publishDraft(id),
+    mutationFn: (review: { revision: number; token?: string; canvasRevision: number }) =>
+      api.publishDraft(id, review),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.canvas(id) });
       qc.invalidateQueries({ queryKey: keys.versions(id) });

@@ -35,6 +35,11 @@ same tool with begin, batch and commit operations. Keep the hash paired with the
 read and review the new content before retrying. Do not publish, deploy or
 share during a draft-only task.
 
+When asked to publish the draft, call `get_draft` without search. Review its
+changes and pass `id` and the complete returned `review` object to
+`publish_draft`. On `PUBLICATION_CHANGED`, read the latest draft and review
+the changes again before retrying.
+
 For one-file recovery, use `list_versions`, then `inspect_version` with the
 number, immutable version ID and path. `restore_draft_file` needs the current
 draft hash or `"none"` for a missing file. A restore leaves the live URL

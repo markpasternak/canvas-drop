@@ -38,9 +38,12 @@ export function registerDraftTools(
 ): void {
   /** The draft as the editor sees it — the SAME projection the HTTP draft view returns
    *  (per-file `hash` + last writer, so `expectedHash` on the next write is one call). */
-  async function draftViewFor(cv: { currentVersionId: string | null }, draft: Draft) {
+  async function draftViewFor(
+    cv: { currentVersionId: string | null; updatedAt: number; publicationToken: string },
+    draft: Draft,
+  ) {
     const live = await liveManifest(deps.versions, cv.currentVersionId);
-    return deps.drafts.describe(draft, live?.manifest ?? null);
+    return deps.drafts.describe(draft, live?.manifest ?? null, cv);
   }
 
   /** The conflict message: the `DRAFT_CONFLICT:` prefix carrying the same fields as HTTP. */
@@ -163,7 +166,7 @@ export function registerDraftTools(
     }
   });
 
-  server.registerTool(...tool("publish_draft"), async ({ id }) => {
+  server.registerTool(...tool("publish_draft"), async ({ id, review }) => {
     // A disabled canvas rejects with the shared DISABLED contract; an archived one keeps
     // the NOT_ACTIVE "unarchive first" message (requireMutable only catches disabled).
     const gate = await requireMutable("publish_draft", id);
@@ -171,7 +174,7 @@ export function registerDraftTools(
     const cv = gate.canvas;
     if (cv.status !== "active") return fail("NOT_ACTIVE: unarchive this canvas before publishing");
     try {
-      return ok(await deps.drafts.publish(cv, caller.userId));
+      return ok(await deps.drafts.publish(cv, caller.userId, review, caller.orgIds));
     } catch (e) {
       return failDeploy(e);
     }

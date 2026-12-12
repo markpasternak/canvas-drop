@@ -13,6 +13,7 @@ import { cn } from "../lib/cn.js";
 import { draftAssetUrl, mediaKind } from "../lib/file-kind.js";
 import { checkLocalReferences } from "../lib/project-inspection.js";
 import { useModalLayer } from "../lib/use-modal-layer.js";
+import { Button } from "./Button.js";
 import { IconButton, IconLink } from "./IconButton.js";
 import { DraftMediaPreview } from "./MediaPreview.js";
 import { NativeSelect } from "./NativeSelect.js";
@@ -42,6 +43,7 @@ export interface DraftPreviewProps {
   pathMode?: boolean;
   /** Explicit direct link when a project has no home page. */
   target?: string;
+  liveUrl?: string;
 }
 
 const iconBtn = "border-border bg-surface-raised text-muted hover:bg-surface-hover hover:text-fg";
@@ -67,8 +69,14 @@ export function DraftPreview({
   draft,
   pathMode = true,
   target,
+  liveUrl,
 }: DraftPreviewProps) {
-  const src = `/api/canvases/${canvasId}/preview/?r=${refreshKey}`;
+  const [reset, setReset] = useState(0);
+  const root =
+    draft?.updatedAt !== undefined
+      ? `/api/canvases/${canvasId}/preview-run/${draft.updatedAt}/`
+      : `/api/canvases/${canvasId}/preview/`;
+  const src = `${root}?r=${refreshKey}&test=${reset}`;
   // The full-size preview in a new tab. The server sandboxes it (opaque origin), so
   // like the frame it runs classic scripts but never with the dashboard session.
   const mediaPath =
@@ -81,14 +89,19 @@ export function DraftPreview({
     mediaPath && mediaKind(mediaPath)
       ? draft?.files.find((file) => file.path === mediaPath)
       : undefined;
-  const fullSrc = media
-    ? draftAssetUrl(canvasId, media, refreshKey)
-    : `/api/canvases/${canvasId}/preview/`;
+  const fullSrc = media ? draftAssetUrl(canvasId, media, refreshKey) : root;
 
   // For a scripted draft we start on the notice and let the owner opt into running it
   // in the sandboxed frame ("Run preview"). Static drafts show the frame immediately.
-  // Reset permission on refresh or a change to any saved draft file.
-  const [permit, setPermit] = useState<string | null>(null);
+  // Autosave updates the draft, never the running test. Preserve the old
+  // document and its form state in place. Drop permission on its next
+  // navigation. Only an explicit run can execute the newly saved source.
+  const [test, setTest] = useState<{
+    canvasId: string;
+    src: string;
+    revision: string;
+    run: number;
+  } | null>(null);
   const revision = JSON.stringify([
     canvasId,
     refreshKey,
@@ -96,7 +109,14 @@ export function DraftPreview({
     draft?.updatedAt,
     draft?.files.map((f) => [f.path, f.hash]),
   ]);
-  const ranScripted = permit === revision;
+  const pinned = test?.canvasId === canvasId ? test : null;
+  const ranScripted = pinned?.revision === revision;
+  const previous = !!pinned && !ranScripted;
+  const run = () => setTest({ canvasId, src, revision, run: (pinned?.run ?? 0) + 1 });
+  const stop = () => {
+    setTest(null);
+    setReset((n) => n + 1);
+  };
   const [width, setWidth] = useState("fit");
   const [checking, setChecking] = useState(false);
   const [diagnosis, setDiagnosis] = useState<{ revision: string; issues: string[] } | null>(null);
@@ -134,7 +154,7 @@ export function DraftPreview({
   const overlayRef = useRef<HTMLDivElement>(null);
   useModalLayer({ open: fullscreen, panelRef: overlayRef, onClose: onToggleFullscreen });
   // The sandboxed frame is shown for a static draft, or once the owner runs a scripted one.
-  const showFrame = !!media || !usesScripts || ranScripted;
+  const showFrame = !!media || !usesScripts || !!pinned;
 
   const openInNewTab = (
     <IconLink
@@ -166,7 +186,10 @@ export function DraftPreview({
             <IconButton
               type="button"
               className={iconBtn}
-              onClick={onRefresh}
+              onClick={() => {
+                stop();
+                onRefresh();
+              }}
               label="Refresh preview"
             >
               <ArrowClockwise size={15} weight="bold" aria-hidden />
@@ -209,7 +232,7 @@ export function DraftPreview({
         <span className="inline-flex min-w-0 items-center gap-2">
           <span>Preview</span>
           <span className="rounded border border-border bg-surface-sunken px-1.5 py-0.5 text-[0.625rem] font-medium text-subtle">
-            Draft
+            {previous ? "Previous run" : "Draft"}
           </span>
         </span>
       }
@@ -219,9 +242,9 @@ export function DraftPreview({
 
   const frame = (
     <iframe
-      key={JSON.stringify([refreshKey, ranScripted])}
+      key={pinned ? `run-${pinned.run}` : src}
       title="Draft preview"
-      src={src}
+      src={pinned?.src ?? src}
       className="h-full w-full bg-surface"
       sandbox={ranScripted ? "allow-scripts allow-forms" : ""}
     />
@@ -246,7 +269,7 @@ export function DraftPreview({
       <div className="flex flex-wrap items-center justify-center gap-2">
         <button
           type="button"
-          onClick={() => setPermit(revision)}
+          onClick={run}
           className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-accent px-3.5 text-[0.8125rem] font-medium text-accent-fg shadow-[var(--shadow-xs)] transition-colors hover:bg-accent-hover"
         >
           <Play size={15} weight="bold" aria-hidden />
@@ -295,9 +318,11 @@ export function DraftPreview({
   const options = (
     <div className="flex flex-wrap shrink-0 items-center gap-x-3 gap-y-1 px-3 py-1.5 border-b border-border text-xs text-muted">
       <p className="w-full text-xs text-muted">
-        {ranScripted
-          ? "Scripts and forms on · No signed-in access"
-          : "Scripts and forms off · No signed-in access"}
+        {previous
+          ? "Previous run · Scripts still running. Run again to test saved edits."
+          : ranScripted
+            ? "Scripts and forms on · No signed-in access"
+            : "Scripts and forms off · No signed-in access"}
       </p>
       {showFrame && (
         <NativeSelect
@@ -316,10 +341,25 @@ export function DraftPreview({
         <button
           type="button"
           className="min-h-9 font-medium text-accent"
-          onClick={() => setPermit(ranScripted ? null : revision)}
+          onClick={pinned ? stop : run}
         >
-          {ranScripted ? "Stop scripts" : "Run scripts"}
+          {pinned ? "Stop scripts" : "Run scripts"}
         </button>
+      )}
+      {liveUrl && (
+        <a
+          href={liveUrl}
+          className="font-medium text-accent hover:underline"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open live ↗
+        </a>
+      )}
+      {previous && (
+        <Button size="sm" onClick={run}>
+          Run latest
+        </Button>
       )}
       {draft && (
         <button

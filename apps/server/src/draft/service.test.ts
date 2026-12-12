@@ -167,6 +167,81 @@ describe.each(DIALECTS)("draftService (%s)", (dialect) => {
     expect(after).toBe(before + 1);
   });
 
+  it.each(["draft", "live", "access"])(
+    "refuses a concurrent %s change during final publication without leaving a version",
+    async (side) => {
+      const { svc, canvases, versions, canvas, owner, reload } = await setup();
+      await svc.writeFile(canvas, "index.html", enc("first"));
+      const first = await svc.publish(await reload(), owner.id);
+      const live = await reload();
+      await svc.writeFile(live, "index.html", enc("reviewed"));
+      const updated = await svc.getOrCreate(live);
+      const review = {
+        expectedDraftUpdatedAt: updated.updatedAt,
+        expectedCanvasUpdatedAt: live.updatedAt,
+        expectedPublicationToken: live.publicationToken,
+      };
+      const activate = canvases.activateVersion;
+      canvases.activateVersion = async (id, version, options) => {
+        if (side === "draft") await svc.writeFile(live, "index.html", enc("later change"));
+        else if (side === "access") await canvases.updateSettings(id, { access: "public_link" });
+        else await canvases.setCurrentVersion(id, first.versionId);
+        return activate(id, version, options);
+      };
+      await expect(svc.publish(live, owner.id, review)).rejects.toMatchObject({
+        code: "PUBLICATION_CHANGED",
+      });
+      expect((await reload()).currentVersionId).toBe(first.versionId);
+      expect(await versions.listByCanvas(canvas.id)).toHaveLength(1);
+      await expect(svc.publish(await reload(), owner.id, review)).rejects.toMatchObject({
+        code: "PUBLICATION_CHANGED",
+      });
+      canvases.activateVersion = activate;
+      const refreshed = await reload();
+      const saved = await svc.getOrCreate(refreshed);
+      const result = await svc.publish(refreshed, owner.id, {
+        expectedDraftUpdatedAt: saved.updatedAt,
+        expectedCanvasUpdatedAt: refreshed.updatedAt,
+        expectedPublicationToken: refreshed.publicationToken,
+      });
+      expect((await reload()).currentVersionId).toBe(result.versionId);
+    },
+  );
+  it.each([true, false])(
+    "checks the acting editor again at activation (review %s)",
+    async (guarded) => {
+      const { svc, canvases, versions, canvas, reload } = await setup();
+      const editor = await usersRepository(client).upsert({
+        providerSub: "second",
+        name: "Editor",
+        email: "ed@example.test",
+        isAdmin: false,
+      });
+      await canvases.addAllowlistEntry({
+        canvasId: canvas.id,
+        principalKind: "member",
+        userId: editor.id,
+        role: "editor",
+      });
+      const grant = await canvases.findMemberEntry(canvas.id, editor.id);
+      if (!grant) throw Error();
+      const draft = await svc.writeFile(canvas, "index.html", enc("private"));
+      const live = await reload();
+      const activate = canvases.activateVersion;
+      canvases.activateVersion = async (id, version, options) => {
+        await canvases.removeAllowlistEntry(canvas.id, grant.id);
+        return activate(id, version, options);
+      };
+      const { review } = await svc.describe(draft, null, live);
+      await expect(
+        svc.publish(live, editor.id, guarded ? review : undefined),
+      ).rejects.toMatchObject({
+        code: "PUBLICATION_CHANGED",
+      });
+      expect((await reload()).currentVersionId).toBeNull();
+      expect(await versions.listByCanvas(canvas.id)).toHaveLength(0);
+    },
+  );
   it("publish freezes the draft into a new version and swaps the live pointer (AE2/AE3)", async () => {
     const { svc, engine, versions, canvas, owner, reload } = await setup();
     await engine.deploy(canvas, "folder", folder({ "index.html": "<h1>v1</h1>" }), owner.id);
