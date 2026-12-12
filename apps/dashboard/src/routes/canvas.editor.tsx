@@ -2,8 +2,9 @@ import { ArrowSquareOut, Eye, LinkSimple, Plus, UploadSimple } from "@phosphor-i
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
+import { SessionRecovery } from "../components/AccountGuard.js";
 import { ActionMenu, ActionMenuItem } from "../components/ActionMenu.js";
 import { Button } from "../components/Button.js";
 import { TabContentFrame, TabEmptyState } from "../components/CanvasDetail.js";
@@ -156,6 +157,18 @@ function EditorWorkspace({ id }: { id: string }) {
   const dirtyRef = useRef<boolean>(false);
   const uncertainWriteRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recovery = useContext(SessionRecovery);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    if (recovery)
+      recovery.current = () => (dirtyRef.current ? { id, text: bufferRef.current } : null);
+    return () => {
+      mounted.current = false;
+      if (recovery) recovery.current = null;
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [id, recovery]);
   // The reactive twin of dirtyRef, for the status bar: "unsaved" while an edit sits
   // in the debounce window, "failed" after a flush error — so the bar never claims
   // "All changes published" while the buffer holds the only copy of an edit.
@@ -272,15 +285,6 @@ function EditorWorkspace({ id }: { id: string }) {
     }
   }, [mode, onPageAvailable]);
 
-  // A route exit is now awaited and recoverable. Cleanup only cancels the debounce;
-  // it never dispatches an invisible best-effort write after the UI has disappeared.
-  useEffect(
-    () => () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    },
-    [],
-  );
-
   const content = useQuery({
     queryKey: keys.draftFile(id, selected ?? ""),
     queryFn: () => api.getDraftFile(id, selected as string),
@@ -321,6 +325,7 @@ function EditorWorkspace({ id }: { id: string }) {
   };
 
   const flushOnce = async (): Promise<boolean> => {
+    if (!mounted.current) return false;
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -340,6 +345,7 @@ function EditorWorkspace({ id }: { id: string }) {
         content: body,
         expectedHash: hashesRef.current.get(path) ?? "none",
       });
+      if (!mounted.current) return false;
       uncertainWriteRef.current = false;
       trackHashes(saved, path);
       // The buffer may have moved on while the save was in flight — new keystrokes,
@@ -527,6 +533,7 @@ function EditorWorkspace({ id }: { id: string }) {
     try {
       // Wait for any in-flight save of this path so the replace pins the post-save hash.
       await flushingRef.current;
+      if (!mounted.current) return;
       const view = await upload.mutateAsync({
         path: selected,
         file,
@@ -579,7 +586,8 @@ function EditorWorkspace({ id }: { id: string }) {
    *  persist the buffer first, then retarget it to the new path after the rename
    *  (covers a failed flush leaving `dirtyRef` set — the mirror of the delete guard). */
   async function guardedRename(from: string, to: string): Promise<void> {
-    if (!(await flush())) throw new Error("Save or recover your edits before renaming.");
+    if (!(await flush()) || !mounted.current)
+      throw new Error("Save or recover your edits before renaming.");
     const view = await rename.mutateAsync({
       from,
       to,
@@ -627,6 +635,7 @@ function EditorWorkspace({ id }: { id: string }) {
       // A save of this very path may still be in flight; let it settle so the delete is
       // pinned to the hash the server actually holds (review #13).
       await flushingRef.current;
+      if (!mounted.current) return;
       const next = await del.mutateAsync({
         path: deleting,
         expectedHash: hashesRef.current.get(deleting),

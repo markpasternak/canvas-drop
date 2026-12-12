@@ -16,6 +16,11 @@ production image runs the cron jobs.
 
 ## 1. Backup
 
+Backups from the private pins release use format **v2**. Restore with this
+release or newer so that pin references and ordering are preserved. A v1
+backup from the preceding release restores with an empty pin list. A missing
+pins file in a v2 backup fails validation before restore writes any data.
+
 A backup is a **self-describing directory**:
 
 ```

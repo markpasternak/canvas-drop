@@ -330,6 +330,7 @@ export const routeTree = rootRoute.addChildren([
 ]);
 
 export const router = createRouter({
+  scrollRestoration: true,
   routeTree,
   defaultPreload: "intent",
   defaultErrorComponent: DashboardRouteErrorState,

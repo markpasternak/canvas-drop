@@ -185,6 +185,17 @@ The **description** is one field (max 2000 characters) used everywhere the canva
 
 ## Finding canvases
 
+Press **⌘K** on Mac or **Ctrl K** elsewhere to search all three places together.
+Type part of a title, slug, description or tag. Results you manage take you
+to the dashboard. Other results open the live canvas and show when a password
+is required. Eligible templates include a separate **Make a copy** action.
+
+To keep a shortcut across devices, open a canvas’s actions menu and choose
+**Pin for me**. Find it at the top of **Your canvases** and **Shared**. Open **Organize pins**
+(or **See all** for a longer list) to move or remove pins with the keyboard.
+Pinning never grants access. If a canvas becomes unavailable, its shortcut
+disappears until you have access again.
+
 **Your canvases**, **Shared**, and the **gallery** share one forgiving search over a canvas's **title, description, tags, and slug**; Shared also matches the owner's name and the access label (a team name, for example). Matching is case-, accent-, and whitespace-insensitive: `café`, `Cafe`, and `caf` all find "Café Menu". A multi-word query is AND-matched: every word must appear somewhere in those fields, in any combination. The same search backs the MCP `list_canvases` and `list_shared_canvases` `query` filters; `list_canvases` also takes a `tags` filter that matches canvases carrying any of the given tags.
 
 ## When an admin disables a canvas

@@ -8,6 +8,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { AccountGuard } from "./components/AccountGuard.js";
 import { ToastProvider } from "./components/Toast.js";
 import { queryClient } from "./lib/query.js";
 import { SkinSync } from "./lib/skin.js";
@@ -23,9 +24,11 @@ createRoot(el).render(
       <QueryClientProvider client={queryClient}>
         {/* Applies the instance design skin from /api/me to <html data-skin>. */}
         <SkinSync />
-        <ToastProvider>
-          <RouterProvider router={router} />
-        </ToastProvider>
+        <AccountGuard>
+          <ToastProvider>
+            <RouterProvider router={router} />
+          </ToastProvider>
+        </AccountGuard>
       </QueryClientProvider>
     </ThemeProvider>
   </StrictMode>,

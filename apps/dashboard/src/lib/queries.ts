@@ -67,7 +67,7 @@ export const keys = {
 };
 
 export function useMe() {
-  return useQuery({ queryKey: keys.me, queryFn: api.me });
+  return useQuery({ queryKey: keys.me, queryFn: api.me, refetchOnWindowFocus: "always" });
 }
 
 export function useCanvases(query: CanvasesQuery = {}) {

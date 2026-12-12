@@ -149,7 +149,7 @@ function ownerName(canvas: Pick<CanvasListItem, "owner">): string {
 
 function metaLine(canvas: CanvasListItem): string {
   return [
-    ownerMarker(canvas),
+    ownerMarker(canvas) ?? (canvas.role === "owner" ? "Owner" : null),
     visibility(canvas).primary,
     `Edited ${relativeTime(lastActivity(canvas))}`,
   ]

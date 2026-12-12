@@ -12,12 +12,17 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CommandPalette, fuzzyMatch, openCommandPalette } from "../components/CommandPalette.js";
 import { Dialog } from "../components/Dialog.js";
+import { PrivatePins } from "../components/PrivatePins.js";
 import { ToastProvider } from "../components/Toast.js";
 import { ThemeProvider } from "../lib/theme.js";
 
 /** A canvas-list row as the API serializes it. */
 function canvas(over: Record<string, unknown> = {}) {
   return {
+    relationship: "owner",
+    manage: true,
+    canClone: true,
+    requiresPassword: false,
     id: "c1",
     slug: "s1",
     url: "http://x/c/s1",
@@ -101,7 +106,11 @@ function stub(
  * dashboard route tree (no lazy chunks, no AppLayout), so navigation resolves
  * deterministically and there's no cross-test accumulation.
  */
-function renderPalette(protectedDialog = false) {
+function renderPalette(
+  protectedDialog = false,
+  pins = false,
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const rootRoute = createRootRoute({
     component: () => (
       <>
@@ -109,6 +118,7 @@ function renderPalette(protectedDialog = false) {
           Search workspace
         </button>
         <CommandPalette />
+        {pins && <PrivatePins />}
         {protectedDialog && (
           <Dialog open onClose={() => undefined} dismissable={false} title="Saving a copy">
             <p>Please wait for the copy to finish.</p>
@@ -129,7 +139,7 @@ function renderPalette(protectedDialog = false) {
     leaf("/new"),
     leaf("/canvases/$id"),
   ]);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: ["/"] }),
@@ -147,6 +157,75 @@ function renderPalette(protectedDialog = false) {
   return router;
 }
 
+it("orders and removes personal pins with the keyboard, then shows help when empty", async () => {
+  const user = userEvent.setup();
+  let rows = [canvas(), canvas({ title: "Beta", id: "c2", manage: false, relationship: "team" })];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/me") return Response.json({ id: "u1", email: "u@x" });
+      if (init?.method === "POST") {
+        const { id, action, accountId } = JSON.parse(String(init.body));
+        expect(accountId).toBe("u1");
+        rows = action === "unpin" ? rows.filter((row) => row.id !== id) : [...rows].reverse();
+      }
+      return Response.json({ accountId: "u1", canvases: rows });
+    }),
+  );
+  renderPalette(false, true);
+  const expand = await screen.findByRole("button", { name: "Organize pins" });
+  expand.focus();
+  await user.keyboard("{Enter}");
+  const down = screen.getByRole("button", { name: "Move Alpha canvas down" });
+  down.focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("Beta"));
+  expect(down).toHaveFocus();
+  for (const name of ["Unpin Beta", "Unpin Alpha canvas"]) {
+    const button = await screen.findByRole("button", { name });
+    button.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("button", { name })).toBeNull());
+  }
+  expect(screen.getByText(/Only you can see your pins/)).toBeVisible();
+});
+it("cancels a late result and closes the old account's command search on a switch", async () => {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  qc.setQueryData(["me"], { id: "u1", email: "a@x" });
+  let release: (response: Response) => void = () => {};
+  let signal: AbortSignal | null | undefined;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      signal = init?.signal;
+      return new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+    }),
+  );
+  renderPalette(false, false, qc);
+  await screen.findByRole("button", { name: "Search workspace" });
+  await userEvent.type(await openPalette(), "orchard");
+  await waitFor(() => expect(signal).toBeTruthy());
+  qc.setQueryData(["me"], { id: "u2", email: "b@x" });
+  await waitFor(() => expect(screen.queryByRole("combobox")).toBeNull());
+  expect(signal?.aborted).toBe(true);
+  release(
+    Response.json({
+      canvases: [canvas({ title: "Secret orchard" })],
+      total: 1,
+      offset: 0,
+      limit: 24,
+    }),
+  );
+  expect(await openPalette()).toHaveValue("");
+  expect(screen.queryByText(/Secret orchard/)).toBeNull();
+  await waitFor(() =>
+    expect(qc.getQueryData(["command-canvases", "u1", "orchard"])).toBeUndefined(),
+  );
+});
 async function openPalette() {
   await userEvent.keyboard("{Meta>}k{/Meta}");
   return screen.findByRole("combobox");
@@ -299,6 +378,39 @@ describe("CommandPalette", () => {
     const option = await screen.findByRole("option", { name: /Reporting dashboard/ });
     await userEvent.click(option);
     await waitFor(() => expect(router.state.location.pathname).toBe("/canvases/jump1"));
+  });
+  it("opens a permitted viewer result with the keyboard and keeps team names private", async () => {
+    stub({
+      canvases: [
+        canvas({
+          title: "Workshop",
+          relationship: "team",
+          manage: false,
+          canClone: false,
+          requiresPassword: true,
+        }),
+      ],
+    });
+    const navigate = vi.spyOn(window, "open").mockImplementation(() => null);
+    try {
+      renderPalette();
+      const user = userEvent.setup();
+      await user.click(await screen.findByText("Search workspace"));
+      await user.type(await screen.findByRole("combobox"), "Workshop");
+      expect(
+        await screen.findByRole("option", { name: /Workshop.*Via a team.*Password/i }),
+      ).toBeVisible();
+      expect(screen.queryByText(/Make a copy/)).toBeNull();
+      await user.keyboard("{Enter}");
+      expect(navigate).toHaveBeenCalledWith("http://x/c/s1", "_blank", "noopener,noreferrer");
+      expect(
+        vi
+          .mocked(fetch)
+          .mock.calls.some(([url]) => String(url).startsWith("/api/canvases/search?")),
+      ).toBe(true);
+    } finally {
+      navigate.mockRestore();
+    }
   });
   it("finds a canvas beyond the first library page through server search, including description matches", async () => {
     stub({

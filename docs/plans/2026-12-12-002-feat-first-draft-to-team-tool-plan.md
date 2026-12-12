@@ -200,17 +200,17 @@ loss of editor status. Verify visible recovery for each and no implicit publish.
 
 ## PR 5 · Find any permitted canvas and pin it privately
 
-- [ ] **U5a** Search Your canvases, Shared and Gallery from command search.
+- [x] **U5a** Search Your canvases, Shared and Gallery from command search.
   Use the authorized server queries, including Gallery's organization scope.
   Match before limiting. Use deterministic ordering and deduplicate by canvas
   ID across pages. Prefer management actions for owners and editors, live
   links for viewers, and the existing clone decision for templates.
-- [ ] **U5b** Add private pins for authorized users across devices. Store
+- [x] **U5b** Add private pins for authorized users across devices. Store
   references and ordering only, scoped to the signed-in account. Resolve
   access on every read. Hide unavailable items without retaining stale
   titles or thumbnails. Clearing a pin never changes a grant. Provide
   keyboard reordering and a signed-in empty state.
-- [ ] **U5c** Show the user's own relationship to an item. Avoid revealing
+- [x] **U5c** Show the user's own relationship to an item. Avoid revealing
   private team membership. Make list view denser, keep the page selection
   count visible during bulk actions, and preserve list position on return.
   Invalidate prior results on identity changes, including in-flight searches.

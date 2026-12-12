@@ -10,6 +10,7 @@ import { CanvasListRow } from "../components/CanvasListRow.js";
 import { EmptyState } from "../components/EmptyState.js";
 import { FilterSelect } from "../components/Filters.js";
 import { coverType } from "../components/GenerativeCover.js";
+import { PinMenuItem, PrivatePins } from "../components/PrivatePins.js";
 import { SearchInput } from "../components/SearchInput.js";
 import { SegmentedControl } from "../components/SegmentedControl.js";
 import { Skeleton } from "../components/Skeleton.js";
@@ -64,6 +65,7 @@ function SharedActions({
       >
         Copy link
       </ActionMenuItem>
+      <PinMenuItem id={item.id} />
     </ActionMenu>
   );
 }
@@ -245,6 +247,7 @@ export default function Shared() {
         description="Canvases opened to you directly, through a team, or listed for your org. Gallery is the separate collection of canvases people chose to showcase."
       />
 
+      <PrivatePins />
       <div className="flex flex-wrap items-center gap-3">
         <SearchInput
           value={text}

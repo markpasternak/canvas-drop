@@ -672,6 +672,15 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
   // Served browser SDK (GET /sdk/v1.js) — behind the gateway (§12.0 #1).
   app.route("/", serveSdkRoutes());
 
+  // Optional stale-session check for a dashboard left open in another tab.
+  // A mismatch can only deny an operation. Never use the header as identity.
+  app.use("/api/*", async (c, next) => {
+    const expected = c.req.header("X-Expected-Account");
+    if (expected && expected !== c.get("user")?.id)
+      return c.json({ error: "account_changed" }, 409);
+    await next();
+  });
+
   // Current-user identity for the SPA — its own router (NOT under /api/canvases,
   // whose /:id route would match `me`). Behind the gateway, before the SPA fallback.
   app.route(
@@ -698,6 +707,7 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
   app.route(
     "/api/gallery",
     galleryRoutes({
+      publicLinksEnabled: () => settingsSvc.effectivePublicLinksEnabled(),
       config: deps.config,
       canvases: deps.canvases,
       screenshotsEnabled: () => settingsSvc.effectiveScreenshotsEnabled(),

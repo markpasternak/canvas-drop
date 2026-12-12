@@ -17,13 +17,16 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { api } from "../lib/api.js";
+import { ApiError, api, type SearchCanvas } from "../lib/api.js";
 import { cn } from "../lib/cn.js";
 import { useMe } from "../lib/queries.js";
+import { relationshipLabel } from "../lib/relationship.js";
 import { useTheme } from "../lib/theme.js";
 import { useExitTransition } from "../lib/use-exit-transition.js";
 import { useModalLayer } from "../lib/use-modal-layer.js";
+import { CloneDialog } from "./CloneDialog.js";
 import { openShortcuts } from "./Shortcuts.js";
+import { useToast } from "./Toast.js";
 
 const OPEN_EVENT = "canvas-drop:command-search";
 export function openCommandPalette() {
@@ -75,9 +78,17 @@ interface Command {
  * with `aria-selected` on the highlighted row.
  */
 export function CommandPalette() {
+  const me = useMe();
+  return (
+    <AccountCommands me={me} key={me.isError ? "unavailable" : (me.data?.id ?? "signed-out")} />
+  );
+}
+
+function AccountCommands({ me }: { me: ReturnType<typeof useMe> }) {
+  const toast = useToast();
+  const [copy, setCopy] = useState<SearchCanvas | null>(null);
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const me = useMe();
   const { setChoice } = useTheme();
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -86,14 +97,24 @@ export function CommandPalette() {
     return () => clearTimeout(timer);
   }, [query]);
   const canvases = useInfiniteQuery({
-    queryKey: ["command-canvases", search],
+    queryKey: ["command-canvases", me.data?.id, search],
+    gcTime: 0,
+    staleTime: 0,
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => api.listCanvases({ q: search, limit: 24, offset: pageParam }),
+    queryFn: async ({ pageParam, signal }) => {
+      if (!me.data?.id || me.isError) throw new Error("Missing account");
+      try {
+        return await api.searchCanvases(search, pageParam, signal, me.data.id);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409) void me.refetch();
+        throw err;
+      }
+    },
     getNextPageParam: (last) => {
       const next = last.offset + last.canvases.length;
       return last.canvases.length > 0 && next < last.total ? next : undefined;
     },
-    enabled: open && search.length > 0,
+    enabled: open && !me.isError && !!me.data?.id && search.length > 0 && query.trim() === search,
   });
   const [active, setActive] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -237,16 +258,52 @@ export function CommandPalette() {
   // so an empty palette stays a short command list rather than the whole library.
   const canvasCommands: Command[] = useMemo(() => {
     if (query.trim() === "" || query.trim() !== search) return [];
-    const rows = canvases.data?.pages.flatMap((page) => page.canvases) ?? [];
-    return rows.map((c) => ({
-      id: `canvas-${c.id}`,
-      label: c.title,
-      keywords: `${c.slug} canvas jump open`,
-      hint: c.slug,
-      icon: Files,
-      run: () => void navigate({ to: "/canvases/$id", params: { id: c.id } }),
-    }));
-  }, [query, search, canvases.data, navigate]);
+    if (
+      !open ||
+      me.isError ||
+      canvases.isError ||
+      (canvases.isFetching && !canvases.isFetchingNextPage)
+    )
+      return [];
+    const rows = new Map(
+      (canvases.data?.pages.flatMap((page) => page.canvases) ?? []).map((c) => [c.id, c]),
+    );
+    const out: Command[] = [];
+    for (const c of rows.values()) {
+      const context = relationshipLabel(c);
+      out.push({
+        id: `canvas-${c.id}`,
+        label: c.title,
+        hint: c.url ? `${context} · ${c.slug}` : `${context} · File link needed`,
+        icon: c.manage ? Files : ShareNetwork,
+        run: () => {
+          if (c.manage) void navigate({ to: "/canvases/$id", params: { id: c.id } });
+          else if (c.url) window.open(c.url, "_blank", "noopener,noreferrer");
+          else toast("Ask the sender for the exact file link.");
+        },
+      });
+      if (!c.manage && c.canClone)
+        out.push({
+          id: `copy-${c.id}`,
+          label: `Make a copy of ${c.title}`,
+          hint: c.slug,
+          icon: Plus,
+          run: () => setCopy(c),
+        });
+    }
+    return out;
+  }, [
+    query,
+    search,
+    open,
+    canvases.data,
+    me.isError,
+    canvases.isError,
+    canvases.isFetching,
+    canvases.isFetchingNextPage,
+    toast,
+    navigate,
+  ]);
 
   const allCommands = useMemo(
     () => [...navCommands, ...themeCommands],
@@ -306,7 +363,10 @@ export function CommandPalette() {
     }
   }
 
-  if (!mounted) return null;
+  if (!mounted)
+    return copy ? (
+      <CloneDialog open sourceId={copy.id} sourceTitle={copy.title} onClose={() => setCopy(null)} />
+    ) : null;
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: backdrop click-to-dismiss; keyboard users dismiss via Escape
@@ -347,7 +407,8 @@ export function CommandPalette() {
             aria-autocomplete="list"
             aria-labelledby={labelId}
             aria-activedescendant={results[active] ? `${listId}-${results[active].id}` : undefined}
-            placeholder="Search commands or jump to a canvas…"
+            maxLength={512}
+            placeholder="Search commands, your canvases, Shared and Gallery…"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);

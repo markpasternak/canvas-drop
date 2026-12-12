@@ -67,9 +67,9 @@ export function BulkActionBar({
   }
 
   return (
-    <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-strong bg-surface-raised px-4 py-2.5 shadow-[var(--shadow-popover)]">
+    <div className="sticky top-18 lg:top-2 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-strong bg-surface-raised px-4 py-2.5 shadow-[var(--shadow-popover)]">
       <div className="flex items-center gap-3">
-        <span className="text-sm font-medium text-fg">
+        <span role="status" aria-atomic="true" className="text-sm font-medium text-fg">
           {count} {noun} selected
         </span>
         <button
@@ -80,7 +80,7 @@ export function BulkActionBar({
           Clear
         </button>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {scope === "active" ? (
           <Button size="sm" variant="secondary" onClick={() => setPending("archive")}>
             Archive

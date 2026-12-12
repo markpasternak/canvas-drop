@@ -35,6 +35,7 @@ import {
 import { ownershipService } from "../canvas/ownership.js";
 import { hashPasswordMutation } from "../canvas/password.js";
 import { PEOPLE_ERROR_STATUS, type PeopleError, peopleService } from "../canvas/people-service.js";
+import { changePin, listPins, pinChange } from "../canvas/pins.js";
 import {
   accessRoleSchema,
   listedRole,
@@ -42,6 +43,7 @@ import {
   type ManagementRole,
   OWNER_ONLY_ACTS,
 } from "../canvas/role.js";
+import { searchCanvases, searchShape } from "../canvas/search.js";
 import { resolveSettingsUpdate } from "../canvas/settings-update.js";
 import { listSharedCanvases } from "../canvas/shared-list.js";
 import { resolveCreateSlug } from "../canvas/slug.js";
@@ -510,12 +512,53 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     },
   );
 
-  // Agent-native parity note (plan 002 U7 decision): `list_canvases` is OWNER-scoped (your
-  // own canvases) and is unaffected by tenancy. The dashboard's new org-GALLERY browse
-  // (whole_org canvases of your org that you don't own) is intentionally NOT exposed over
-  // MCP in P1 — org-gallery-browse-over-MCP is an explicit Phase 2 deferral. An agent can
-  // still `clone_canvas` an org template by id (org-scoped above); only discovery-by-browse
-  // is deferred. This is the recorded choice, not an accidental "inherits for free" gap.
+  const pinScope = {
+    viewerId: caller.userId,
+    viewerOrgIds: caller.orgIds,
+    tenancyActive: caller.tenancyActive,
+  };
+  server.registerTool(
+    "list_pins",
+    {
+      description: "List this account's private pins in order. Only available canvases appear.",
+      inputSchema: {},
+    },
+    async () => ok(await listPins(deps, pinScope)),
+  );
+  server.registerTool(
+    "update_pin",
+    {
+      description:
+        "Pin, unpin or move a private pin up or down for the signed-in account. Does not grant access or edit a canvas.",
+      inputSchema: pinChange.shape,
+    },
+    async (input) => {
+      const result = await changePin(deps, pinScope, input);
+      if (result === "changed")
+        return fail("Pin order changed. Refresh list_pins before moving again.");
+      return result ? ok(result) : fail("Canvas not found.");
+    },
+  );
+  server.registerTool(
+    "search_canvases",
+    {
+      description:
+        "Find your own, edited, Shared and Gallery canvases. Filter by title, slug, description or tags before paging. Open viewer results via url. If url is null, ask the sender for the exact file link. clone_canvas checks permission again.",
+      inputSchema: searchShape,
+    },
+    async (options) =>
+      ok(
+        await searchCanvases(
+          deps,
+          {
+            viewerId: caller.userId,
+            viewerOrgIds: caller.orgIds,
+            tenancyActive: caller.tenancyActive,
+          },
+          options,
+        ),
+      ),
+  );
   server.registerTool(
     "create_canvas",
     {
@@ -2078,6 +2121,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
         {
           canvases: deps.canvases,
           teams: deps.teams,
+          publicLinksEnabled: deps.publicLinksEnabled,
           tenancyActive: caller.tenancyActive,
         },
         Date.now(),

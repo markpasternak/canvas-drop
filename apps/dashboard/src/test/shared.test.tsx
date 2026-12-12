@@ -25,13 +25,31 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function mockFetch(hasPreview = false) {
+function mockFetch(hasPreview = false, withPins = false) {
   const calls: { method: string; pathname: string; search: string }[] = [];
   const fn = vi.fn(async (url: string, init?: RequestInit) => {
     const method = (init?.method ?? "GET").toUpperCase();
     const parsed = new URL(url, "http://localhost");
     calls.push({ method, pathname: parsed.pathname, search: parsed.search });
     if (method === "GET" && parsed.pathname === "/api/me") return json(ME);
+    if (parsed.pathname === "/api/canvases/pins")
+      return json({
+        accountId: ME.id,
+        canvases: withPins
+          ? [
+              {
+                id: "c1",
+                title: "Team Thing",
+                slug: "team-thing",
+                url: "http://x/c/team-thing",
+                relationship: "team",
+                manage: false,
+                canClone: false,
+                requiresPassword: false,
+              },
+            ]
+          : [],
+      });
     if (method === "GET" && parsed.pathname === "/api/canvases/shared") {
       return json({
         canvases: [
@@ -87,6 +105,17 @@ afterEach(() => {
 });
 
 describe("shared page", () => {
+  it("keeps viewer pins available to participants who land directly in Shared", async () => {
+    mockFetch(false, true);
+    renderShared();
+    const pins = await screen.findByRole("region", { name: "Private pins" });
+    expect(within(pins).getByRole("link", { name: /Team Thing/ })).toHaveAttribute(
+      "href",
+      "http://x/c/team-thing",
+    );
+    await userEvent.click(within(pins).getByRole("button", { name: "Organize pins" }));
+    expect(within(pins).getByRole("button", { name: "Unpin Team Thing" })).toBeEnabled();
+  });
   it("uses the canvas update time to refresh covers in both layouts", async () => {
     mockFetch(true);
     renderShared();

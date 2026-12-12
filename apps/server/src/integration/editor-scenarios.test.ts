@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import type { DbClient } from "../db/factory.js";
 import { allowedEmailsRepository } from "../db/repositories/allowed-emails.js";
+import { auditRepository } from "../db/repositories/audit.js";
+import { canvasesRepository } from "../db/repositories/canvases.js";
 import { orgMembersRepository } from "../db/repositories/org-members.js";
 import { orgsRepository } from "../db/repositories/orgs.js";
 import { settingsRepository } from "../db/repositories/settings.js";
@@ -603,6 +605,153 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     ).toBe(true);
     expect(await readLive()).toContain("Capacity 124");
   });
+  it("searches only the current account's visible results over HTTP and MCP", async () => {
+    client = await makeTestDb(dialect);
+    const org = await seedAcme(client);
+    const h = makeHarness(client, { config: editorConfig() });
+    const { canvasId: id } = await setupCanvas(h, [OWNER, EDITOR, MATE, NEWBIE]);
+    const search = async (email: string) =>
+      jsonOf<{ canvases: { id: string; relationship: string }[]; total: number }>(
+        await h.GET(email, "/api/canvases/search?q=roles&limit=1"),
+      );
+    expect((await search(NEWBIE)).total).toBe(0);
+    expect(
+      (
+        await h.GET(MATE, "/api/canvases/search?offset=24", {
+          "X-Expected-Account": await userId(client, OWNER),
+        })
+      ).status,
+    ).toBe(409);
+    await grant(h, id, { email: MATE, role: "viewer" });
+    await grant(h, id, { email: EDITOR, role: "editor" });
+    expect(await search(OWNER)).toMatchObject({
+      canvases: [{ id, relationship: "owner", manage: true }],
+    });
+    expect(
+      (
+        await h.SEND(
+          EDITOR,
+          "POST",
+          `/api/canvases/${id}/draft/rename`,
+          { from: "index.html", to: "other.html" },
+          { "X-Expected-Account": await userId(client, OWNER) },
+        )
+      ).status,
+    ).toBe(409);
+    expect(await search(EDITOR)).toMatchObject({
+      canvases: [{ id, relationship: "editor", manage: true }],
+    });
+    const agent = await connectMcp(h, {
+      userId: await userId(client, MATE),
+      orgIds: new Set([org]),
+      tenancyActive: true,
+    });
+    const run = async () =>
+      mcpPayload(
+        await agent.callTool({ name: "search_canvases", arguments: { q: "roles", limit: 1 } }),
+      );
+    try {
+      const hit = await search(MATE);
+      expect(hit).toMatchObject({
+        canvases: [{ id, relationship: "direct", manage: false, canClone: true }],
+        total: 1,
+      });
+      expect(await run()).toEqual(hit);
+      expect(
+        (
+          await h.SEND(OWNER, "PATCH", `/api/canvases/${id}/settings`, {
+            password: "workshop password",
+          })
+        ).ok,
+      ).toBe(true);
+      expect(await run()).toMatchObject({
+        canvases: [{ id, canClone: false, requiresPassword: true }],
+      });
+      const entry = await entryIdFor(h, id, MATE);
+      expect((await h.SEND(OWNER, "DELETE", `/api/canvases/${id}/allowlist/${entry}`)).ok).toBe(
+        true,
+      );
+      expect(await run()).toEqual(await search(MATE));
+      expect((await search(MATE)).total).toBe(0);
+    } finally {
+      await agent.close();
+    }
+  });
+
+  it("keeps pins private, ordered across sessions, and resolves permissions before every read", async () => {
+    client = await makeTestDb(dialect);
+    const org = await seedAcme(client);
+    const h = makeHarness(client, { config: editorConfig() });
+    const { canvasId: id } = await setupCanvas(h, [OWNER, EDITOR, MATE, NEWBIE]);
+    const { canvasId: second } = await setupCanvas(h, []);
+    const pins = "/api/canvases/pins";
+    const user = await userId(client, MATE);
+    const get = async (email: string) =>
+      jsonOf<{ accountId: string; canvases: Array<{ id: string }> }>(await h.GET(email, pins));
+    const mutate = async (id: string, action: string) =>
+      h.SEND(MATE, "POST", pins, { id, action, accountId: user });
+    expect((await mutate(id, "pin")).status).toBe(404);
+    expect(
+      (await h.SEND(NEWBIE, "POST", pins, { id, action: "pin", accountId: user })).status,
+    ).toBe(409);
+    await grant(h, id, { email: MATE });
+    await grant(h, second, { email: MATE });
+    for (const target of [id, id, second]) expect((await mutate(target, "pin")).ok).toBe(true);
+    expect((await get(MATE)).canvases.map((c) => c.id)).toEqual([id, second]);
+    expect((await get(OWNER)).canvases).toEqual([]);
+    expect((await get(NEWBIE)).canvases).toEqual([]);
+    const agent = await connectMcp(h, {
+      userId: user,
+      orgIds: new Set([org]),
+      tenancyActive: true,
+    });
+    const read = async () => mcpPayload(await agent.callTool({ name: "list_pins", arguments: {} }));
+    try {
+      expect(await read()).toMatchObject({ canvases: [{ id }, { id: second }] });
+      expect(
+        mcpIsError(await agent.callTool({ name: "update_pin", arguments: { id, action: "down" } })),
+      ).toBe(false);
+      expect((await get(MATE)).canvases.map((c) => c.id)).toEqual([second, id]);
+      const original = await canvasesRepository(client).listPins(user);
+      expect((await mutate(id, "unpin")).ok).toBe(true);
+      expect((await get(MATE)).canvases).toHaveLength(1);
+      if (!original[0] || !original[1]) throw new Error("Expected two pins");
+      expect(await canvasesRepository(client).swapPins(user, original[0], original[1])).toBe(false);
+      expect((await mutate(second, "up")).status).toBe(409);
+      expect((await canvasesRepository(client).listPins(user))[0]?.position).toEqual(
+        original[0].position,
+      );
+      expect((await mutate(id, "pin")).ok).toBe(true);
+      const entry = await entryIdFor(h, id, MATE);
+      expect((await h.SEND(OWNER, "DELETE", `/api/canvases/${id}/allowlist/${entry}`)).ok).toBe(
+        true,
+      );
+      expect((await get(MATE)).canvases.map((c) => c.id)).toEqual([second]);
+      expect(
+        mcpIsError(await agent.callTool({ name: "update_pin", arguments: { id, action: "pin" } })),
+      ).toBe(true);
+      const repo = canvasesRepository(client);
+      await repo.updateSettings(second, { sharedExpiresAt: Date.now() - 1 });
+      expect(await read()).toEqual({ canvases: [] });
+      await repo.updateSettings(second, { sharedExpiresAt: null });
+      expect((await get(MATE)).canvases).toHaveLength(1);
+      await repo.archive(second);
+      expect(await read()).toEqual({ canvases: [] });
+      await repo.unarchive(second);
+      expect((await h.SEND(OWNER, "DELETE", `/api/canvases/${second}`)).ok).toBe(true);
+      expect((await get(MATE)).canvases).toHaveLength(0);
+      await h.audit.flush();
+      const events = (await auditRepository(client).recent()).filter(
+        (e) => e.action === "account_pins",
+      );
+      expect(events.length).toBeGreaterThanOrEqual(4);
+      expect(events.every((e) => e.actorId === user && e.targetId === user)).toBe(true);
+      expect(JSON.stringify(events)).not.toContain(second);
+    } finally {
+      await agent.close();
+    }
+  });
+
   it("publishes a file-only canvas and serves the exact encoded path in the captured access email", async () => {
     client = await makeTestDb(dialect);
     await seedAcme(client);
@@ -639,11 +788,18 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
       emailDelivery: { status: "sent" },
     });
     expect(h.mailer.sent[0]?.text).toContain(link);
+    const search = async () =>
+      jsonOf<{ canvases: { url: string | null }[] }>(
+        await h.GET(MATE, "/api/canvases/search?q=Files"),
+      );
+    expect((await search()).canvases[0]?.url).toBe(h.config.baseUrl + link);
     expect(await (await h.GET(MATE, link)).text()).toBe(content);
     expect((await h.GET(MATE, link.replace("reports/", "reports%2F"))).status).toBe(404);
     expect(await (await h.GET(OWNER, `${base}/link-card`)).json()).toMatchObject({
       files: [{ path: file }],
     });
+    await h.repos.canvases.setPassword(id, "protected");
+    expect((await search()).canvases[0]?.url).toBeNull();
   });
   it("explains only visible password, expiry, guest, public and direct paths with the actual grant rules", async () => {
     client = await makeTestDb(dialect);

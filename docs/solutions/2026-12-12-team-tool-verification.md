@@ -99,3 +99,35 @@ the reviewer examine the right file. Evict cached draft contents on settlement
 even after a dropped response. The HTTP and MCP checks run the same journey
 with a viewer denial. The UI review and independent server review led to the
 single-frame, membership, truncation and stale-cache regression cases.
+
+## U5 · Search, the library and private pins
+
+Before this round the command palette filtered a limited owner list. The
+current query applies authorized scope and search text before the page
+boundary. The overlapping two-organization fixture asserts two prepared
+statements per repository search page (results plus count), independent of
+the result count. The effective public-link setting is resolved separately.
+Visibility at the gallery rung checks both the global and per-owner switches.
+Turning either off hides stale public rows, including from facets, pins and
+template cloning. A separate direct or team grant still works. A single
+file with no HTML entry gets an encoded link for an authorized viewer.
+A password gate or ambiguity with multiple files keeps filenames private.
+
+Pins store two references and an ordering value. A stale swap must affect
+both rows or be rejected. Browser writes are serialized per account. The
+initial backup inventory test caught a missing table. Format v2 includes
+pins, rejects missing files, and prevents old readers silently dropping them.
+The preceding v1 backup restores with no pins. Populated 0049 → 0050 tests
+preserve a draft, grant, alias and upload session on both dialects.
+
+Run `pnpm build` then `pnpm test:handoff`. The library fixture uses a fresh
+instance so the extra 32 creates stay inside normal rate limits. It locates
+a result outside page one, operates menus by keyboard, moves and removes
+pins in another browser context and verifies the result after reload.
+The selection count stays visible at all six widths in light and dark
+layouts. Back returns to the same part of the list. A delayed page cannot
+act on a previous selection. Participant-only accounts can manage pins from
+Shared. Tests cover a late search, an account switch, a blocked account
+and a late mutation. A document whose identity changes stays paused.
+Only the original editor with fresh access can copy an unsaved text buffer.
+The buffer lives in memory and will not survive a full reload.

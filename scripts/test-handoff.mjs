@@ -534,6 +534,126 @@ async function importProjects(page, { dashboard, server }) {
   }
 }
 
+async function discovery(page, run, browser) {
+  const home = `${run.dashboard}/?view=list`;
+  // Numeric words also match random slug suffixes. Use a unique multiword result.
+  const title = (i) =>
+    i === 0 ? "Greenhouse volunteers timetable" : `Search lab ${String(i).padStart(2, "0")}`;
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const first = "Search lab 31",
+    second = "Search lab 30";
+  for (let i = 0; i < 32; i++) {
+    const created = await page.request.post(`${run.server}/api/canvases`, {
+      headers: { Origin: run.server },
+      data: { title: title(i) },
+    });
+    assert.ok(created.ok(), `seeding search results ${created.status()}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.goto(home);
+  await button(`More actions for ${first}`).waitFor();
+  assert.equal(await page.getByRole("link", { name: `View details for ${title(0)}` }).count(), 0);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Command palette" }).fill(title(0));
+  await page.getByRole("option", { name: /Greenhouse volunteers timetable.*Owner/ }).waitFor();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/canvases\//);
+  // The URL changes before the lazy detail route commits. Let the
+  // destination and its focus management finish before asking to go back.
+  await page.getByRole("heading", { name: title(0), exact: true }).waitFor();
+  await page.goBack();
+  await page.getByRole("heading", { name: "Your canvases", exact: true }).waitFor();
+  for (const name of [first, second]) {
+    const trigger = button(`More actions for ${name}`);
+    await trigger.press("Enter");
+    const pin = page.getByRole("menuitem", { name: "Pin for me" });
+    await pin.waitFor();
+    await page.waitForFunction(
+      () =>
+        document.activeElement?.getAttribute("role") === "menuitem" &&
+        Array.from(document.querySelectorAll('[role="menuitem"]')).some(
+          (el) => el.textContent.includes("Pin for me") && !el.disabled,
+        ),
+    );
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowDown");
+    assert.ok(await pin.evaluate((el) => document.activeElement === el));
+    await page.keyboard.press("Enter");
+    await pin.waitFor({ state: "detached" });
+    assert.ok(await trigger.evaluate((el) => document.activeElement === el));
+    await page
+      .getByRole("region", { name: "Private pins" })
+      .getByText(name, { exact: true })
+      .waitFor();
+  }
+  const other = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    colorScheme: "dark",
+  });
+  try {
+    await other.goto(home);
+    await other.getByRole("button", { name: "Organize pins" }).press("Enter");
+    const pins = other.getByRole("region", { name: "Private pins" });
+    await pins.getByRole("button", { name: `Move ${second} up` }).press("Enter");
+    await pins.getByRole("listitem").first().getByText(second, { exact: true }).waitFor();
+    await pins.getByRole("button", { name: `Unpin ${first}` }).press("Enter");
+    await pins.getByText(first, { exact: true }).waitFor({ state: "detached" });
+  } finally {
+    await other.close();
+  }
+  await page.reload();
+  const pins = page.getByRole("region", { name: "Private pins" });
+  await pins.getByText(second, { exact: true }).waitFor();
+  assert.equal(await pins.getByText(first, { exact: true }).count(), 0);
+  const box = page.getByRole("checkbox", { name: `Select ${first}`, exact: true });
+  await box.check();
+  const count = page.getByText("1 canvas selected", { exact: true });
+  await count.waitFor();
+  for (const width of [320, 390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({
+      colorScheme: width === 390 || width === 1024 || width === 1440 ? "dark" : "light",
+    });
+    await page.getByRole("link", { name: `View details for ${title(6)}` }).scrollIntoViewIfNeeded();
+    const rect = await count.boundingBox();
+    assert.ok(rect && rect.y >= 0 && rect.y + rect.height < 844, JSON.stringify({ width, rect }));
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      `Library overflow at ${width}`,
+    );
+  }
+  await button("Clear").click();
+  const row = page.getByRole("link", { name: `View details for ${title(9)}` });
+  await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForFunction(() => window.scrollY > 500);
+  await delay(200);
+  const y = await page.evaluate(() => window.scrollY);
+  await row.click();
+  await page.waitForURL(/\/canvases\//);
+  await page.goBack();
+  await row.waitFor();
+  await page.waitForFunction((pos) => Math.abs(window.scrollY - pos) < 40, y);
+  let resume;
+  const waiting = new Promise((resolve) => {
+    resume = resolve;
+  });
+  const next = (url) => url.pathname === "/api/canvases" && url.searchParams.get("offset") === "30";
+  await page.route(next, async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  try {
+    await button("Next").click();
+    await page.getByText("Loading canvases...", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("checkbox", { name: /Select / }).count(), 0);
+  } finally {
+    resume();
+  }
+  await page.getByRole("link", { name: `View details for ${title(0)}` }).waitFor();
+  await page.unroute(next);
+  console.log("search beyond the first page, two-device pins, visible selection and Back passed");
+}
+
 let browser;
 try {
   browser = await launchChromiumWithChromeFallback(chromium);
@@ -595,6 +715,15 @@ try {
       assert.ok((await input.inputValue()).startsWith(fileLink));
     } finally {
       await chooser.close();
+    }
+  });
+  // A separate instance keeps the synthetic page of 32 canvases within the standard rate limits.
+  await instance("built", "library", false, async (run) => {
+    const library = await browser.newPage();
+    try {
+      await discovery(library, run, browser);
+    } finally {
+      await library.close();
     }
   });
   console.log("handoff passed");

@@ -36,7 +36,7 @@ import type { Tone } from "./variants.js";
  */
 
 interface MenuContext {
-  close: () => void;
+  close: (restoreFocus?: boolean) => void;
 }
 
 const ActionMenuCtx = createContext<MenuContext | null>(null);
@@ -72,7 +72,10 @@ export function ActionMenu({
   // this only keeps the node mounted briefly after close. Reduced-motion-safe.
   const { mounted, state } = useExitTransition(open);
 
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback((restoreFocus = false) => {
+    setOpen(false);
+    if (restoreFocus) triggerRef.current?.focus({ preventScroll: true });
+  }, []);
 
   const computePosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -243,6 +246,8 @@ export interface ActionMenuItemProps {
   icon?: ReactNode;
   danger?: boolean;
   disabled?: boolean;
+  /** Keep keyboard focus on the trigger for an action with no next dialog. */
+  restoreFocus?: boolean;
   /** Native title — used to explain why a disabled item can't be used. */
   title?: string;
 }
@@ -254,6 +259,7 @@ export function ActionMenuItem({
   target,
   rel,
   icon,
+  restoreFocus = false,
   danger = false,
   disabled = false,
   title,
@@ -291,7 +297,7 @@ export function ActionMenuItem({
       onClick={() => {
         if (disabled) return;
         onSelect?.();
-        ctx?.close();
+        ctx?.close(restoreFocus);
       }}
     >
       {icon}
