@@ -71,7 +71,22 @@ After you pick a source, `/new` asks for:
 - **Audience** (not shown for **Use the API**). **Restricted** is the default: only you and people or teams you add can open it. A workspace canvas offers **Everyone in {workspace}** with a **List in Shared** toggle (off by default) so members can find it. A Personal canvas offers **Public link**, when the instance and your account allow public links, with an optional **Require password**. Changing the Workspace resets the audience to Restricted. Creation saves an unpublished, Restricted draft. **Review and publish** shows the planned audience in the final confirmation: publication happens first, then the selected sharing settings are applied. If sharing fails or its response is lost, the result stays **Your canvas is published**, with **Sharing needs verification** and **Check sharing**. Review access there; do not republish or delete the canvas to retry sharing. The full ladder, named people, teams, and expiry live on the **Share** tab.
 - **Enable backend** (under **Optional settings**, off by default). Turns on identity and, subject to what your instance allows, KV, files, AI, and realtime. Change it any time on the **Backend** tab. See [Capabilities](/docs/authoring/capabilities).
 
-The **Upload files** source accepts files, a folder, or one ZIP. Selection stays in your browser until you click **Create draft**; review the file paths or archive summary first. When the server asks for a short wait, the uploader shows a resume time and lets you pause. If an upload fails after creation, the partial canvas stays unpublished. **Retry draft upload** retries the retained files; **Open saved draft** lets you inspect what arrived. Your original preparation remains available. Navigation protects unsubmitted input; after a full page reload, files must be selected again.
+**Upload files** accepts files, a folder or one ZIP. Check the paths, size and
+home page before choosing **Create draft**. If your project has a build step,
+build locally and choose the output folder (often `dist/` or `build/`). The
+local check can flag missing references in HTML and CSS. It does not execute
+your build, download dependencies or prove that dynamic URLs will work.
+
+On HTTPS or localhost, current clients group files into batches. The counter
+tracks confirmed bytes and files. Only a complete import attaches to your
+draft. Use **Pause upload** then **Retry draft upload** to resume. After a reload
+in the same tab, select the same files and folder and choose **Resume draft
+import**. The tab keeps the account-scoped canvas ID, a project fingerprint and
+a revision when session storage is available. It keeps no file contents,
+passwords or upload handles across reloads. If the draft changed, open the
+saved draft to compare it. Cancelling leaves the unpublished canvas in your
+library. Older servers and browsers without secure hashing use the individual
+file upload path. That path can leave a partial draft for you to inspect.
 
 The published result leads with your canvas link and audience. Open the canvas or manage sharing in a new tab while the result stays available. The deploy key is optional for dashboard use: expand **Save your deploy key (shown once)** to copy it, or explicitly continue without saving it. It is never stored in your browser.
 

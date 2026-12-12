@@ -70,17 +70,17 @@ usable product if the following PR has to wait.
 
 ## PR 1 · Give the first session a working example
 
-- [ ] **U1a** Review and carry forward local commit `a0c8220` from the
+- [x] **U1a** Review and carry forward local commit `a0c8220` from the
   [first-publish evaluation](2026-12-12-001-first-publish-review.md). Preserve
   the three real examples, recovery on a bounded Retry-After, accurate progress,
   clear live versus management links, dev SDK and route fixes, phone layout,
   admin page titles and corrected human and agent documentation.
-- [ ] **U1b** Identify starter examples explicitly in the local library. Give
+- [x] **U1b** Identify starter examples explicitly in the local library. Give
   them a useful first action and exclude untouched examples from the personal
   resume prompt. Keep user-created canvases with a similar title or tag
   unaffected. Keep the 100-record fixture opt-in. Print actual ready addresses
   after the services answer, including port overrides.
-- [ ] **U1c** Add a repeatable, isolated first-launch smoke test with no stdin.
+- [x] **U1c** Add a repeatable, isolated first-launch smoke test with no stdin.
   Verify MIME and body for the SDK and font, a real sample interaction, Shared,
   legal pages and Quickstart. Repeat with seeding disabled and with a populated
   DB. Assert no duplicate starters, permission changes or forced screenshots.
@@ -96,18 +96,18 @@ It still needs independent review and the full PR gate on its final head.
 
 ## PR 2 · Import a project as one recoverable draft
 
-- [ ] **U2a** Preflight paste, ZIP and folder inputs using instance limits.
+- [x] **U2a** Preflight paste, ZIP and folder inputs using instance limits.
   Identify a likely source tree versus a built folder, normalized path
   collisions, missing local references and the entry file. Show what will be
   imported before creating a canvas. Offer explicit folder selection or an
   intentional file-only link. Never run the user's build or fetch dependencies.
-- [ ] **U2b** Implement a draft-only begin, batch, inspect and commit service.
+- [x] **U2b** Implement a draft-only begin, batch, inspect and commit service.
   Compute missing content hashes within this canvas. Register the manifest
   before staging, send bounded batches and atomically attach the complete
   manifest to the expected draft revision. Preserve untouched files and
   authorship. Reject conflicting paths with a reviewable diff. Add HTTP and
   editor-gated MCP operations using the same service.
-- [ ] **U2c** Connect Create to the service. Show confirmed files and bytes,
+- [x] **U2c** Connect Create to the service. Show confirmed files and bytes,
   pause, resume, cancel and retry. After a reload require explicit re-selection,
   then match hashes against authorized server state. Keep session handles out
   of URLs, logs and persistent browser state. A lost commit response must be

@@ -5,6 +5,7 @@
  * subcommand (see docs/ops.md). All three load the same typed config as the server, so
  * they act on whichever DB + storage the instance is wired to.
  */
+
 import { ConfigError, loadConfig } from "@canvas-drop/shared";
 import { runLegacyGuestCutover } from "../access/legacy-guest-cutover.js";
 import { purgeDeletedCanvases } from "../canvas/purge.js";
@@ -20,6 +21,7 @@ import { guestRepository } from "../db/repositories/guest.js";
 import { invitationsRepository } from "../db/repositories/invitations.js";
 import { kvRepository } from "../db/repositories/kv.js";
 import { screenshotsRepository } from "../db/repositories/screenshots.js";
+import { uploadSessionsRepository } from "../db/repositories/upload-sessions.js";
 import { usageEventsRepository } from "../db/repositories/usage-events.js";
 import { usersRepository } from "../db/repositories/users.js";
 import { versionsRepository } from "../db/repositories/versions.js";
@@ -27,6 +29,7 @@ import type { Logger } from "../log/logger.js";
 import { createLogger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
 import { makeStorage } from "../storage/factory.js";
+import { collectImports } from "../upload/draft-import.js";
 import { createBackup, restoreBackup } from "./backup.js";
 
 /** Subcommands handled by the CLI (anything else → start the server). */
@@ -70,6 +73,7 @@ export async function runPurge(
   if (summary.failed > 0) log.warn({ failed: summary.failed }, "some canvases were skipped; rerun");
 
   if (dryRun) return;
+  await collectImports(storage, uploadSessionsRepository(db));
   const cutoff = Date.now() - USAGE_EVENTS_RETENTION_DAYS * 24 * 60 * 60 * 1000;
   const usage = await usageEventsRepository(db).pruneBefore(cutoff);
   const ai = await aiUsageRepository(db).pruneBefore(cutoff);

@@ -6,6 +6,7 @@ import type { ScreenshotsRepository } from "../db/repositories/screenshots.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
+import { importPrefix } from "../upload/draft-import.js";
 import { canvasBlobPrefix, canvasFilesPrefix, screenshotPrefix } from "./storage-keys.js";
 
 const DAY_MS = 86_400_000;
@@ -78,18 +79,23 @@ export async function purgeCanvas(
     if (canvas.deletedAt === null || canvas.deletedAt > cutoff) return result("retained");
     if (options.expectedUpdatedAt !== undefined && options.expectedUpdatedAt !== canvas.updatedAt)
       return result("changed");
+    // Import takes its lease before rechecking that the canvas is active.
+    // Once soft-deleted, no new lease can pass that recheck.
+    if (await deps.canvases.hasImportInProgress(id, now - IN_FLIGHT_WINDOW_MS))
+      return result("busy");
     const versions = await deps.versions.listByCanvas(id);
     if (versions.some((v) => v.status === "pending" && v.createdAt > now - IN_FLIGHT_WINDOW_MS))
       return result("busy");
     if (!options.dryRun && !(await deps.canvases.claimPurge(id, canvas.updatedAt, cutoff, now)))
       return result("changed");
-    const [keys, shotKeys, fileKeys] = await Promise.all([
-      deps.storage.list(canvasBlobPrefix(id)),
-      deps.storage.list(screenshotPrefix(id)),
-      deps.storage.list(canvasFilesPrefix(id)),
+    const [keys, shotKeys, fileKeys, importKeys] = await Promise.all([
+      deps.storage.list(canvasBlobPrefix(id), { includePendingWrites: true }),
+      deps.storage.list(screenshotPrefix(id), { includePendingWrites: true }),
+      deps.storage.list(canvasFilesPrefix(id), { includePendingWrites: true }),
+      deps.storage.list(importPrefix(id), { includePendingWrites: true }),
     ]);
     if (!options.dryRun) {
-      await deps.storage.deleteMany([...keys, ...shotKeys, ...fileKeys]);
+      await deps.storage.deleteMany([...keys, ...shotKeys, ...fileKeys, ...importKeys]);
       await deps.versions.deleteByCanvas(id);
       await deps.drafts.deleteByCanvas(id);
       await deps.screenshots?.deleteByCanvas(id);
@@ -100,7 +106,7 @@ export async function purgeCanvas(
     return {
       status: "purged",
       versionsPurged: versions.length,
-      objectsDeleted: keys.length + shotKeys.length + fileKeys.length,
+      objectsDeleted: keys.length + shotKeys.length + fileKeys.length + importKeys.length,
     };
   } catch (err) {
     deps.log.error(

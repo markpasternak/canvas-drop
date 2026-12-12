@@ -18,6 +18,8 @@ export interface CreateRecovery {
   backendEnabled: boolean;
   audience: Omit<CreateAudienceState, "password">;
   upload: SelectedUpload | null;
+  folder?: string;
+  target?: string;
   pending?: PendingCreateDraft | null;
 }
 
@@ -48,6 +50,8 @@ export function writeCreateRecovery(accountId: string | undefined, value: Create
       workspace: value.workspace,
       backendEnabled: value.backendEnabled,
       upload: value.upload,
+      folder: value.folder,
+      target: value.target,
       pending: value.pending
         ? {
             canvas: { id: value.pending.canvas.id, url: value.pending.canvas.url },

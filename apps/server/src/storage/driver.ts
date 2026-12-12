@@ -35,7 +35,7 @@ export interface StorageDriver {
   /** Byte length of the object at `key`, or `null` if it does not exist. */
   size(key: string): Promise<number | null>;
   /** Keys beginning with `prefix`. */
-  list(prefix: string): Promise<string[]>;
+  list(prefix: string, options?: { includePendingWrites?: boolean }): Promise<string[]>;
 }
 
 /** The closed set of {@link StorageError} codes. A typo on a throw site, or a

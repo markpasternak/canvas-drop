@@ -170,6 +170,16 @@ describe.each(DIALECTS)("uploadSessionsRepository (%s)", (dialect) => {
     expect((await sessions.findByHandleHash(s.handleHash))?.consumedAt).toBeNull();
   });
 
+  it("keeps the manifest live through expiry while the final draft copy is in progress", async () => {
+    const input = base();
+    const s = await sessions.create({ ...input, handleHash: "draft:active" });
+    await sessions.claimForFinalize(s.handleHash, 0);
+    await sessions.deleteExpired(input.expiresAt + 1);
+    expect(await sessions.listActiveByCanvas(canvasId, input.expiresAt + 1)).toHaveLength(1);
+    await sessions.clearFinalizing(s.id);
+    await sessions.deleteExpired(input.expiresAt + 2);
+    expect(await sessions.findByHandleHash(s.handleHash)).toBeNull();
+  });
   it("deleteExpired removes only rows past the cutoff", async () => {
     const fresh = await sessions.create(base());
     const stale = await sessions.create({

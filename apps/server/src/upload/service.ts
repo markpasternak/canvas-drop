@@ -6,6 +6,7 @@ import { looksLikeApiKey } from "../canvas/api-key.js";
 import { memberPrincipal } from "../canvas/authorization.js";
 import { soleHtmlEntry } from "../canvas/manifest.js";
 import { decodeText, isTextContentType, mimeFor } from "../canvas/mime.js";
+import { classifyMutability } from "../canvas/owner-guard.js";
 import { resolveManagementGrant } from "../canvas/role.js";
 import { blobKey, canvasBlobPrefix, hashFromBlobKey } from "../canvas/storage-keys.js";
 import type { CanvasesRepository } from "../db/repositories/canvases.js";
@@ -21,8 +22,10 @@ import {
   normalizeCoordination,
 } from "../deploy/publication.js";
 import { normalizeEntryPath } from "../deploy/validate.js";
+import type { DraftService } from "../draft/service.js";
 import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
+import { type DraftImportRequest, importPrefix } from "./draft-import.js";
 import { generateUploadId, hashUploadId } from "./handle.js";
 
 /** How long an upload session lives before finalize must have happened (plan 003). */
@@ -123,7 +126,12 @@ export function uploadService(deps: UploadServiceDeps) {
   }
 
   /** Stage one blob: verify its size + hash, write it, record it staged. */
-  async function stageOne(session: UploadSession, hash: string, bytes: Uint8Array): Promise<void> {
+  async function stageOne(
+    session: UploadSession,
+    hash: string,
+    bytes: Uint8Array,
+    draft = false,
+  ): Promise<void> {
     // Per-file cap on the ACTUAL bytes — both staging channels share it (the HTTP
     // route also has a body limit; the MCP add_files channel relies on this).
     if (bytes.byteLength > deps.config.deployLimits.maxFileBytes) {
@@ -167,6 +175,11 @@ export function uploadService(deps: UploadServiceDeps) {
         "staged file may contain a canvas API key — remove it before deploying",
       );
     }
+    if (draft) {
+      const key = importPrefix(session.canvasId) + hash;
+      await deps.storage.put(key, bytes);
+      return;
+    }
     await putBlobIfAbsent(session.canvasId, hash, bytes);
     const staged = new Set((session.stagedHashes as string[]) ?? []);
     staged.add(hash);
@@ -174,7 +187,220 @@ export function uploadService(deps: UploadServiceDeps) {
     await deps.uploadSessions.setStaged(session.id, [...staged]);
   }
 
+  function canonicalManifest(input: ManifestInput[], strict = false) {
+    if (!Array.isArray(input) || input.length === 0) {
+      throw new DeployError("INVALID_MANIFEST", "manifest is empty");
+    }
+    const manifest: Manifest = {};
+    for (const e of input) {
+      const path = normalizeEntryPath(e.path); // throws on zip-slip; null = dotfile/dir
+      if (
+        strict &&
+        (!path ||
+          path !== e.path ||
+          Object.hasOwn(manifest, path) ||
+          path === "__proto__" ||
+          path.split("/").includes("") ||
+          Array.from(path).some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127))
+      )
+        throw new DeployError(
+          "INVALID_MANIFEST",
+          "Expected a unique, normalized, visible project path.",
+          e.path,
+        );
+      if (path === null) continue;
+      if (typeof e.hash !== "string" || !/^[0-9a-f]{64}$/.test(e.hash)) {
+        throw new DeployError("INVALID_MANIFEST", `bad hash for ${e.path}`, e.path);
+      }
+      if (typeof e.size !== "number" || e.size < 0) {
+        throw new DeployError("INVALID_MANIFEST", `bad size for ${e.path}`, e.path);
+      }
+      manifest[path] = { size: e.size, hash: e.hash, mime: mimeFor(path).contentType };
+    }
+    if (Object.keys(manifest).length === 0) {
+      throw new DeployError("INVALID_MANIFEST", "manifest has no deployable files");
+    }
+
+    // Same content, same size: two entries sharing a hash but disagreeing on size
+    // would let the unchecked one lie its way into the version manifest (stageOne
+    // validates staged bytes against only the FIRST entry with that hash), skewing
+    // totalBytes and the aggregate cap.
+    const sizeByHash = new Map<string, number>();
+    for (const [path, e] of Object.entries(manifest)) {
+      const prior = sizeByHash.get(e.hash);
+      if (prior !== undefined && prior !== e.size) {
+        throw new DeployError(
+          "INVALID_MANIFEST",
+          `entries sharing hash ${e.hash} declare different sizes`,
+          path,
+        );
+      }
+      sizeByHash.set(e.hash, e.size);
+    }
+
+    // Fail fast on the declared manifest: reject oversized files / total / count
+    // up front (stageOne re-checks actual bytes, and finalize re-checks the sum,
+    // so a lying declared size can't slip the cap — this is just early rejection).
+    let declaredBytes = 0;
+    for (const e of Object.values(manifest)) {
+      if (e.size > deps.config.deployLimits.maxFileBytes) {
+        throw new DeployError(
+          "FILE_TOO_LARGE",
+          `a file exceeds ${deps.config.deployLimits.maxFileBytes} bytes`,
+        );
+      }
+      declaredBytes += e.size;
+    }
+    if (Object.keys(manifest).length > deps.config.deployLimits.maxFiles) {
+      throw new DeployError(
+        "TOO_MANY_FILES",
+        `manifest exceeds ${deps.config.deployLimits.maxFiles} files`,
+      );
+    }
+    if (declaredBytes > deps.config.deployLimits.maxCanvasBytes) {
+      throw new DeployError(
+        "CANVAS_TOO_LARGE",
+        `manifest exceeds ${formatLimitBytes(deps.config.deployLimits.maxCanvasBytes)} total`,
+      );
+    }
+
+    return manifest;
+  }
+  // A non-hex database key cannot be looked up by any live finalizer,
+  // including versions deployed before draft imports were introduced.
+  const draftKey = (handle: string) => `draft:${hashUploadId(handle)}`;
+
+  async function missingDraft(canvasId: string, manifest: Manifest) {
+    const prefix = importPrefix(canvasId);
+    const [existing, staged] = await Promise.all([
+      deps.storage.list(canvasBlobPrefix(canvasId)),
+      deps.storage.list(prefix),
+    ]);
+    const present = new Set([
+      ...existing.map((k) => hashFromBlobKey(canvasId, k)),
+      ...staged.map((k) => k.slice(prefix.length)),
+    ]);
+    const sizes = new Map(Object.values(manifest).map((m) => [m.hash, m.size]));
+    const missing: string[] = [];
+    const temporary = new Set(staged.map((k) => k.slice(prefix.length)));
+    for (const [hash, size] of sizes) {
+      if (
+        !present.has(hash) ||
+        (temporary.has(hash) && (await deps.storage.size(prefix + hash)) !== size)
+      )
+        missing.push(hash);
+    }
+    return missing;
+  }
+  async function mutableDraft(id: string, actorId: string) {
+    const user = await deps.users.findById(actorId);
+    if (!user || user.isBlocked) throw new DeployError("UPLOAD_HANDLE_INVALID", "Inactive account");
+    const orgs = deps.orgMembership ? await deps.orgMembership(user) : new Set<string>();
+    const gate = classifyMutability(
+      await resolveManagementGrant(await deps.canvases.findById(id), memberPrincipal(user, orgs), {
+        canvases: deps.canvases,
+        tenancyActive: !!deps.config.org.name,
+      }),
+      "editor",
+    );
+    if (gate.kind !== "ok") throw new DeployError("UPLOAD_HANDLE_INVALID", "Draft unavailable");
+    return gate.canvas;
+  }
+  async function importDraft(
+    canvas: Canvas,
+    actorId: string,
+    request: DraftImportRequest,
+    drafts: DraftService,
+  ) {
+    const id = canvas.id;
+    if (request.action === "begin") {
+      const manifest = canonicalManifest(request.files, true);
+      const current = await drafts.getOrCreate(await mutableDraft(id, actorId));
+      const uploadId = `di_${current.updatedAt}_${generateUploadId()}`;
+      const expiresAt = now() + UPLOAD_TTL_MS;
+      await deps.uploadSessions.create({
+        canvasId: id,
+        actorId,
+        handleHash: draftKey(uploadId),
+        manifest,
+        stagedHashes: [],
+        expiresAt,
+      });
+      return {
+        uploadId,
+        expiresAt,
+        revision: current.updatedAt,
+        missingHashes: await missingDraft(id, manifest),
+      };
+    }
+    const { uploadId } = request;
+    const session = await requireStageable(draftKey(uploadId), actorId, id);
+    const manifest = session.manifest as Manifest;
+    if (request.action === "inspect")
+      return { expiresAt: session.expiresAt, missingHashes: await missingDraft(id, manifest) };
+    if (request.action === "cancel") {
+      if (!(await deps.uploadSessions.cancelImport(session.id, now())))
+        throw new DeployError("UPLOAD_IN_PROGRESS", "Import already finishing. Inspect the draft.");
+      return { cancelled: true };
+    }
+    if (request.action === "batch") {
+      const limit = Math.max(deps.config.deployLimits.maxFileBytes, 2 * 1024 * 1024);
+      let bytes = 0;
+      const accepted = new Set<string>();
+      for (const blob of request.blobs) {
+        if (blob.base64.length > 4 * Math.ceil((limit - bytes) / 3))
+          throw new DeployError("FILE_TOO_LARGE", "Split the batch into smaller requests.");
+        const data = Buffer.from(blob.base64, "base64");
+        if (data.toString("base64") !== blob.base64)
+          throw new DeployError("INVALID_ENCODING", "Invalid base64");
+        bytes += data.byteLength;
+        if (bytes > limit)
+          throw new DeployError("FILE_TOO_LARGE", "Split the batch into smaller requests.");
+        await stageOne(session, blob.hash, data, true);
+        accepted.add(blob.hash);
+      }
+      return { accepted: [...accepted] };
+    }
+    const stamp = now();
+    const lease = await deps.uploadSessions.claimForFinalize(
+      draftKey(uploadId),
+      stamp - 3600000,
+      stamp,
+    );
+    if (!lease)
+      throw new DeployError("UPLOAD_IN_PROGRESS", "Import already finishing. Inspect the draft.");
+    try {
+      await mutableDraft(id, actorId);
+      // A missing staged object, quota error or concurrent edit can leave
+      // unreferenced blobs, never a partial draft. Existing hashes need the
+      // same physical length check as a newly staged object.
+      const distinct = new Map(Object.values(manifest).map((f) => [f.hash, f.size]));
+      for (const [hash, size] of distinct) {
+        if (size > deps.config.deployLimits.maxFileBytes)
+          throw new DeployError("FILE_TOO_LARGE", "File exceeds the current limit.");
+        const destination = blobKey(id, hash);
+        const existing = await deps.storage.size(destination);
+        const source = importPrefix(id) + hash;
+        const stored = existing ?? (await deps.storage.size(source));
+        if (stored === null)
+          throw new DeployError(
+            "UPLOAD_MISSING_BLOB",
+            "Inspect the import and resend missing bytes.",
+          );
+        if (stored !== size)
+          throw new DeployError("BLOB_HASH_MISMATCH", "Stored file size differs from manifest.");
+        if (existing === null) await deps.storage.copy(source, destination);
+      }
+      const fresh = await mutableDraft(id, actorId);
+      await requireStageable(draftKey(uploadId), actorId, id);
+      // The full handle (including the revision) is bound by the stored digest.
+      return await drafts.attachImport(fresh, actorId, manifest, Number(uploadId.split("_")[1]));
+    } finally {
+      await deps.uploadSessions.clearFinalizing(lease.id);
+    }
+  }
   return {
+    importDraft,
     /**
      * Open an upload session. Records the canonical manifest (server-authoritative
      * mime; paths normalized + zip-slip rejected here so the staging hot path is
@@ -188,68 +414,7 @@ export function uploadService(deps: UploadServiceDeps) {
       input: ManifestInput[],
       coordination?: CoordinationInput,
     ): Promise<BeginResult> {
-      if (!Array.isArray(input) || input.length === 0) {
-        throw new DeployError("INVALID_MANIFEST", "manifest is empty");
-      }
-      const manifest: Manifest = {};
-      for (const e of input) {
-        const path = normalizeEntryPath(e.path); // throws on zip-slip; null = dotfile/dir
-        if (path === null) continue;
-        if (typeof e.hash !== "string" || !/^[0-9a-f]{64}$/.test(e.hash)) {
-          throw new DeployError("INVALID_MANIFEST", `bad hash for ${e.path}`, e.path);
-        }
-        if (typeof e.size !== "number" || e.size < 0) {
-          throw new DeployError("INVALID_MANIFEST", `bad size for ${e.path}`, e.path);
-        }
-        manifest[path] = { size: e.size, hash: e.hash, mime: mimeFor(path).contentType };
-      }
-      if (Object.keys(manifest).length === 0) {
-        throw new DeployError("INVALID_MANIFEST", "manifest has no deployable files");
-      }
-
-      // Same content, same size: two entries sharing a hash but disagreeing on size
-      // would let the unchecked one lie its way into the version manifest (stageOne
-      // validates staged bytes against only the FIRST entry with that hash), skewing
-      // totalBytes and the aggregate cap.
-      const sizeByHash = new Map<string, number>();
-      for (const [path, e] of Object.entries(manifest)) {
-        const prior = sizeByHash.get(e.hash);
-        if (prior !== undefined && prior !== e.size) {
-          throw new DeployError(
-            "INVALID_MANIFEST",
-            `entries sharing hash ${e.hash} declare different sizes`,
-            path,
-          );
-        }
-        sizeByHash.set(e.hash, e.size);
-      }
-
-      // Fail fast on the declared manifest: reject oversized files / total / count
-      // up front (stageOne re-checks actual bytes, and finalize re-checks the sum,
-      // so a lying declared size can't slip the cap — this is just early rejection).
-      let declaredBytes = 0;
-      for (const e of Object.values(manifest)) {
-        if (e.size > deps.config.deployLimits.maxFileBytes) {
-          throw new DeployError(
-            "FILE_TOO_LARGE",
-            `a file exceeds ${deps.config.deployLimits.maxFileBytes} bytes`,
-          );
-        }
-        declaredBytes += e.size;
-      }
-      if (Object.keys(manifest).length > deps.config.deployLimits.maxFiles) {
-        throw new DeployError(
-          "TOO_MANY_FILES",
-          `manifest exceeds ${deps.config.deployLimits.maxFiles} files`,
-        );
-      }
-      if (declaredBytes > deps.config.deployLimits.maxCanvasBytes) {
-        throw new DeployError(
-          "CANVAS_TOO_LARGE",
-          `manifest exceeds ${formatLimitBytes(deps.config.deployLimits.maxCanvasBytes)} total`,
-        );
-      }
-
+      const manifest = canonicalManifest(input);
       // Content-addressed diff: only request hashes not already in this canvas's
       // blob store (one list + set-diff, cheaper than N× exists).
       const present = new Set(

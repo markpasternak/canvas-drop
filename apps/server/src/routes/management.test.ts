@@ -1970,6 +1970,7 @@ describe("managementRoutes", () => {
       "canPublishPublic",
       "deployLimits",
       "designSkin",
+      "draftImports",
       "email",
       "id",
       "isAdmin",

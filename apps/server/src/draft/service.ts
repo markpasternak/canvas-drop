@@ -129,12 +129,13 @@ export function draftService(deps: DraftServiceDeps) {
   async function commitManifest(
     canvas: Canvas,
     mutate: (current: Manifest, draft: Draft) => Promise<Manifest | null> | Manifest | null,
+    keepStale = false,
   ): Promise<Draft> {
     let draft = await service.getOrCreate(canvas);
     for (let attempt = 0; attempt < MAX_COMMIT_ATTEMPTS; attempt++) {
       const next = await mutate(draft.manifest as Manifest, draft);
       if (next === null) return draft; // no-op mutation
-      const saved = await deps.drafts.setManifest(canvas.id, next, draft.updatedAt);
+      const saved = await deps.drafts.setManifest(canvas.id, next, draft.updatedAt, keepStale);
       if (saved) return saved;
       const fresh = await deps.drafts.getByCanvas(canvas.id);
       if (!fresh) throw new DeployError("DRAFT_GONE", "the draft no longer exists");
@@ -258,6 +259,46 @@ export function draftService(deps: DraftServiceDeps) {
       }
     },
 
+    /** Append a whole verified import in one conditional write. A replay is
+     * successful only when every requested path is already present verbatim. */
+    async attachImport(canvas: Canvas, actorId: string, incoming: Manifest, revision: number) {
+      let added = 0;
+      const saved = await commitManifest(
+        canvas,
+        async (current, draft) => {
+          const next = { ...current };
+          added = 0;
+          for (const [path, file] of Object.entries(incoming)) {
+            const existing = Object.hasOwn(current, path) ? current[path] : undefined;
+            if (existing?.hash === file.hash) continue;
+            await assertFresh(path, existing, { actor: actorId, expectedHash: "none" });
+            next[path] = { ...file, updatedBy: actorId, updatedAt: Date.now() };
+            added++;
+          }
+          if (!added) return null;
+          if (draft.updatedAt !== revision)
+            throw new DeployError(
+              "DRAFT_BUSY",
+              "Draft changed during the import. Review it, then start a fresh import.",
+            );
+          const { fileCount, totalBytes } = manifestStats(next);
+          if (fileCount > deps.config.deployLimits.maxFiles)
+            throw new DeployError("TOO_MANY_FILES", "The combined draft exceeds the file limit.");
+          if (totalBytes > deps.config.deployLimits.maxCanvasBytes)
+            throw new DeployError("CANVAS_TOO_LARGE", "The combined draft exceeds the size limit.");
+          return next;
+        },
+        true,
+      );
+      if (added)
+        deps.audit.recordAudit({
+          action: "draft_import",
+          actorId,
+          targetId: canvas.id,
+          meta: { added },
+        });
+      return { revision: saved.updatedAt, added };
+    },
     /** Read a draft file's bytes, or null if the path isn't in the draft (R13 raw read). */
     async readFile(canvas: Canvas, path: string): Promise<Uint8Array | null> {
       const draft = await deps.drafts.getByCanvas(canvas.id);

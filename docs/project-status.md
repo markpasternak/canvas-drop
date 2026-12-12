@@ -7,6 +7,10 @@ browser check. Run `pnpm build` then `pnpm test:handoff` with Playwright
 Chromium or Chrome installed. The check uses temporary stores and ports.
 See the tracking issue for the current merge status.
 
+Create checks projects locally and imports confirmed bytes in batches. The
+editor-gated `import_draft` MCP operation uses the same service. See the
+[verification ledger](solutions/2026-12-12-team-tool-verification.md) for request counts and recovery checks.
+
 Internal status ledger, moved from the README so its entry point stays focused on adoption. Verify current release work against merged pull requests and the relevant tracking issue.
 
 The [full-scope UX round](plans/2026-11-01-001-feat-full-scope-ux-plan.md), tracked in

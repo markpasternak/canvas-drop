@@ -216,14 +216,17 @@ describe("restore integrity guards", () => {
     await expectRestoreToThrow(dir, /blob count\/size|corrupt/i);
   });
 
-  it("detects a corrupted content-addressed blob (sha256 ≠ key hash)", async () => {
-    const bytes = new TextEncoder().encode("const x = 42;");
-    const key = `canvases/c-int/blobs/${createHash("sha256").update(bytes).digest("hex")}`;
-    const dir = await backupWith({ key, bytes });
-    // Same byte length so it clears the size pre-flight, different content → hash mismatch.
-    await writeFile(join(dir, "blobs", key), new TextEncoder().encode("const x = 43;"));
-    await expectRestoreToThrow(dir, /is corrupt \(sha256|key hash/i);
-  });
+  it.each(["canvases/c-int/blobs", "draft-imports/c-int"])(
+    "detects corrupted content under %s",
+    async (prefix) => {
+      const bytes = new TextEncoder().encode("const x = 42;");
+      const key = `${prefix}/${createHash("sha256").update(bytes).digest("hex")}`;
+      const dir = await backupWith({ key, bytes });
+      // Same byte length so it clears the size pre-flight, different content → hash mismatch.
+      await writeFile(join(dir, "blobs", key), new TextEncoder().encode("const x = 43;"));
+      await expectRestoreToThrow(dir, /is corrupt \(sha256|key hash/i);
+    },
+  );
 });
 
 describe.each(DIALECTS)("backup/restore round-trip [%s]", (dialect) => {

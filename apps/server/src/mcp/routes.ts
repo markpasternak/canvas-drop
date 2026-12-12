@@ -53,6 +53,12 @@ export interface McpRoutesDeps extends McpToolDeps {
 /** Headroom above the configured canvas cap for the JSON-RPC + base64 framing overhead
  *  of the largest in-band MCP payload (a single-call deploy or a custom-preview image). */
 const MCP_BODY_HEADROOM_BYTES = 10 * 1024 * 1024;
+export function mcpBodySize(limits: { maxCanvasBytes: number; maxFileBytes: number }) {
+  return (
+    Math.max(limits.maxCanvasBytes, 4 * Math.ceil(limits.maxFileBytes / 3)) +
+    MCP_BODY_HEADROOM_BYTES
+  );
+}
 
 /**
  * The remote MCP surface (U4 + U5), mounted as a native Hono sub-app BEFORE the
@@ -208,7 +214,7 @@ export function mcpRoutes(deps: McpRoutesDeps): Hono<AppEnv> {
     // routes' deployBodyLimit. Mounted ahead of the bearer check so a giant body is
     // dropped even from an unauthenticated caller.
     bodyLimit({
-      maxSize: deps.config.deployLimits.maxCanvasBytes + MCP_BODY_HEADROOM_BYTES,
+      maxSize: mcpBodySize(deps.config.deployLimits),
       onError: (c) => c.json({ error: "payload_too_large" }, 413),
     }),
     bearerGuard,

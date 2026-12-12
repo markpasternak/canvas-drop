@@ -79,10 +79,10 @@ export const BACKUP_TABLE_ORDER = [
 /** Rows per INSERT — bounds the bound-parameter count well under SQLite/Postgres limits. */
 const INSERT_BATCH = 200;
 
-/** A content-addressed blob key — `canvases/{id}/blobs/{sha256-hex}`. Only these carry
+/** Content-addressed blobs, including staged imports. Only these carry
  *  their integrity hash in the key; other storage keys (e.g. `screenshots/…`) don't and
  *  are copied verbatim without a hash check. Mirrors upload/service.ts's staged check. */
-const CONTENT_ADDRESSED_KEY = /^canvases\/[^/]+\/blobs\/([0-9a-f]{64})$/;
+const CONTENT_ADDRESSED_KEY = /^(?:canvases\/[^/]+\/blobs|draft-imports\/[^/]+)\/([0-9a-f]{64})$/;
 
 export interface BackupDeps {
   client: DbClient;

@@ -114,6 +114,14 @@ export function uploadSessionsRepository(client: DbClient) {
       return (rows[0] as UploadSession | undefined) ?? null;
     },
 
+    async cancelImport(id: string, stamp: number) {
+      const rows = await db
+        .update(t)
+        .set({ consumedAt: stamp })
+        .where(and(eq(t.id, id), isNull(t.finalizingAt), isNull(t.consumedAt)))
+        .returning({ id: t.id });
+      return rows.length === 1;
+    },
     /** Terminal: mark a session consumed after a successful pointer swap. */
     async markConsumed(id: string): Promise<void> {
       await db.update(t).set({ consumedAt: Date.now() }).where(eq(t.id, id));
@@ -152,7 +160,7 @@ export function uploadSessionsRepository(client: DbClient) {
     /**
      * Sessions whose staged blobs must stay live for a canvas — the blob-GC live set
      * unions these sessions' recorded manifests so a pending finalize's blobs are never
-     * swept (U7). Unexpired and either unconsumed, or consumed within the last
+     * swept (U7). Unexpired or still leased, and unconsumed or consumed within the last
      * `consumedGraceMs` (a handle a conflict may still un-consume, KTD11).
      */
     async listActiveByCanvas(
@@ -166,7 +174,7 @@ export function uploadSessionsRepository(client: DbClient) {
         .where(
           and(
             eq(t.canvasId, canvasId),
-            gt(t.expiresAt, now),
+            or(gt(t.expiresAt, now), gt(t.finalizingAt, now - 3600000)),
             or(isNull(t.consumedAt), gt(t.consumedAt, now - consumedGraceMs)),
           ),
         )) as UploadSession[];
@@ -174,7 +182,14 @@ export function uploadSessionsRepository(client: DbClient) {
 
     /** Reclaim sessions past their expiry (abandoned or long-since consumed). */
     async deleteExpired(cutoff: number): Promise<void> {
-      await db.delete(t).where(lte(t.expiresAt, cutoff));
+      await db
+        .delete(t)
+        .where(
+          and(
+            lte(t.expiresAt, cutoff),
+            or(isNull(t.finalizingAt), lte(t.finalizingAt, cutoff - 3600000)),
+          ),
+        );
     },
 
     /** Hard-delete every session row for a canvas (purge, before the canvas FK clears). */
