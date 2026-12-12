@@ -95,7 +95,7 @@ describe("editor: dialogs over a live CodeMirror editor don't freeze", () => {
   it("opens the Add-file dialog without locking up", async () => {
     mockFetch();
     renderEditor();
-    await screen.findByText("index.html"); // real CodeMirror mounts for index.html
+    await screen.findByText("index.html", { selector: "[aria-label='Draft files'] span" }); // real CodeMirror mounts for index.html
     await userEvent.click(await screen.findByRole("button", { name: "Add file" }));
     await waitFor(() => expect(screen.getByPlaceholderText("e.g. styles/main.css")).toHaveFocus());
   });
@@ -103,7 +103,7 @@ describe("editor: dialogs over a live CodeMirror editor don't freeze", () => {
   it("opens the Rename dialog without locking up", async () => {
     mockFetch();
     renderEditor();
-    await screen.findByText("index.html");
+    await screen.findByText("index.html", { selector: "[aria-label='Draft files'] span" });
     await userEvent.click(await screen.findByRole("button", { name: "File actions" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename file" }));
     await waitFor(() => expect(screen.getByText("Rename file")).toBeInTheDocument());

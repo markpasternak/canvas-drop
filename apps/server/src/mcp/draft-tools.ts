@@ -6,6 +6,7 @@ import { liveManifest } from "../canvas/manifest.js";
 import { isTextContentType, mimeFor } from "../canvas/mime.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { DraftConflictError } from "../deploy/errors.js";
+import { searchDraftInput } from "../draft/search.js";
 import { type DraftService, restoreFileShape } from "../draft/service.js";
 import { draftImportRequest } from "../upload/draft-import.js";
 import type { UploadService } from "../upload/service.js";
@@ -96,13 +97,17 @@ export function registerDraftTools(
       description:
         "Get the editor DRAFT of a canvas you own or edit — its file list + state (dirty = differs from the " +
         "live version). Creates the draft from the live version on first open. Use read_draft_file " +
-        "for contents, write/delete/rename to edit, then publish_draft.",
-      inputSchema: { id: z.string().describe("The canvas id.") },
+        "for contents or pass search with query for text matches in editable files. Continue with nextOffset as offset and the same revision.",
+      inputSchema: {
+        id: z.string().describe("The canvas id."),
+        search: searchDraftInput.optional(),
+      },
     },
-    async ({ id }) => {
+    async ({ id, search }) => {
       const gate = await requireRole("get_draft", id);
       if ("error" in gate) return gate.error;
       const cv = gate.canvas;
+      if (search) return ok(await deps.drafts.search(cv, search));
       return ok(await draftViewFor(cv, await deps.drafts.getOrCreate(cv)));
     },
   );

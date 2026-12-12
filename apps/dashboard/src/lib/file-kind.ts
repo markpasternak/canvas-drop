@@ -6,70 +6,13 @@
  * a non-editable asset (preview/download/replace only).
  */
 
+import { EDITABLE_MAX_BYTES } from "../../../../packages/shared/src/canvas/draft-text.js";
 import type { DraftFile } from "./api.js";
 
-/** Largest file we'll open in the text editor (bigger text still downloads/replaces). */
-export const EDITABLE_MAX_BYTES = 2 * 1024 * 1024; // 2 MB
-
-/** Extensions we open in CodeMirror. Allowlist — unknown types are never editable. */
-const EDITABLE_EXT = new Set([
-  "html",
-  "htm",
-  "xhtml",
-  "css",
-  "scss",
-  "sass",
-  "less",
-  "js",
-  "mjs",
-  "cjs",
-  "jsx",
-  "ts",
-  "tsx",
-  "json",
-  "jsonc",
-  "json5",
-  "md",
-  "markdown",
-  "mdx",
-  "txt",
-  "text",
-  "log",
-  "svg",
-  "xml",
-  "rss",
-  "atom",
-  "webmanifest",
-  "map",
-  "yaml",
-  "yml",
-  "toml",
-  "ini",
-  "conf",
-  "csv",
-  "tsv",
-  "env",
-  "sh",
-  "bash",
-  "zsh",
-  "gitignore",
-  "htaccess",
-]);
-
-/** Filenames (no extension) we still treat as editable text. */
-const EDITABLE_NAMES = new Set([
-  "readme",
-  "license",
-  "licence",
-  "changelog",
-  "authors",
-  "dockerfile",
-  "makefile",
-  "procfile",
-  ".gitignore",
-  ".env",
-  "llms.txt",
-]);
+export {
+  EDITABLE_MAX_BYTES,
+  isEditableFile,
+} from "../../../../packages/shared/src/canvas/draft-text.js";
 
 const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg"]);
 
@@ -77,10 +20,6 @@ function extOf(path: string): string {
   const base = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
   const dot = base.lastIndexOf(".");
   return dot > 0 ? base.slice(dot + 1) : "";
-}
-
-function baseName(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1).toLowerCase();
 }
 
 /**
@@ -106,17 +45,6 @@ export function normalizeDraftPath(raw: string): string | null {
 
 /** Why a file isn't editable — drives the non-editable view's message. */
 export type NonEditableReason = "binary" | "too-large";
-
-/** True when the file should open in the text editor (small + recognized text). */
-export function isEditableFile(file: Pick<DraftFile, "path" | "mime" | "size">): boolean {
-  if (file.size > EDITABLE_MAX_BYTES) return false;
-  const ext = extOf(file.path);
-  if (ext) return EDITABLE_EXT.has(ext);
-  // No extension: trust a real text/* MIME, or a known texty filename. We do NOT
-  // trust a bare `text/plain` on a file WITH an unknown extension (that's the
-  // server's downgrade default for binaries), which is why the ext check is first.
-  return file.mime.toLowerCase().startsWith("text/") || EDITABLE_NAMES.has(baseName(file.path));
-}
 
 /** Reason a file is non-editable (only meaningful when isEditableFile is false). */
 export function nonEditableReason(

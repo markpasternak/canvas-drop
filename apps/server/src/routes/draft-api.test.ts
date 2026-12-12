@@ -92,6 +92,50 @@ describe("draftApiRoutes", () => {
     return { storage, canvases, versions, drafts, svc, owner, other, canvas: cv, appAs };
   }
 
+  it.each(DIALECTS)(
+    "searches an authorized saved draft in a single bounded page [%s]",
+    async (dialect) => {
+      const { appAs, owner, other, canvas } = await setup(dialect);
+      const api = `/api/canvases/${canvas.id}/draft`;
+      const post = (id: string, query: string, headers = SO) =>
+        appAs(id).request(`${api}/search`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ query }),
+        });
+      expect((await post(other.id, "hidden")).status).toBe(404);
+      expect((await post(owner.id, "  ")).status).toBe(400);
+      const app = appAs(owner.id);
+      for (const [path, body] of [
+        ["a.md", "Hello\r\nNeedle"],
+        ["b.txt", "needle\n".repeat(110)],
+        ["c.xlsx", "needle"],
+      ] as const) {
+        const res = await app.request(`${api}/file?path=${path}`, {
+          method: "PUT",
+          headers: SO,
+          body: enc(body),
+        });
+        expect(res.status).toBe(200);
+      }
+      const resp = await post(owner.id, "NEEDLE");
+      expect(resp.headers.get("cache-control")).toBe("no-store");
+      const page = await jsonOf<{ hits: unknown[]; limited: boolean; total: number }>(resp);
+      expect(page.hits).toHaveLength(100);
+      expect(page.hits[0]).toEqual({ path: "a.md", line: 2, excerpt: "Needle" });
+      expect(page).toMatchObject({ limited: true, total: 2 });
+      const filtered = await app.request(`${api}/search`, {
+        method: "POST",
+        headers: SO,
+        body: JSON.stringify({ query: "NEEDLE", excludePath: "b.txt" }),
+      });
+      expect(await filtered.json()).toMatchObject({
+        hits: [{ path: "a.md" }],
+        limited: false,
+        total: 1,
+      });
+    },
+  );
   it("imports only with same-origin editor authority", async () => {
     const { appAs, owner, other, canvas } = await setup();
     const post = (id: string, headers: Record<string, string>) =>

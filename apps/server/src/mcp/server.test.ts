@@ -1086,6 +1086,24 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
     expect(draft.entry).toEqual({ path: "index.html", reason: "index" });
     expect(draft.files.map((f: { path: string }) => f.path)).toContain("index.html");
 
+    const matches = payload(
+      await mcp.callTool({
+        name: "get_draft",
+        arguments: { id: cv.id, search: { query: "DRAFT" } },
+      }),
+    );
+    expect(matches).toMatchObject({
+      hits: [{ path: "index.html", line: 1, excerpt: "<h1>draft</h1>" }],
+      nextOffset: null,
+    });
+    expect(
+      payload(
+        await mcp.callTool({
+          name: "get_draft",
+          arguments: { id: cv.id, search: { query: "draft", revision: matches.revision + 1 } },
+        }),
+      ),
+    ).toMatchObject({ changed: true });
     // Read the draft file back.
     const df = payload(
       await mcp.callTool({ name: "read_draft_file", arguments: { id: cv.id, path: "index.html" } }),

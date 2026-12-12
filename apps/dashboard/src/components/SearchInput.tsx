@@ -13,6 +13,7 @@ export interface SearchInputProps {
   /** Extra classes on the wrapper (e.g. the call site's `min-w`/`flex-1` sizing). */
   className?: string;
   disabled?: boolean;
+  focusOnOpen?: boolean;
 }
 
 /**
@@ -27,6 +28,7 @@ export function SearchInput({
   placeholder,
   className,
   disabled,
+  focusOnOpen,
   title,
   "aria-label": ariaLabel,
 }: SearchInputProps) {
@@ -39,6 +41,7 @@ export function SearchInput({
       />
       <input
         type="search"
+        data-autofocus={focusOnOpen || undefined}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
