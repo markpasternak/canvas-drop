@@ -29,7 +29,7 @@ async function hierarchy(page, path, selector) {
       await document.fonts.ready;
       const wrongFace = [
         ...document.querySelectorAll(
-          "h2,h3,h4,.recording-file strong,.text-card,.font-display:not(h1)",
+          "h2,h3,h4,.roadmap-body strong,.text-card,.font-display:not(h1)",
         ),
       ]
         .filter((el) => primary(el) !== "Geist Variable")
@@ -337,7 +337,7 @@ export async function verifyDesign(browser, { server }, example) {
       [`${canvas}/share`, "#people h3"],
       [`${canvas}/versions`, 'nav[aria-label="Canvas sections"]'],
       ["/admin/settings#cfg-auth", "#cfg-auth"],
-      ["/welcome", ".recording-file strong"],
+      ["/welcome", ".roadmap-body strong"],
       ["/docs/quickstart", ".doc h2"],
       ["/privacy", ".legal-content h2"],
     ]) {
@@ -377,12 +377,9 @@ export async function verifyDesign(browser, { server }, example) {
       }
       if (path === "/welcome") {
         const caption = page.locator(selector);
-        assert.equal(await caption.textContent(), "Sundown.mp4");
+        assert.equal(await caption.textContent(), "Roadmap · H2");
         assert.ok(await caption.evaluate((el) => Number(getComputedStyle(el).fontWeight) >= 550));
-        assert.equal(
-          await page.locator(".recording img").evaluate((el) => getComputedStyle(el).objectFit),
-          "cover",
-        );
+        assert.equal(await page.locator(".roadmap-stream").count(), 5);
       }
     }
     await dailyTasks(page, server, canvas);

@@ -32,6 +32,7 @@ import { settingsRepository } from "../src/db/repositories/settings.js";
 import { usersRepository } from "../src/db/repositories/users.js";
 import { versionsRepository } from "../src/db/repositories/versions.js";
 import { deployEngine } from "../src/deploy/engine.js";
+import { roadmapMonths, roadmapStreams } from "../src/http/landing-content.js";
 import { makeStorage } from "../src/storage/factory.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -360,19 +361,13 @@ ${[
       `<header style="margin-bottom:20px"><h1>Roadmap · H2</h1><p class="muted">5 workstreams · Jul → Dec</p></header>
 <div class="card">
 <div style="display:flex;color:#94a3b8;font-size:12px;font-weight:600;margin-bottom:10px;padding-left:140px">
-${["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((m) => `<div style="flex:1">${m}</div>`).join("")}</div>
-${[
-  ["Realtime v2", 0, 3, "#ea580c"],
-  ["Mobile app", 1, 4, "#2563eb"],
-  ["Billing revamp", 2, 5, "#7c3aed"],
-  ["Search & AI", 3, 6, "#16a34a"],
-  ["Compliance", 4, 6, "#0891b2"],
-]
+${roadmapMonths.map((m) => `<div style="flex:1">${m}</div>`).join("")}</div>
+${roadmapStreams
   .map(
     ([name, start, end, color]) => `<div style="display:flex;align-items:center;margin:9px 0">
 <div style="width:140px;font-size:13px;font-weight:600">${name}</div>
 <div style="flex:1;position:relative;height:22px;background:#f1f5f9;border-radius:6px">
-<div style="position:absolute;left:${(Number(start) / 6) * 100}%;width:${((Number(end) - Number(start)) / 6) * 100}%;top:3px;bottom:3px;background:${color};border-radius:6px;opacity:.9"></div></div></div>`,
+<div style="position:absolute;left:${(start / roadmapMonths.length) * 100}%;width:${((end - start) / roadmapMonths.length) * 100}%;top:3px;bottom:3px;background:${color};border-radius:6px;opacity:.9"></div></div></div>`,
   )
   .join("")}
 </div>`,

@@ -1,8 +1,8 @@
 # Product marketing context
 
-**Document version:** v1
+**Document version:** v2
 
-**Last updated:** 2026-11-01
+**Last updated:** 2026-12-12
 
 This context is derived from the repository for the landing-page copy refresh.
 Product behavior below is source-backed. Audience motivations and positioning
@@ -50,23 +50,24 @@ savings, conversion data or customer sentiments are available here.
 
 ## Positioning and differentiation
 
-Lead with **make a tool with AI, then share it as a canvas**. Explain immediately
-that tools can also come from a cloud workspace or local files. Canvas Drop is
-the publishing and sharing product; the reader's chosen tools or agent make the
-web code. The optional AI backend is a separate capability inside a canvas.
+Lead with **Share the tools you build with AI.** Show an example of a published
+web app, its address and its audience. The builder or agent supplies the web
+code. Canvas Drop publishes it and manages access. Files can also come from
+a cloud workspace or a local editor. The optional AI backend is a separate
+capability inside a canvas.
 
-Highlight this combination, in order:
+Organize the homepage around five questions.
 
-1. An MCP-compatible agent can create and publish canvases, edit drafts and manage
-   sharing as the signed-in account, with the dashboard's role checks.
-2. Published updates keep the canvas URL. Draft editing leaves the published
-   version available; earlier published files can be restored or made current.
-3. Organization sign-in and named people/teams with viewer or editor roles.
-   General access can widen to the organization or an admin-allowed public link.
-4. Optional fixed backend features: data storage, files, AI, identity, realtime
-   and admin-granted Connections. Authoring is separately gated.
-5. MIT source and self-hosting with configurable authentication, database and
-   file storage. Canvas Drop does not phone home or load third-party tracking.
+1. How do I get a web tool to my team? Use the dashboard or an MCP-compatible
+   agent with the same account permissions.
+2. What can I publish? Show apps, reports, HTML presentations, websites and
+   recordings. Keep the optional backend capabilities available for deeper reading.
+3. Who gets access? Start Restricted, add people or teams, or widen access to
+   the organization or an admin-allowed public link.
+4. What happens when I change it? Drafts leave the published version available.
+   Publishing keeps the URL. Restore earlier files or make an earlier version live.
+5. Where does it run? Explain MIT licensing, self-hosting, organization sign-in,
+   storage choices and the absence of third-party tracking.
 
 Sources: `docs/site/agents/mcp.md`, `apps/server/src/mcp/tool-roles.ts`,
 `docs/site/authoring/create-and-publish.md`, `docs/site/authoring/sharing.md`,
@@ -93,12 +94,12 @@ external services, so avoid an absolute “all data stays inside” claim.
 ## Language and voice
 
 Follow `PRODUCT.md`: precise, trustworthy and unobtrusive. Use plain English,
-concrete actions and correct product terms. Say **canvas** throughout; explain it
-once as a small web tool. Use “publish,” “draft,” “viewer,” “editor,” “people and
+concrete actions and correct product terms. Introduce **canvas** as a project with its
+own link after explaining what someone can publish. Use “publish,” “draft,” “viewer,” “editor,” “people and
 teams,” “organization sign-in,” “stable URL” and “MCP” with context.
 
-The owner's direction for this refresh was to focus on the product's strengths
-and “use the word canvas.” This is stakeholder direction, not customer testimony.
+The owner approved a first screen with the team roadmap and a direct publishing
+promise. This positioning is a product decision. Its effect on adoption is unknown.
 No customer quotations are recorded. Avoid generic AI slogans, unearned security
 promises, invented labels, contrast reveals and superlatives. Do not name a
 specific AI assistant as the only supported authoring workflow.
@@ -117,4 +118,5 @@ are unknown.
 
 ## Changelog
 
+- v2 (2026-12-12) — Lead with sharing web tools, show a team roadmap and move recordings into the product tour.
 - v1 (2026-11-01) — Initial source-grounded context for the canvas and AI workflow positioning refresh; separated verified behavior from inferred audience needs and unknown proof.

@@ -28,9 +28,11 @@ default indigo-violet SaaS palette.
   with a manual override via `[data-theme]`.
 - **Color strategy: quiet chrome, expressive canvases.** The homepage and app share
   the active skin's neutral surfaces, display face, and primary accent. The homepage
-  leads with a still from the Sundown recording and a link to the recording guide.
-  The screenshot tour includes Gallery. Committed examples carry the visual
-  interest. Marketing never links visitors into the authenticated Gallery.
+  leads with a static example of the Roadmap Timeline app, its link and the team
+  it is shared with. The illustration adapts to its column and uses the same
+  workstreams as the seeded example. The screenshot tour follows immediately
+  and includes recordings and Gallery. Marketing never links visitors into
+  the authenticated Gallery.
   Avoid introducing a separate hero palette that disconnects marketing from the app.
 
 ## Token layering (re-skin contract)

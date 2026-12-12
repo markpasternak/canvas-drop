@@ -93,6 +93,10 @@ describe("landing page — rendered content", () => {
     expect(html).toContain('property="og:url" content="https://canvas-drop.com/"');
     expect(html).toContain('property="og:type" content="website"');
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
+    const cardAlt =
+      "Canvas Drop. Share the tools you build with AI. Choose who can use or edit your app. Keep the same link with every update. Open source, self-hostable, MIT.";
+    expect(html).toContain(`property="og:image:alt" content="${cardAlt}"`);
+    expect(html).toContain(`name="twitter:image:alt" content="${cardAlt}"`);
     expect(html).toContain('<link rel="canonical" href="https://canvas-drop.com/">');
     // The marketing page — unlike the gated surfaces — is meant to be indexed.
     expect(html).toContain('name="robots" content="index,follow"');
@@ -133,7 +137,7 @@ describe("landing page — rendered content", () => {
   it("keeps the editorial display voice and capability detail", () => {
     const html = renderLandingPage();
     expect(html).toContain("--font-serif:");
-    expect(html).toContain('<span class="accent">Share it as a canvas.</span>');
+    expect(html).toContain('<span class="accent">you build with AI.</span>');
     for (const primitive of ["kv", "realtime", "connections", "authoring"]) {
       expect(html).toContain(`class="prim p-${primitive}"`);
     }
@@ -207,20 +211,53 @@ describe("landing page — rendered content", () => {
     expect(html).not.toMatch(
       /data-workshop|data-advance|data-live|data-draft|Interactive demo|Review change|Alex sees/,
     );
-    expect(html).toMatch(/src="\/docs\/assets\/landing-sundown\.webp\?v=[a-f0-9]{8}"/);
     expect(html).toContain('href="/docs/authoring/create-and-publish#upload-a-recording"');
-    expect(html).toContain("Sundown.mp4");
-    expect(html).not.toContain("Dashboards, calculators, roadmaps, and the next useful idea.");
-    expect(html).toContain("Make it with AI.");
-    expect(html).toContain("Share a web app, a page or a recording");
-    expect(html).toContain("named viewers and editors");
+    expect(html).toContain('href="/docs/agents/mcp"');
+    expect(html).toContain('href="/docs/authoring/editor#versions"');
+    expect(html).toContain('href="/docs/sdk/overview"');
     expect(html).toContain("Restricted by default");
+  });
+
+  it("leads with a static team tool, then covers formats, sharing, updates and hosting", () => {
+    const html = renderLandingPage();
+    const hero = html.slice(
+      html.indexOf('<section class="hero"'),
+      html.indexOf('<section class="tour'),
+    );
+    expect(hero).toContain("Share the tools");
+    expect(hero).toContain(
+      "Publish a web app for your team. Choose who can use or edit it. Keep the same link with every update.",
+    );
+    expect(hero).toContain(
+      'role="img" aria-label="Example canvas at /c/roadmap, shared with the Product team.',
+    );
+    expect(hero).toContain("Roadmap · H2");
+    expect(hero).toContain("Search &amp; AI");
+    expect(hero.match(/class="roadmap-stream"/g)).toHaveLength(5);
+    expect(hero).not.toMatch(/<button|<iframe|<video|<script|href="[^"]*roadmap|recording/i);
+    expect(html).not.toMatch(
+      /start-paths|landing-sundown|Sundown\.mp4|Evaluate Canvas Drop|Share it as a canvas/,
+    );
+    const headings = Array.from(html.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g), (match) => match[1]);
+    expect(headings).toEqual([
+      "What can you publish?",
+      "Choose who can use or edit your tool.",
+      "Update the tool. Keep the link.",
+      "Run Canvas Drop on your infrastructure.",
+      "Publish your first tool.",
+    ]);
+    expect(html).toContain("<title>canvas-drop · Share the tools you build with AI.</title>");
+    expect(html).toContain(
+      'property="og:title" content="canvas-drop · Share the tools you build with AI."',
+    );
   });
 
   it("shows the sharing-ladder section with every rung and the auth-delegated-invite story (plan 003)", () => {
     const html = renderLandingPage();
     // The ladder heading + each rung in product order.
-    expect(html).toContain("Start with the people and teams who need your canvas.");
+    expect(html).toContain("Each canvas starts Restricted.");
+    expect(html).toContain("Editors can also change files, manage access and publish updates.");
+    expect(html).not.toContain("Edit files together");
     for (const rung of ["People &amp; teams", "Restricted", "Whole org", "Public link"]) {
       expect(html).toContain(`class="r-name">${rung}`);
     }
@@ -238,7 +275,7 @@ describe("landing page — rendered content", () => {
     expect(html).toContain("no separate password to manage");
     // The list always applies; General access only widens.
     expect(html).toContain("The people and teams you add keep their access");
-    // The Teams capability also appears in the "Built for teams" grid + the tour.
+    // The organization controls retain team invites.
     expect(html).toContain("Teams &amp; invites");
   });
 });
@@ -270,13 +307,13 @@ describe("landingGate — front-door routing", () => {
     const res = await app(oidc).request("/", { headers: HTML });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
-    expect(await res.text()).toContain("Share it as a canvas.");
+    expect(await res.text()).toContain("Share the tools");
   });
 
   it("renders the landing for the BASE host root (apex front door)", async () => {
     const res = await app(oidc).request("/", { headers: { ...HTML, host: "canvas-drop.com" } });
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("Share it as a canvas.");
+    expect(await res.text()).toContain("Share the tools");
   });
 
   it("falls through on a canvas SUBDOMAIN root so the gateway can redirect to login with a returnTo", async () => {

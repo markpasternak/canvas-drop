@@ -1,9 +1,10 @@
 // Canonical SVG geometry -> editable downloads, icons, and social artwork.
-// Node 24's native type stripping lets asset scripts read the same geometry as the app.
+// Node’s native type stripping lets asset scripts read the same geometry as the app.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { homepageHeadline, socialCaption } from "../apps/server/src/http/landing-content.ts";
 import { oklchToHex } from "../packages/shared/src/brand/contrast.ts";
 import { brandMarkSvg } from "../packages/shared/src/brand/logo.ts";
 import { BRAND_TOKENS } from "../packages/shared/src/brand/tokens.ts";
@@ -63,10 +64,10 @@ export async function buildIcons() {
   }
 }
 
-async function textLayer(text, font, size, color) {
+async function textLayer(text, size, color) {
   // Pango cannot load the app's WOFF2 assets on every platform. Use explicit
-  // serif/sans fallback families for static artwork; web surfaces self-host Geist/Newsreader.
-  const family = font === "newsreader" ? "Newsreader, Georgia, serif" : "Geist, Arial, sans-serif";
+  // sans fallback families for static artwork. The website self-hosts its fonts.
+  const family = "Geist, Arial, sans-serif";
   return sharp({
     text: {
       text: `<span foreground="${color}">${text}</span>`,
@@ -87,29 +88,24 @@ export async function buildSocialCards() {
     const base = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="${paper}"/><path d="M76 157H${width - 76}" stroke="${border}"/><svg x="76" y="54" width="64" height="64">${brandMarkSvg(light)}</svg></svg>`;
     await sharp(Buffer.from(base))
       .composite([
-        { input: await textLayer("canvas-drop", "geist", 36, light.frame), left: 160, top: 70 },
+        { input: await textLayer("canvas-drop", 36, light.frame), left: 160, top: 70 },
         {
-          input: await textLayer("From an artifact", "newsreader", 78, light.frame),
+          input: await textLayer(homepageHeadline[0], 78, light.frame),
           left: 76,
           top: 207,
         },
         {
-          input: await textLayer("to a tool your team uses.", "newsreader", 78, light.drop),
+          input: await textLayer(homepageHeadline[1], 78, light.drop),
           left: 76,
           top: 300,
         },
         {
-          input: await textLayer(
-            "A shared home. Controlled access. Room to keep building.",
-            "geist",
-            27,
-            muted,
-          ),
+          input: await textLayer(socialCaption, 27, muted),
           left: 80,
           top: 448,
         },
         {
-          input: await textLayer("Open source  ·  Self-hostable  ·  MIT", "geist", 21, muted),
+          input: await textLayer("Open source  ·  Self-hostable  ·  MIT", 21, muted),
           left: 80,
           top: height - 76,
         },

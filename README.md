@@ -1,6 +1,6 @@
 # canvas-drop
 
-**From a working artifact to a tool your team uses.**
+**Share the tools you build with AI.**
 
 Publish web tools from your laptop, cloud workspace, or AI agent. Give them a stable address, control who can open or edit them, and keep improving them without sending another ZIP.
 
@@ -48,8 +48,9 @@ pnpm dev
 
 Open the dashboard address printed by `pnpm dev` (normally **[localhost:5173](http://localhost:5173)**). You're signed in as a local development user, with three example canvases. Open **Pricing Calculator** and move the seats slider to check your setup. SQLite and local file storage are included; no accounts or external services are needed. Keep the terminal running while you use the app.
 
-On the [local welcome page](http://localhost:5173/welcome), follow **How to share a recording**
-to publish a video at a stable link. To try the **Workshop planner**, select
+On the [local welcome page](http://localhost:5173/welcome), the product tour covers web tools and
+[sharing a recording](docs/site/authoring/create-and-publish.md#upload-a-recording).
+To try the **Workshop planner**, scroll to **Publish your first tool** and select
 **Open the example in Create**, then **Load workshop files**. Review the three
 files and save a Restricted draft. You can also [download the ZIP](http://localhost:3000/examples/workshop-planner.zip)
 on the default local instance.
