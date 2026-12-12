@@ -1,5 +1,10 @@
 # Project status
 
+The [recording example](plans/2026-12-12-009-fix-static-recording-hero-plan.md)
+on the welcome page replaces the seat simulation with a still and a direct
+link to the guide. The [layout notes](solutions/2026-12-12-recording-landing.md)
+cover script-free navigation and the screenshot tour.
+
 [Resumable uploads](plans/2026-12-12-008-feat-resumable-large-uploads-plan.md)
 cover Create, editor changes, direct publication, keyed HTTP and MCP
 ([#183](https://github.com/markpasternak/canvas-drop/issues/183)).

@@ -19,34 +19,19 @@ a:hover { color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .hero-copy { min-width: 0; }
 .hero-copy .hero-description { margin-top: 1.4rem; }
-.workshop { min-width: 0; color: var(--fg); border-block: 1px solid var(--border-strong); padding-block: 1.25rem 1rem; }
-.workshop-top, .workshop-link, .demo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.workshop-top { justify-content: space-between; }
-.workshop-top h2 { font: 550 clamp(1.05rem,2vw,1.3rem)/1.2 var(--font-sans); letter-spacing: -.03em; margin: 0; }
-.workshop-top span, .workshop-link, .demo-note { color: var(--muted); font-size: .8125rem; }
-.workshop-link { margin-block: .4rem 1rem; }
-.auditorium { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: clamp(.5rem,2vw,1.5rem); }
-.auditorium>div { min-width: 0; padding-block: .75rem; border-top: 2px solid var(--border-strong); }
-.auditorium>div+div { color: var(--accent); border-color: currentColor; }
-.auditorium h3 { font: 550 .875rem/1.4 var(--font-sans); margin: 0; }
-.capacity { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; margin-block: .15rem 1rem; font-size: .875rem; }
-.capacity b { font-family: var(--font-sans); font-weight: 550; line-height: 1.05; font-size: clamp(2.65rem,5vw,4rem); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.seating { display: grid; grid-template-columns: repeat(14,1fr); gap: clamp(3px,.43vw,6px); max-width: 14rem; }
-.seating i { aspect-ratio: 1; background: currentColor; border-radius: 45% 45% 18% 18%; }
-.seating i.vacant { background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); }
-.workshop-footer { margin-top: .5rem; }
-.workshop-footer [data-feedback] { font-size: .94rem; line-height: 1.5; min-height: 3em; margin: 0 0 .75rem; }
-.demo-actions[hidden] { display: none; }
-.demo-note { margin: .75rem 0 0; }
+.recording { min-width: 0; margin: 0; }
+.recording img { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; object-fit: cover; object-position: 54% center; border-radius: calc(.75rem * var(--radius-scale)); }
+.recording-file { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .9rem; }
+.recording-file strong { font-size: 1.05rem; font-weight: 600; letter-spacing: -.02em; }
+.recording-file code { font-size: .85rem; color: var(--muted); }
+.recording p { margin: .25rem 0 0; color: var(--muted); font-size: .9375rem; line-height: 1.55; max-width: 56ch; }
+.recording .text-link { font-size: .875rem; color: var(--accent); }
+.recording .text-link:hover { color: var(--accent-hover); }
 @media (max-width: 480px) {
-  .seating { grid-template-columns: repeat(20,1fr); gap: 2px; }
-  .workshop { padding-block: .85rem; }
-  .workshop-link { margin-block: .25rem .65rem; }
-  .capacity { margin-bottom: .65rem; }
-  .workshop-footer { margin-top: .25rem; }
   .hero .cta-row { margin-top: .95rem; }
   .hero .cue { margin-top: .7rem; }
-  .workshop-footer [data-feedback] { min-height: 3em; } .demo-actions .btn { padding-inline: .75rem; } .hero-copy .hero-description { margin-top: 1rem; } }
+  .hero-copy .hero-description { margin-top: 1rem; }
+}
 .hero-inner { display: grid; grid-template-columns: 1.08fr 1fr; gap: clamp(2rem, 4vw, 4rem); align-items: center; padding-block: clamp(2rem, 4vw, 3.5rem); }
 h1 { font-family: var(--font-display); font-size: clamp(3rem, 4.5vw, 4.4rem); font-weight: var(--display-weight, 450); font-optical-sizing: auto; line-height: 1.06; letter-spacing: -.03em; margin: 0; text-wrap: balance; }
 h1 .accent { font-style: italic; color: var(--accent); }
@@ -63,7 +48,8 @@ h1 .accent { font-style: italic; color: var(--accent); }
 .tour { padding-bottom: clamp(2.5rem, 5vw, 4.5rem); }
 .tour-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-block: 1rem; border-top: 1px solid var(--border); }
 .tour-heading h2 { font-family: var(--font-sans); font-weight: 600; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.015em; margin: 0; }
-.viewport { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; }
+/* Contain absolute screen-reader labels in horizontally scrolled slides. */
+.viewport { position: relative; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; }
 .carousel.is-enhanced .viewport { overflow: hidden; scroll-snap-type: none; }
 .embla-container { display: flex; }
 .carousel.is-enhanced .embla-container { touch-action: pan-y pinch-zoom; }
