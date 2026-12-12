@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { folderFormFromFiles } from "../components/DeployFiles.js";
+import { canvasRelativePaths, folderFormFromFiles } from "../components/DeployFiles.js";
+import type { RunTransfer } from "../components/TransferStatus.js";
 import {
   api,
   type Canvas,
@@ -8,7 +9,16 @@ import {
   type ConnectionProfileInput,
   type DraftView,
   isRestrictedRung,
+  type Me,
 } from "./api.js";
+import { DEFAULT_UPLOAD_ARCHIVE_LIMITS } from "./canvas-archive.js";
+import {
+  publishProject,
+  sendDraftFile,
+  sendDraftSelection,
+  uploadOptions,
+} from "./draft-import.js";
+import { checkPaths } from "./project-inspection.js";
 import { keys } from "./queries.js";
 
 /**
@@ -226,7 +236,11 @@ export type DeployInput =
 
 /** Deploy a new version to an existing canvas — await + invalidate (changes the
  *  live canvas and adds to its version history). */
-export function useDeploy(id: string, onProgress?: (fraction: number) => void) {
+export function useDeploy(
+  id: string,
+  transfer: RunTransfer,
+  onProgress?: (fraction: number) => void,
+) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: DeployInput) => {
@@ -234,7 +248,22 @@ export function useDeploy(id: string, onProgress?: (fraction: number) => void) {
         case "paste":
           return api.deployPaste(id, input.html);
         case "folder":
-          return api.deployFolder(id, folderFormFromFiles(input.files), onProgress);
+          return transfer(input.files, async (controls) => {
+            if (!controls)
+              return api.deployFolder(id, folderFormFromFiles(input.files), onProgress);
+            const me = qc.getQueryData<Me>(keys.me);
+            const limits = me?.deployLimits ?? DEFAULT_UPLOAD_ARCHIVE_LIMITS;
+            const paths = canvasRelativePaths(input.files);
+            const files = checkPaths(
+              input.files.map((body, i) => ({ path: paths[i] ?? body.name, body })),
+              {
+                ...limits,
+                maxFileBytes: me?.resumableUploads?.maxFileBytes ?? limits.maxFileBytes,
+              },
+            );
+            if (!me) throw new Error("Refresh your session before publishing.");
+            return publishProject(id, files, uploadOptions(controls), me.id);
+          });
         case "zip":
           return api.deployZip(id, await input.file.arrayBuffer(), onProgress);
       }
@@ -268,8 +297,26 @@ export function useSaveDraftFile(id: string) {
   return useMutation({
     // Serialize draft writes for this canvas so overlapping autosaves settle in order.
     scope: { id: `draft-${id}` },
-    mutationFn: (input: { path: string; content: string; expectedHash?: string }) =>
-      api.putDraftFile(id, input.path, input.content, { expectedHash: input.expectedHash }),
+    mutationFn: (input: { path: string; content: string; expectedHash?: string }) => {
+      const me = qc.getQueryData<Me>(keys.me);
+      if (me?.resumableUploads && me.deployLimits && globalThis.crypto?.subtle) {
+        const file = new Blob([input.content]);
+        if (
+          file.size > me.deployLimits.maxFileBytes &&
+          file.size <= me.resumableUploads.maxFileBytes
+        )
+          return sendDraftFile(
+            id,
+            { ...input, file },
+            {
+              signal: AbortSignal.timeout(60000),
+              update: () => {},
+              partThreshold: me.deployLimits.maxFileBytes,
+            },
+          );
+      }
+      return api.putDraftFile(id, input.path, input.content, { expectedHash: input.expectedHash });
+    },
     onSuccess: (draft, input) => {
       qc.setQueryData(keys.draft(id), draft);
       // Write the saved content through to the per-file cache: a stale entry would
@@ -295,12 +342,12 @@ export function useCreateDraftFile(id: string) {
 }
 
 /** Replace/upload a single draft file with raw bytes (binary-safe). */
-export function useUploadDraftFile(id: string) {
+export function useUploadDraftFile(id: string, transfer: RunTransfer) {
   const qc = useQueryClient();
   return useMutation({
     scope: { id: `draft-${id}` },
     mutationFn: (input: { path: string; file: Blob; expectedHash?: string }) =>
-      api.uploadDraftFile(id, input.path, input.file, input.expectedHash),
+      transfer([input.file], (controls) => sendDraftFile(id, input, controls)),
     onSuccess: (draft: DraftView, input) => {
       qc.setQueryData(keys.draft(id), draft);
       qc.removeQueries({ queryKey: keys.draftFile(id, input.path) });
@@ -309,19 +356,21 @@ export function useUploadDraftFile(id: string) {
 }
 
 /**
- * Upload many files into the draft (drag-drop / picker add). Sequential by design:
+ * Large selections commit together against the observed hashes. Legacy writes are sequential:
  * each draft write is a full-manifest overwrite server-side, so parallel uploads
  * would race and lose entries. Returns the count uploaded; invalidates the draft.
  */
-export function useUploadDraftFiles(id: string) {
+export function useUploadDraftFiles(id: string, transfer: RunTransfer) {
   const qc = useQueryClient();
   return useMutation({
     scope: { id: `draft-${id}` },
     mutationFn: async (files: Array<{ path: string; file: Blob; expectedHash?: string }>) => {
-      for (const f of files) await api.uploadDraftFile(id, f.path, f.file, f.expectedHash);
-      return files.length;
+      return transfer(
+        files.map((f) => f.file),
+        (controls) => sendDraftSelection(id, files, controls),
+      );
     },
-    onSuccess: async (_count, files) => {
+    onSettled: async (_count, _err, files) => {
       for (const f of files) qc.removeQueries({ queryKey: keys.draftFile(id, f.path) });
       // Keep publish disabled until the editor has the replacement hashes.
       await qc.invalidateQueries({ queryKey: keys.draft(id) });

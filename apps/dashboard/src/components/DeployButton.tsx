@@ -8,6 +8,7 @@ import { Dialog } from "./Dialog.js";
 import { TextareaField } from "./Field.js";
 import { InlineNotice } from "./Surface.js";
 import { useToast } from "./Toast.js";
+import { TransferStatus, useFileTransfer } from "./TransferStatus.js";
 
 type Method = "paste" | "folder" | "zip";
 const METHODS: { id: Method; label: string }[] = [
@@ -41,7 +42,8 @@ export function DeployButton({
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
-  const deploy = useDeploy(canvasId, (f) => setProgress(Math.round(f * 100)));
+  const transfer = useFileTransfer();
+  const deploy = useDeploy(canvasId, transfer.run, (f) => setProgress(Math.round(f * 100)));
   const busy = deploy.isPending;
 
   function close() {
@@ -62,7 +64,13 @@ export function DeployButton({
       close();
     } catch (err) {
       setProgress(null);
-      setError(err instanceof ApiError ? err.hint : "Deploy failed. Try again.");
+      setError(
+        err instanceof ApiError
+          ? err.hint
+          : err instanceof Error
+            ? err.message
+            : "Deploy failed. Try again.",
+      );
     }
   }
 
@@ -103,7 +111,9 @@ export function DeployButton({
 
           {error && <InlineNotice tone="danger">{error}</InlineNotice>}
 
-          {method === "paste" ? (
+          {transfer.progress ? (
+            <TransferStatus progress={transfer.progress} pause={transfer.pause} />
+          ) : method === "paste" ? (
             <div className="space-y-3">
               <TextareaField
                 label="HTML"

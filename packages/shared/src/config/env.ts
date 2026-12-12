@@ -192,6 +192,10 @@ const rawSchema = z
     // memory, so size the canvas cap to the host's RAM.
     CANVAS_DROP_MAX_CANVAS_BYTES: posInt(100 * 1024 * 1024),
     CANVAS_DROP_MAX_FILE_BYTES: posInt(25 * 1024 * 1024),
+    CANVAS_DROP_MAX_RESUMABLE_FILE_BYTES: z.preprocess(
+      (v) => (v === "" ? undefined : v),
+      z.coerce.number().int().positive().optional(),
+    ),
     CANVAS_DROP_MAX_FILES: posInt(2000),
 
     // Serving / CDN. How long (seconds) a SHARED cache (a CDN/proxy in front) may hold
@@ -461,6 +465,24 @@ const rawSchema = z
     }
 
     // A single file can never be larger than the whole canvas it belongs to.
+    const resumable = r.CANVAS_DROP_MAX_RESUMABLE_FILE_BYTES;
+    if (
+      resumable !== undefined &&
+      (resumable < r.CANVAS_DROP_MAX_FILE_BYTES || resumable > r.CANVAS_DROP_MAX_CANVAS_BYTES)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["CANVAS_DROP_MAX_RESUMABLE_FILE_BYTES"],
+        message: "must be between the single-request file limit and the total canvas limit",
+      });
+    }
+    // Draft promotion and cloning use single-object S3 CopyObject.
+    if (r.CANVAS_DROP_STORAGE === "s3" && resumable !== undefined && resumable > 5 * 1024 ** 3)
+      ctx.addIssue({
+        code: "custom",
+        path: ["CANVAS_DROP_MAX_RESUMABLE_FILE_BYTES"],
+        message: "must not exceed 5 GiB with S3 storage",
+      });
     if (r.CANVAS_DROP_MAX_FILE_BYTES > r.CANVAS_DROP_MAX_CANVAS_BYTES) {
       ctx.addIssue({
         code: "custom",
@@ -569,6 +591,9 @@ const rawSchema = z
       deployLimits: {
         maxCanvasBytes: r.CANVAS_DROP_MAX_CANVAS_BYTES,
         maxFileBytes: r.CANVAS_DROP_MAX_FILE_BYTES,
+        ...(r.CANVAS_DROP_MAX_RESUMABLE_FILE_BYTES !== undefined
+          ? { maxResumableFileBytes: r.CANVAS_DROP_MAX_RESUMABLE_FILE_BYTES }
+          : {}),
         maxFiles: r.CANVAS_DROP_MAX_FILES,
       },
 

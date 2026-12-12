@@ -62,6 +62,12 @@ async function instance(kind, db, seed, check) {
       env: {
         ...local,
         CANVAS_DROP_DEV_SEED: seed ? "1" : "0",
+        ...(db === "media"
+          ? {
+              CANVAS_DROP_MAX_FILE_BYTES: "1048576",
+              CANVAS_DROP_MAX_RESUMABLE_FILE_BYTES: "26214400",
+            }
+          : {}),
         CANVAS_DROP_PORT: String(port),
         CANVAS_DROP_DASHBOARD_PORT: String(uiPort),
         CANVAS_DROP_BASE_URL: server,
@@ -917,7 +923,14 @@ try {
   // ffmpeg -f lavfi -i testsrc2=size=160x90:rate=5 -t 3 -c:v libvpx-vp9 -b:v 45k -movflags +faststart -an media.mp4
   await instance("built", "media", false, async ({ dashboard, server }) => {
     const file = `film #1 + 20% ${"a".repeat(64)}.mp4`;
-    const bytes = await readFile(join(root, "scripts/fixtures/media.mp4"));
+    // A legal MP4 padding box spans two 8 MiB parts and a short tail.
+    const padding = Buffer.alloc(16 * 1024 * 1024);
+    padding.writeUInt32BE(padding.length);
+    padding.write("free", 4);
+    const bytes = Buffer.concat([
+      await readFile(join(root, "scripts/fixtures/media.mp4")),
+      padding,
+    ]);
     const player = page.locator("video");
     const button = (name) => page.getByRole("button", { name, exact: true });
     const ready = async () => {
@@ -944,8 +957,41 @@ try {
       .setInputFiles([{ name: file, mimeType: "video/mp4", buffer: bytes }]);
     await ready();
     assert.match(await player.getAttribute("src"), /^blob:/);
+    const indexes = [];
+    let transient = true;
+    let interrupt = true;
+    const intercept = "**/draft/import/part";
+    await page.route(intercept, async (route) => {
+      const req = route.request();
+      const index = Number(req.headers()["upload-index"]);
+      assert.equal(req.headers()["content-type"], "application/octet-stream");
+      if (interrupt && index === 1) {
+        interrupt = false;
+        return route.fulfill({ status: 400, json: { code: "INTERRUPTED", message: "Try again" } });
+      }
+      if (index === 2 && transient) {
+        transient = false;
+        return route.fulfill({ status: 503, json: { code: "BUSY", message: "Try again" } });
+      }
+      indexes.push(index);
+      return route.continue();
+    });
     await button("Create draft").click();
+    await button("Retry draft upload").waitFor();
+    assert.deepEqual(indexes, [0]);
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      "Interrupted upload overflow",
+    );
+    await page.reload();
+    await page
+      .locator("input[type=file]:not([webkitdirectory])")
+      .first()
+      .setInputFiles([{ name: file, mimeType: "video/mp4", buffer: bytes }]);
+    await button("Resume draft import").click();
     await page.getByRole("heading", { name: "Your draft is ready" }).waitFor();
+    await page.unroute(intercept);
+    assert.deepEqual(indexes, [0, 1, 2], "The first part must not be replayed after reload");
     await ready();
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -956,6 +1002,14 @@ try {
     await page.waitForURL(/\/editor/);
     await ready();
     assert.equal(await page.locator('iframe[title="Draft preview"]').count(), 0);
+    // Replace at the same path. The new bytes must not publish implicitly.
+    bytes[bytes.length - 1] = 42;
+    await page
+      .locator("input[type=file].hidden:not([multiple])")
+      .last()
+      .setInputFiles([{ name: "replacement.mp4", mimeType: "video/mp4", buffer: bytes }]);
+    await page.getByText("File replaced", { exact: true }).waitFor();
+    await ready();
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       assert.ok(
@@ -1032,7 +1086,27 @@ try {
       await page.getByRole("link", { name: exactUrl, exact: true }).getAttribute("href"),
       exactUrl,
     );
-    console.log("MP4 upload, draft playback and seek, publication, range and file link passed");
+    const last = await page.request.get(exactUrl, { headers: { Range: "bytes=-1" } });
+    assert.deepEqual(await last.body(), Buffer.from([42]));
+    await page.setViewportSize({ width: 1280, height: 840 });
+    await page.goto(`${dashboard}/canvases/${id}`);
+    await button("Upload new version").click();
+    await button("Files or folder").click();
+    bytes[bytes.length - 1] = 93;
+    await page
+      .getByRole("dialog")
+      .locator("input[type=file]:not([webkitdirectory])")
+      .first()
+      .setInputFiles([
+        { name: file, mimeType: "video/mp4", buffer: bytes },
+        { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("note") },
+      ]);
+    await page.getByRole("heading", { name: "Published version 2", exact: true }).waitFor();
+    const updated = await page.request.get(exactUrl, { headers: { Range: "bytes=-1" } });
+    assert.deepEqual(await updated.body(), Buffer.from([93]));
+    console.log(
+      "MP4 resume, replacement, playback, seek, publish, range, file link and mixed new version passed",
+    );
   });
   // A separate instance keeps the synthetic page of 32 canvases within the standard rate limits.
   await instance("built", "library", false, async (run) => {

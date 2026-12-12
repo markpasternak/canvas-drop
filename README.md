@@ -20,7 +20,7 @@ Self-hosted on your infrastructure. MIT licensed. No telemetry or phone-home.
 ## Why use it?
 
 - **Share the result, wherever you built it.** Upload a folder or ZIP, paste HTML, or publish from an agent. Updates keep the same address, so colleagues can keep using their existing link.
-- **Host a recording.** [Preview video or audio](docs/site/authoring/create-and-publish.md#upload-a-recording) before you upload it. Publish a single MP4 and the canvas link plays it directly. Replace it at the same path to keep the link.
+- **Host a recording.** [Preview video or audio](docs/site/authoring/create-and-publish.md#upload-a-recording) before you upload it. Large files upload in [resumable parts](docs/site/api/deploy-api.md#resumable-file-parts). Publish a single MP4 and the canvas link plays it directly. Replace it at the same path to keep the link.
 - **Decide who gets access.** Start Restricted, add people or teams as viewers or editors, or share with your whole org. Admins can allow public links for static content. Named users sign in through your configured authentication.
 - **Improve a tool while people use it.** Work in an autosaved draft, preview it, then review the changed files and audience before publishing. Recover an earlier version when you need to.
 - **Turn something useful into a starting point.** Find tools shared with you, list selected canvases in your instance's gallery, and let colleagues clone templates. Hand over ownership when someone else takes a tool forward.

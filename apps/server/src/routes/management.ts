@@ -16,6 +16,7 @@ import type { Canvas, CanvasStatus, Manifest } from "@canvas-drop/shared/db";
 import { isRestrictedRung, publicationState } from "@canvas-drop/shared/db";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { AuditLog } from "../audit/audit-log.js";
 import type { GuestService } from "../auth/guest.js";
@@ -101,7 +102,16 @@ import {
 import type { StorageDriver } from "../storage/driver.js";
 import { resolveTeamGrant } from "../teams/sharing.js";
 import { resolveHomeOrg } from "../tenancy/home-org.js";
-import { blobBodyLimit, deployBodyLimit, deployResponse } from "./deploy-common.js";
+import { stagedPublishRequest } from "../upload/draft-import.js";
+import type { UploadService } from "../upload/service.js";
+import {
+  blobBodyLimit,
+  deployBodyLimit,
+  deployErrorResponse,
+  deployResponse,
+  partBodyLimit,
+  receivePart,
+} from "./deploy-common.js";
 export interface ManagementDeps extends PreviewHintDeps {
   allowedEmails?: ExplainDeps["allowedEmails"];
   linkPreviewDefault?: () => Promise<LinkPreviewDefault>;
@@ -133,6 +143,7 @@ export interface ManagementDeps extends PreviewHintDeps {
   clone: CloneService;
   audit: AuditLog;
   engine: DeployEngine;
+  upload: UploadService;
   /** Shared archive/delete seam used by both dashboard HTTP and MCP. */
   versionHistory: VersionHistoryService;
   /** Blob store — backs the custom-preview upload (PUT/DELETE /:id/preview). */
@@ -323,6 +334,7 @@ function ownerCanvasView(
     // Admin takedown reason (§6.10.2, M7). Owner-only surface — see the doc above.
     disabledReason: cv.disabledReason,
     currentVersionId: cv.currentVersionId,
+    publicationToken: cv.publicationToken,
     // Denormalized view rollups (plan 004): lifetime deduped views + the last-viewed
     // stamp, both O(1) off the canvas row. The trending (recent-window) number used by
     // the list + the `popular` sort is added per-page as `recentViews` (list only).
@@ -1793,6 +1805,49 @@ export function managementRoutes(deps: ManagementDeps) {
       fromZip(buf, deps.config.deployLimits.maxFileBytes),
       c.get("user").id,
     );
+  });
+
+  app.put("/:id/deploy/staged/part", sameOrigin, partBodyLimit, async (c) => {
+    const cv = await mutableCanvas(c);
+    if (cv instanceof Response) return cv;
+    if (cv.status !== "active") return c.json(NOT_ACTIVE, 409);
+    return receivePart(c, deps.upload, "deploy", cv.id);
+  });
+
+  app.post("/:id/deploy/staged", sameOrigin, bodyLimit({ maxSize: 4 * 1024 * 1024 }), async (c) => {
+    const cv = await mutableCanvas(c);
+    if (cv instanceof Response) return cv;
+    if (cv.status !== "active") return c.json(NOT_ACTIVE, 409);
+    const input = stagedPublishRequest.safeParse(await c.req.json().catch(() => null));
+    if (!input.success)
+      return c.json({ code: "INVALID_REQUEST", message: "Invalid staged publication." }, 400);
+    const actorId = c.get("user").id;
+    const op = input.data;
+    c.header("Cache-Control", "no-store");
+    try {
+      if (op.action === "begin")
+        return c.json(
+          await deps.upload.begin(cv, actorId, op.files, {
+            expectedPublicationToken: op.expectedPublicationToken,
+          }),
+        );
+      if (op.action === "batch")
+        return c.json(await deps.upload.stageDeployBatch(op.uploadId, actorId, cv.id, op.blobs));
+      if (op.action !== "finalize")
+        return c.json(await deps.upload.stagePart("deploy", op.uploadId, actorId, cv.id, op));
+      const result = await deps.upload.finalize(op.uploadId, actorId, cv.id);
+      if (result.outcome === "published")
+        deps.audit.recordAudit({
+          action: "deploy",
+          actorId,
+          targetId: cv.id,
+          meta: { source: "folder", version: result.version, fileCount: result.fileCount },
+        });
+      return c.json(result);
+    } catch (err) {
+      if (err instanceof DeployError) return deployErrorResponse(c, err);
+      throw err;
+    }
   });
 
   app.post(

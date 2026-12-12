@@ -108,10 +108,15 @@ function describeConflict(c: DraftConflictError["conflict"]): string {
     : `${c.path} was changed by ${who} at ${when}; reload it before saving again.`;
 }
 
+export function resumableLimit(limits: DeployLimits) {
+  return limits.maxResumableFileBytes ?? limits.maxFileBytes;
+}
+
 /** Deploy size limits (§6.1.18): the shape of `config.deployLimits`. */
 export interface DeployLimits {
   readonly maxCanvasBytes: number;
   readonly maxFileBytes: number;
+  readonly maxResumableFileBytes?: number;
   readonly maxFiles: number;
 }
 

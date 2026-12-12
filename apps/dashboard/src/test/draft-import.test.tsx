@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, type DraftView } from "../lib/api.js";
-import { readMarker, saveMarker, transferProject } from "../lib/draft-import.js";
+import { ApiError, api, type Canvas, type DraftView } from "../lib/api.js";
+import { publishProject, readMarker, saveMarker, transferProject } from "../lib/draft-import.js";
 
 afterEach(() => {
   sessionStorage.clear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 const project = (length: number) => {
   const entries = Array.from({ length }, (_, i) => ({
@@ -67,6 +68,70 @@ describe("import recovery", () => {
       blobs: [{ hash: "128" }, { hash: "129" }],
     });
   });
+  it("pauses after confirmed parts and reuses them without double counting", async () => {
+    const p = project(1);
+    const file = p.entries[0];
+    if (!file) throw new Error("Missing file");
+    file.body = new Blob(["12345"]);
+    file.size = 5;
+    p.manifest = [{ hash: file.hash, size: 5, path: file.path }];
+    const start = { uploadId: "session", revision: 1, missingHashes: [file.hash] };
+    const send = vi
+      .spyOn(api, "importDraft")
+      .mockResolvedValueOnce(start)
+      .mockResolvedValueOnce({ partBytes: 2, received: [0] });
+    const stop = new AbortController();
+    const write = vi.spyOn(api, "uploadPart").mockImplementationOnce(async () => {
+      stop.abort();
+      return { acceptedIndex: 1 };
+    });
+    const first = options();
+    await expect(
+      transferProject(p, marker, { ...first, partThreshold: 1, signal: stop.signal }),
+    ).rejects.toThrow();
+    expect(first.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ bytes: 4, total: 5, reused: 2 }),
+    );
+    expect(send).toHaveBeenCalledTimes(2);
+    send
+      .mockResolvedValueOnce({ ...start, uploadId: "next" })
+      .mockResolvedValueOnce({ partBytes: 2, received: [0, 1] })
+      .mockResolvedValue({});
+    write.mockResolvedValue({ acceptedIndex: 2 });
+    vi.spyOn(api, "getDraft").mockResolvedValue({ files: p.manifest } as DraftView);
+    const second = options();
+    await transferProject(p, marker, { ...second, partThreshold: 1 });
+    expect(write.mock.calls.map((args) => [args[4], args[5].size])).toEqual([
+      [1, 2],
+      [2, 1],
+    ]);
+    expect(second.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ phase: "Finishing", bytes: 5, reused: 4 }),
+    );
+  });
+
+  it("keeps the original live precondition when a paused transfer is resumed", async () => {
+    vi.stubGlobal("crypto", { subtle: { digest: async () => new Uint8Array(32).buffer } });
+    const file = {
+      path: "movie.mp4",
+      body: { size: 2, arrayBuffer: async () => new ArrayBuffer(2) } as Blob,
+    };
+    const read = vi
+      .spyOn(api, "getCanvas")
+      .mockResolvedValueOnce({ publicationToken: "before" } as Canvas)
+      .mockResolvedValue({ publicationToken: "later" } as Canvas);
+    const stage = vi
+      .spyOn(api, "stagePublication")
+      .mockRejectedValueOnce(new ApiError("network_error", "Interrupted"))
+      .mockRejectedValueOnce(new ApiError("PUBLICATION_CHANGED", "Newer version"));
+    const finalize = vi.spyOn(api, "finishPublication");
+    await expect(publishProject("cv", [file], options(), "me")).rejects.toThrow("Interrupted");
+    await expect(publishProject("cv", [file], options(), "me")).rejects.toThrow("Newer version");
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(stage.mock.calls[1]?.[1]).toMatchObject({ expectedPublicationToken: "before" });
+    expect(finalize).not.toHaveBeenCalled();
+  });
+
   it("keeps a later deletion or edit intact when a commit reply was lost", async () => {
     const p = project(1);
     const send = vi

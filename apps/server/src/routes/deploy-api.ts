@@ -30,6 +30,7 @@ import {
   deployBodyLimit,
   deployErrorResponse,
   deployResponse,
+  partBodyLimit,
 } from "./deploy-common.js";
 
 export interface DeployApiDeps {
@@ -156,6 +157,40 @@ export function deployApiRoutes(deps: DeployApiDeps) {
         throw err;
       }
     });
+
+    // The part list is actor-specific. Do not cache it or expose a blob before verification.
+    const partsPath = "/:id/uploads/:uploadId/blobs/:hash/parts";
+    const serveParts = async (c: Context<AppEnv>) => {
+      const auth = await authCanvas(c);
+      if ("error" in auth) return c.json({ error: "unauthorized" }, auth.error);
+      const hash = c.req.param("hash") ?? "";
+      const index = c.req.param("index") ?? "";
+      c.header("Cache-Control", "no-store");
+      try {
+        return c.json(
+          await upload.stagePart(
+            "deploy",
+            c.req.param("uploadId") ?? "",
+            auth.ownerId,
+            auth.id,
+            c.req.method === "PUT"
+              ? {
+                  action: "part",
+                  hash,
+                  index: /^(0|[1-9]\d*)$/.test(index) ? Number(index) : -1,
+                  bytes: new Uint8Array(await c.req.arrayBuffer()),
+                }
+              : { action: c.req.method === "POST" ? "assemble" : "parts", hash },
+          ),
+        );
+      } catch (err) {
+        if (err instanceof DeployError) return deployErrorResponse(c, err);
+        throw err;
+      }
+    };
+    app.get(partsPath, serveParts);
+    app.put(`${partsPath}/:index`, partBodyLimit, serveParts);
+    app.post(partsPath, serveParts);
 
     // Stage one blob (raw body). The handle is bound to :id — a handle minted for
     // another canvas is rejected as UPLOAD_HANDLE_INVALID (404, no existence leak).

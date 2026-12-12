@@ -78,6 +78,7 @@ import type { UsersRepository } from "../db/repositories/users.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { isUniqueViolation, SLUG_UNIQUE } from "../db/unique-violation.js";
 import type { DeployEngine } from "../deploy/engine.js";
+import { DeployError } from "../deploy/errors.js";
 import { fromFilesArray, fromZip } from "../deploy/ingest.js";
 import { currentVersionView } from "../deploy/publication.js";
 import type { DraftService } from "../draft/service.js";
@@ -102,6 +103,7 @@ import type { StorageDriver } from "../storage/driver.js";
 import type { TeamActor, TeamError, TeamsService } from "../teams/service.js";
 import { resolveTeamGrant, resolveVisibleTeams } from "../teams/sharing.js";
 import { resolveHomeOrg } from "../tenancy/home-org.js";
+import { partOperation } from "../upload/parts.js";
 import type { UploadService } from "../upload/service.js";
 import { registerDraftTools } from "./draft-tools.js";
 import { canvasView, fail, failDeploy, ok, slugFailure, type ToolResult } from "./tool-kit.js";
@@ -993,7 +995,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     {
       description:
         "Stage files into an open upload (from begin_deploy). Text as utf8 (default), binary as " +
-        "base64. Call repeatedly to chunk a large set; only send the hashes begin_deploy reported " +
+        "base64. Or send operation with hash and action parts (list), part (index, base64), then assemble before finalize_deploy. Call repeatedly to chunk a large set; only send the hashes begin_deploy reported " +
         "missing. NOTE: this inlines file bytes into the model — if you can run shell commands, " +
         "PREFER curl: PUT each missing blob's raw bytes to the keyed HTTP Deploy API so the bytes " +
         "never enter your context. The exact staged URLs (begin/stageBlob/finalize) are in the " +
@@ -1010,14 +1012,22 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
               encoding: z.enum(["utf8", "base64"]).optional(),
             }),
           )
-          .describe("Files to stage this call."),
+          .describe("Files to stage this call.")
+          .optional(),
+        operation: partOperation.optional(),
       },
     },
-    async ({ id, uploadId, files }) => {
+    async ({ id, uploadId, files, operation }) => {
       const gate = await requireMutable("add_files", id);
       if ("error" in gate) return gate.error;
       const cv = gate.canvas;
       try {
+        if (operation && !files)
+          return ok(
+            await deps.upload.stagePart("deploy", uploadId, caller.userId, cv.id, operation),
+          );
+        if (!files || operation)
+          throw new DeployError("INVALID_REQUEST", "Provide either files or one part operation.");
         await deps.upload.stageFiles(uploadId, caller.userId, cv.id, files);
         return ok({ staged: files.length });
       } catch (e) {

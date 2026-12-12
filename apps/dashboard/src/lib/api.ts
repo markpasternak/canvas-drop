@@ -1,3 +1,4 @@
+import { EDITABLE_MAX_BYTES } from "./file-kind.js";
 /**
  * Typed client for the session-authenticated management API (§11.3). Same-origin,
  * cookie-credentialed. Two cross-cutting behaviours live here so no caller
@@ -70,6 +71,7 @@ export interface Me {
    *  resilience; absent ⇒ the defaults (100 MB / 25 MB / 2,000 files). UX only — the
    *  server enforces them on every deploy path. */
   draftImports?: boolean;
+  resumableUploads?: { partBytes: number; maxFileBytes: number };
   deployLimits?: { maxCanvasBytes: number; maxFileBytes: number; maxFiles: number };
   /** The caller's orgs (plan 002 U6) for the Personal/Org workspace switcher. Server-
    *  resolved; empty ⇒ the caller has no org (Personal only). UX state — the server
@@ -222,6 +224,7 @@ export interface Canvas {
   /** Admin takedown reason (§6.10.2) — owner-only surface; null unless disabled. */
   disabledReason: string | null;
   currentVersionId: string | null;
+  publicationToken?: string;
   /** All-time deduped view count (plan 004), denormalized for O(1) reads. */
   viewCount: number;
   /** Last counted-view timestamp (plan 004), or null if never viewed. */
@@ -299,6 +302,24 @@ export interface VersionInfo {
   totalBytes: number;
   current: boolean;
   entry: RootEntry;
+}
+
+export type StageAction =
+  | {
+      action: "begin";
+      expectedPublicationToken?: string;
+      files: { path: string; hash: string; size: number }[];
+    }
+  | { action: "batch"; uploadId: string; blobs: { hash: string; base64: string }[] }
+  | { action: "parts" | "assemble"; uploadId: string; hash: string };
+interface StageReply {
+  uploadId?: string;
+  missingHashes?: string[];
+  revision?: number;
+  accepted?: string[];
+  received?: number[];
+  partBytes?: number;
+  added?: number;
 }
 
 export interface DeployResult {
@@ -692,6 +713,11 @@ const HINTS: Record<string, string> = {
   EMPTY_DEPLOY: "The upload was empty — add at least an index.html.",
   TOO_MANY_FILES: "Too many files for this canvas.",
   FILE_TOO_LARGE: "A file exceeds the per-file size limit.",
+  UPLOAD_HANDLE_INVALID:
+    "This transfer is no longer available. Select the same files to start a new session.",
+  UPLOAD_EXPIRED: "The upload expired. Select the same files to resume.",
+  PUBLICATION_CHANGED:
+    "The live version changed during this upload. Review the latest version before publishing again.",
   CANVAS_TOO_LARGE: "The canvas exceeds the total size limit.",
   ZIP_SLIP_REJECTED: "The ZIP contained an unsafe path (`..` or absolute).",
   ZIP_BOMB_REJECTED: "The ZIP's declared size is implausibly large.",
@@ -1853,17 +1879,41 @@ export const api = {
   importDraft: (
     id: string,
     operation:
-      | { action: "begin"; files: { path: string; hash: string; size: number }[] }
-      | { action: "batch"; uploadId: string; blobs: { hash: string; base64: string }[] }
-      | { action: "commit" | "cancel" | "inspect"; uploadId: string },
+      | StageAction
+      | {
+          action: "commit" | "cancel" | "inspect";
+          uploadId: string;
+          expectedHash?: string;
+          replacements?: { path: string; hash: string }[];
+        },
+  ) => request<StageReply>(`/api/canvases/${id}/draft/import`, jsonBody(operation)),
+  stagePublication: (id: string, operation: StageAction) =>
+    request<StageReply>(`/api/canvases/${id}/deploy/staged`, jsonBody(operation)),
+  finishPublication: (id: string, uploadId: string) =>
+    request<DeployResult>(
+      `/api/canvases/${id}/deploy/staged`,
+      jsonBody({ action: "finalize", uploadId }),
+    ),
+  uploadPart: (
+    id: string,
+    channel: "draft/import" | "deploy/staged",
+    uploadId: string,
+    hash: string,
+    index: number,
+    body: Blob,
+    signal: AbortSignal,
   ) =>
-    request<{
-      uploadId?: string;
-      missingHashes?: string[];
-      revision?: number;
-      accepted?: string[];
-      added?: number;
-    }>(`/api/canvases/${id}/draft/import`, jsonBody(operation)),
+    request<{ acceptedIndex: number }>(`/api/canvases/${id}/${channel}/part`, {
+      method: "PUT",
+      body,
+      signal,
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "Upload-Id": uploadId,
+        "Upload-Hash": hash,
+        "Upload-Index": String(index),
+      },
+    }),
 
   // --- In-browser editor / draft (M5) ---
   getDraft: (id: string) => request<DraftView>(`/api/canvases/${id}/draft`),
@@ -1893,6 +1943,13 @@ export const api = {
       throw new ApiError("unauthorized", "Session expired", undefined, res.status);
     }
     if (!res.ok) throw await parseError(res);
+    if (Number(res.headers.get("content-length")) > EDITABLE_MAX_BYTES) {
+      await res.body?.cancel();
+      throw new ApiError(
+        "large_file",
+        "This file is too large to open as text. Use Download file.",
+      );
+    }
     return res.text();
   },
 

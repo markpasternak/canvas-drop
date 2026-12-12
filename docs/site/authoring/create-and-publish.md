@@ -78,7 +78,11 @@ build locally and choose the output folder (often `dist/` or `build/`). The
 local check can flag missing references in HTML and CSS. It does not execute
 your build, download dependencies or prove that dynamic URLs will work.
 
-On HTTPS or localhost, current clients group files into batches. The counter
+On HTTPS or localhost, Canvas Drop checks large files in small slices and uploads
+them in 8 MiB parts. It retries interrupted parts up to twice. After you reselect
+the same recording it checks the file and skips the parts still on the server.
+Each accepted part keeps the transfer open for another 15 minutes. Small files
+travel in batches. The counter
 tracks confirmed bytes and files. Only a complete import attaches to your
 draft. Use **Pause upload** then **Retry draft upload** to resume. After a reload
 in the same tab, select the same files and folder and choose **Resume draft
@@ -96,7 +100,7 @@ Pasted HTML gets a layout-only document preview, with scripts, navigation, and e
 ## Upload a recording
 
 1. Choose **Create** → **Upload files** and select an MP4 or audio file. Play it locally and check the title suggested from the filename. The file stays in this tab until you choose **Create draft**.
-2. Choose a workspace and audience. Leave **Restricted** selected to keep access limited. The usual upload limits apply, including the default 25 MB per file.
+2. Choose a workspace and audience. Leave **Restricted** selected to keep access limited. Check the file and project limits shown in Create. Your instance may allow larger files when uploaded directly than inside a ZIP.
 3. Choose **Create draft**. Check playback and seeking in the saved preview, then choose **Review and publish**.
 4. Open **Share** and copy the file link. Add people if needed. The canvas link also plays the recording while it remains the only file.
 
@@ -181,7 +185,7 @@ curl -fsS -X PUT "$CANVAS_API/v1/canvases/{id}/deploy" \
 
 Validation errors (`EMPTY_DEPLOY`, `INVALID_ZIP`, `INVALID_PATH`, `ZIP_SLIP_REJECTED`, and the rest) come back as `400`. A body over the size cap is refused with `413 CANVAS_TOO_LARGE` before it is parsed. Once the key is verified, the endpoint is rate-limited per canvas: 10 deploys per minute by default (the operator sets `CANVAS_DROP_RATELIMIT_DEPLOY_PER_MIN`); over the limit you get `429 {"error":"rate_limited"}` with a `Retry-After` header.
 
-**Staged upload** for large or repeat deploys sends only the files that changed. `POST {deploy-base}/v1/canvases/{id}/uploads` with a manifest of `{ path, hash, size }` entries returns an `uploadId` plus the hashes the server does not already hold; `PUT .../uploads/{uploadId}/blobs/{hash}` each missing blob (`204` per blob); `POST .../uploads/{uploadId}/finalize` publishes the version. An upload session lasts 15 minutes.
+**Staged upload** for large or repeat deploys sends only the files that changed. `POST {deploy-base}/v1/canvases/{id}/uploads` with a manifest of `{ path, hash, size }` entries returns an `uploadId` plus the hashes the server does not already hold; `PUT .../uploads/{uploadId}/blobs/{hash}` each missing blob (`204` per blob); `POST .../uploads/{uploadId}/finalize` publishes the version. For a single large file, [send resumable parts](/docs/api/deploy-api#resumable-file-parts). Each accepted part refreshes the 15-minute session.
 
 **Read-back and lifecycle** on the same key: `GET {deploy-base}/v1/canvases/{id}` (status JSON, including `slug` and `url`), `GET .../versions`, `GET .../files` (the live manifest; `?path=app.js` returns that file's bytes), `POST .../unpublish`, and `POST .../rollback` with body `{ "version": 3 }`. Full contract in the [Deploy API reference](/docs/api/deploy-api); error codes in [Error codes](/docs/api/errors).
 

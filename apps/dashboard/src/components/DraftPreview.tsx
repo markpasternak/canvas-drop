@@ -112,7 +112,7 @@ export function DraftPreview({
     else if (file.size > 262144)
       finish(["The home page is larger than 256 KiB. Check the source manually."]);
     else
-      void api.getDraftFile(canvasId, path).then(
+      void api.getDraftFile(canvasId, path, undefined, file.hash).then(
         (text) =>
           finish(
             checkLocalReferences(

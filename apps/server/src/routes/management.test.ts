@@ -25,6 +25,7 @@ import { orgsRepository } from "../db/repositories/orgs.js";
 import { screenshotsRepository } from "../db/repositories/screenshots.js";
 import { hashToken } from "../db/repositories/sessions.js";
 import { teamsRepository } from "../db/repositories/teams.js";
+import { uploadSessionsRepository } from "../db/repositories/upload-sessions.js";
 import { usageEventsRepository } from "../db/repositories/usage-events.js";
 import { usersRepository } from "../db/repositories/users.js";
 import { versionsRepository } from "../db/repositories/versions.js";
@@ -34,6 +35,7 @@ import type { DeployEntry } from "../deploy/ingest.js";
 import type { AppEnv } from "../http/types.js";
 import { makeInviteService } from "../invites/testing.js";
 import { memStorage } from "../storage/mem.js";
+import { uploadService } from "../upload/service.js";
 import { managementRoutes } from "./management.js";
 import { meRoutes } from "./me.js";
 
@@ -139,6 +141,14 @@ function buildApp(
   app.route(
     "/api/canvases",
     managementRoutes({
+      upload: uploadService({
+        config: cfg,
+        canvases,
+        users: usersRepository(client),
+        uploadSessions: uploadSessionsRepository(client),
+        engine,
+        storage,
+      }),
       config: cfg,
       canvases,
       users: usersRepository(client),
@@ -1848,6 +1858,41 @@ describe("managementRoutes", () => {
     expect(denied.status).toBe(404);
   });
 
+  it("rejects a resumed upload after someone else published, including when a new handle is requested", async () => {
+    client = await makeTestDb("sqlite");
+    const owner = await seedUser(client, "owner");
+    const app = buildApp(client, { id: owner.id, isAdmin: false });
+    const send = (path: string, data: unknown) =>
+      app.request(`/api/canvases${path}`, {
+        method: "POST",
+        headers: { "sec-fetch-site": "same-origin", "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+    const { id } = await jsonOf<{ id: string }>(await send("", {}));
+    const read = async () =>
+      jsonOf<{ publicationToken: string; currentVersionId: string | null }>(
+        await app.request(`/api/canvases/${id}`),
+      );
+    const staged = `/${id}/deploy/staged`;
+    const begin = {
+      action: "begin",
+      files: [{ path: "film.mp4", size: 5, hash: "d".repeat(64) }],
+      expectedPublicationToken: (await read()).publicationToken,
+    };
+    const first = await send(staged, begin);
+    expect(first.status).toBe(200);
+    const { uploadId } = await jsonOf<{ uploadId: string }>(first);
+    expect((await send(`/${id}/deploy/paste`, { html: "<p>Newer</p>" })).status).toBe(200);
+    const latest = await read();
+    expect(latest.currentVersionId).toBeTruthy();
+    for (const op of [begin, { action: "finalize", uploadId }]) {
+      const response = await send(staged, op);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "PUBLICATION_CHANGED" });
+    }
+    expect((await read()).currentVersionId).toBe(latest.currentVersionId);
+  });
+
   it("owner can deploy via folder multipart (field key = relative path)", async () => {
     client = await makeTestDb("sqlite");
     const owner = await seedUser(client, "owner");
@@ -1980,6 +2025,7 @@ describe("managementRoutes", () => {
       "mcpEndpoint",
       "name",
       "orgs",
+      "resumableUploads",
       "urlMode",
     ]);
     expect(body.providerSub).toBeUndefined();

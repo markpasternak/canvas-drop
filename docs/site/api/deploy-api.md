@@ -204,6 +204,33 @@ minted for a different canvas, or was begun by a different actor returns
 matches the `cd_...` key shape is accepted; the API-key lint is logged on the server
 rather than returned on this channel.
 
+### Resumable file parts
+
+For a large, nonempty blob, use these requests in place of the single PUT in step 2.
+Use the same canvas key on each request. The server checks the declared length and
+the SHA-256 of the entire file before accepting it for publication.
+
+```text
+GET  {base}/v1/canvases/{id}/uploads/{uploadId}/blobs/{hash}/parts
+PUT  {base}/v1/canvases/{id}/uploads/{uploadId}/blobs/{hash}/parts/{index}
+POST {base}/v1/canvases/{id}/uploads/{uploadId}/blobs/{hash}/parts
+```
+
+1. GET returns `{"partBytes":8388608,"received":[0,1]}` when the first two parts are stored.
+2. PUT each missing zero-based index as raw bytes. Offset is `index * partBytes`.
+   Every part must be exactly `partBytes` except the final remainder. Repeating an
+   index replaces that part. A successful response includes `acceptedIndex`.
+3. POST without a body to assemble. On `UPLOAD_MISSING_BLOB`, list parts again.
+   A failed checksum discards the corrupt set. A successful response includes
+   `{"assembled":true}`. The file is staged and the live version is unchanged.
+
+Each accepted part refreshes the 15-minute window. A fresh begin for the same
+actor, canvas, destination, digest and byte count can reuse parts while retained.
+Always check `missingHashes` first. Use the original publication precondition
+when resuming a deploy, and review any conflict before retrying.
+
+### Publish the staged files
+
 **3. Finalize** to publish a version from the staged manifest:
 
 ```
@@ -218,7 +245,7 @@ is not a JSON object is `400 INVALID_REQUEST`, and a body over 16 KB is
 `413 INVALID_REQUEST`. Returns the same `DeployResult` as
 `PUT .../deploy`; the version's `source` is `"upload"`. Finalize re-checks that the actor who began the upload is still active
 and still an owner or editor of the canvas (else `404 UPLOAD_HANDLE_INVALID`). The
-handle is **single-use** and lives 15 minutes from begin (then `400 UPLOAD_EXPIRED`
+handle is **single-use** and lives 15 minutes from begin or the last accepted part (then `400 UPLOAD_EXPIRED`
 on stage or finalize). A finalize before every blob is staged returns
 `400 UPLOAD_MISSING_BLOB`; stage the rest and call finalize again. Finalize also checks
 every referenced blob's stored size against the size declared in the manifest, including
@@ -565,7 +592,7 @@ The staged-upload routes map the same shape to richer statuses:
 | `INVALID_PATH` | `400` | A manifest path still absolute after one leading `/` or `./` is stripped (`//a.js`); make paths relative |
 | `FILE_TOO_LARGE`, `TOO_MANY_FILES`, `CANVAS_TOO_LARGE` | `413` | A cap exceeded: by declared size at begin, by actual bytes at stage, or by the manifest sum at finalize |
 | `UPLOAD_HANDLE_INVALID` | `404` | Unknown handle, a different canvas, a different actor, or an actor no longer active or no longer owner/editor at finalize |
-| `UPLOAD_EXPIRED` | `400` | More than 15 minutes since begin |
+| `UPLOAD_EXPIRED` | `400` | More than 15 minutes since begin or the last accepted part |
 | `UPLOAD_UNEXPECTED_BLOB` | `400` | The staged hash is not in the begin manifest |
 | `BLOB_HASH_MISMATCH` | `400` | The bytes do not hash to `{hash}`, or their size (staged or already stored) differs from the declared size |
 | `UPLOAD_MISSING_BLOB` | `400` | Finalize before every manifest hash is staged; stage the rest and retry |

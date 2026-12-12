@@ -1069,6 +1069,41 @@ describe.each(DIALECTS)("deployApiRoutes — deployment coordination [%s]", (dia
     expect(await t.deployAudits()).toBe(1);
   });
 
+  it("accepts verified parts above the raw limit while keeping single requests bounded", async () => {
+    const t = await setup({
+      config: loadConfig({
+        CANVAS_DROP_AUTH_MODE: "dev",
+        CANVAS_DROP_MAX_FILE_BYTES: "2",
+        CANVAS_DROP_MAX_RESUMABLE_FILE_BYTES: "9",
+      }),
+    });
+    const a = await t.mkCanvas();
+    const hash = t.sha("recording");
+    const start = await t.json("POST", `/${a.id}/uploads`, a.key, {
+      manifest: [{ path: "film.mp4", size: 9, hash }],
+    });
+    expect(start.status).toBe(200);
+    const base = `/${a.id}/uploads/${start.body.uploadId}`;
+    const blob = `${base}/blobs/${hash}`;
+    const send = (suffix: string) =>
+      t.app.request(`/v1/canvases${blob}${suffix}`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${a.key}` },
+        body: enc3("recording"),
+      });
+    expect((await send("")).status).toBeGreaterThanOrEqual(400);
+    expect((await send("/parts/0")).status).toBe(200);
+    const head = await t.app.request(`/v1/canvases${blob}/parts`, {
+      method: "HEAD",
+      headers: { Authorization: `Bearer ${a.key}` },
+    });
+    expect(head.status).toBe(200);
+    expect((await t.json("GET", `${blob}/parts`, a.key)).body.received).toEqual([0]);
+    expect((await t.json("POST", `${blob}/parts`, a.key)).body.assembled).toBe(true);
+    expect((await t.json("POST", `${base}/finalize`, a.key)).body.totalBytes).toBe(9);
+    expect((await send("/parts/0")).status).toBeGreaterThanOrEqual(400);
+  });
+
   it("the deploy body and blob limits follow the configured deploy limits", async () => {
     const small = loadConfig({
       CANVAS_DROP_AUTH_MODE: "dev",

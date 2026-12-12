@@ -181,8 +181,8 @@ path; for a draft, use the editor tools below.
 | Tool | Input | Result |
 |---|---|---|
 | `deploy_canvas` | `id`, exactly one of `zipBase64` or `files: [{path, content, encoding?: "utf8" \| "base64"}]`, and optionally `releaseId`, `expectedPublicationToken` | `{outcome: "published" \| "already_current", url, version, versionId, releaseId, publicationToken, fileCount, totalBytes, warnings: []}`. `INVALID_REQUEST` for both or neither payload; `empty deploy` for a zero-byte ZIP. Ingest failures use the Deploy API codes: `EMPTY_DEPLOY`, `TOO_MANY_FILES`, `FILE_TOO_LARGE`, `CANVAS_TOO_LARGE`, `INVALID_ZIP`, `INVALID_PATH`, `INVALID_ENCODING`, `ZIP_SLIP_REJECTED`, `ZIP_BOMB_REJECTED`. Coordination: `INVALID_RELEASE_ID`, and the conflicts `PUBLICATION_CHANGED` / `RELEASE_NOT_CURRENT`, whose text ends with the current publication as JSON. |
-| `begin_deploy` | `id`, `manifest: [{path, hash, size}]` (`hash` is the sha256 hex of the bytes), optionally `releaseId`, `expectedPublicationToken` | `{uploadId, missingHashes}`: the blobs the server does not already hold. The handle lives 15 minutes. A release that is live already answers the `already_current` result instead (no `uploadId`); a stale token fails `PUBLICATION_CHANGED` before anything is staged. `INVALID_MANIFEST`, `INVALID_RELEASE_ID`. |
-| `add_files` | `id`, `uploadId`, `files: [{path, content, encoding?}]` | `{staged: <count>}`. Call repeatedly to chunk. `UPLOAD_HANDLE_INVALID`, `UPLOAD_EXPIRED`, `UPLOAD_ALREADY_FINALIZED`, `UPLOAD_UNEXPECTED_BLOB`, `BLOB_HASH_MISMATCH`, `INVALID_ENCODING`. |
+| `begin_deploy` | `id`, `manifest: [{path, hash, size}]` (`hash` is the sha256 hex of the bytes), optionally `releaseId`, `expectedPublicationToken` | `{uploadId, missingHashes}`: the blobs the server does not already hold. The handle lives 15 minutes from begin or the latest accepted part. A release that is live already answers the `already_current` result instead (no `uploadId`); a stale token fails `PUBLICATION_CHANGED` before anything is staged. `INVALID_MANIFEST`, `INVALID_RELEASE_ID`. |
+| `add_files` | `id`, `uploadId`, and either `files: [{path, content, encoding?}]` or a part `operation` | `{staged: <count>}`. Call repeatedly to chunk. `UPLOAD_HANDLE_INVALID`, `UPLOAD_EXPIRED`, `UPLOAD_ALREADY_FINALIZED`, `UPLOAD_UNEXPECTED_BLOB`, `BLOB_HASH_MISMATCH`, `INVALID_ENCODING`. |
 | `finalize_deploy` | `id`, `uploadId`, optionally `expectedPublicationToken` (replaces the one captured at begin), `releaseId` (must equal begin's) | Same result as `deploy_canvas`. Single-use, except that a repeated finalize of a live release answers `already_current`. `UPLOAD_MISSING_BLOB` (stage it and retry), `UPLOAD_IN_PROGRESS` (a 60 s lease), `UPLOAD_ALREADY_FINALIZED`, `RELEASE_ID_MISMATCH`; a `PUBLICATION_CHANGED` conflict leaves the handle usable for a finalize with the fresh token. |
 
 Default limits: 100 MiB per canvas, 25 MiB per file, 2000 files (the instance operator can change them). Read "Which deploy tool to
@@ -268,9 +268,9 @@ the draft was based.
 
 | Tool | Input | Result |
 |---|---|---|
-| `import_draft` | `id`, `operation` | Editor only. Begin with `{action: 'begin', files: [{path, hash, size}]}` using lowercase SHA-256 and byte lengths. Keep `uploadId` private. Within 15 minutes send `batch` with that ID and up to 128 missing `blobs` of `{hash, base64}`. Use `inspect` for missing hashes. Use `commit` to append all files to the original draft revision, or `cancel` to abandon. Review conflicts with `get_draft`. No publication. |
+| `import_draft` | `id`, `operation` | Editor only. Begin with `{action: 'begin', files: [{path, hash, size}]}` using lowercase SHA-256 and byte lengths. Keep `uploadId` private. Within 15 minutes send `batch` with that ID and up to 128 missing `blobs` of `{hash, base64}`. Use `inspect` for missing hashes. Use `commit` to append all files to the original draft revision. For a single replacement, pass its current `expectedHash` at commit. For a mixed selection, pass `replacements` with `{path, hash}` for each existing file. Other paths must be new or identical. Use `cancel` to abandon. Review conflicts with `get_draft`. No publication. |
 | `get_draft` | `id` | DraftView. Created from the live version on first open. Works on a disabled canvas. |
-| `read_draft_file` | `id`, `path` | `{path, encoding, content, hash, updatedBy, updatedByName, updatedAt}`. `no draft file at "…"`. |
+| `read_draft_file` | `id`, `path`, optional `offset` and `expectedHash` | `{path, size, encoding, content, hash, updatedBy, updatedByName, updatedAt}`. Files above 2 MiB return metadata with `truncated: true`. Pass `offset: 0` and the returned hash, then follow `nextOffset` for base64 chunks up to 256 KiB until it is null. `no draft file at "…"`. |
 | `write_draft_file` | `id`, `path`, `content`, `encoding?` (`utf8` default \| `base64`), `create?`, `expectedHash?` | DraftView. `create: true` refuses to overwrite (`PATH_EXISTS`). `expectedHash` is the `hash` you loaded, or the literal `none` for a path you believe absent; a mismatch fails with `DRAFT_CONFLICT: … (path= currentHash= updatedBy= updatedByName= updatedAt=)`: re-read and retry with the current hash. Without `expectedHash` the write still fails with `DRAFT_CONFLICT` if a different user wrote that file last. Two editors in different files never conflict. |
 | `delete_draft_file` | `id`, `path`, `expectedHash?` | DraftView. |
 | `rename_draft_file` | `id`, `from`, `to`, `expectedHash?` (checked on `from`) | DraftView. |
@@ -367,6 +367,13 @@ The staged flow:
 2. `add_files` with the contents for those hashes, in as many calls as you like.
 3. `finalize_deploy` to publish. The handle is single-use and short-lived; a finalize
    that is missing a blob fails cleanly and can be retried after staging it.
+
+For large files, send `operation` to `add_files` with `action` and the file's
+whole SHA-256 `hash`. First use `parts` to get `partBytes` and the zero-based
+`received` indexes. Send `part` with `index` and `base64` for each missing part,
+then `assemble`. Each accepted part refreshes the 15-minute session.
+`import_draft` takes the same actions with `uploadId` inside `operation`.
+For a shell client publishing a version, prefer [raw binary requests](/docs/api/deploy-api#resumable-file-parts).
 
 Over MCP, `add_files` content still travels in the tool call. The saving comes from not
 resending unchanged files and from chunking.

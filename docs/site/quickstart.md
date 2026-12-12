@@ -134,6 +134,8 @@ still shows 124 until you publish again. Compare the earlier version and
 restore that one file to the draft to practice recovery. Review and publish
 again to return the same live address to 124.
 
+For a large recording, choose the file directly. [Pause and resume](/docs/authoring/create-and-publish#upload-a-recording) keeps confirmed parts on the server while the session is active.
+
 Default limits: 100 MB per canvas, 25 MB per file, 2 000 files (the instance operator can change them). Each publish creates an
 immutable version; the last 10 are kept, and identical files are stored once.
 

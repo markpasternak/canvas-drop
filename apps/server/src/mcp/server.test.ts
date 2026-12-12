@@ -1046,6 +1046,26 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
       await send({ action: "batch", uploadId, blobs: [{ hash, base64: "b2s=" }] }),
     ).toMatchObject({ accepted: [hash] });
     expect(await send({ action: "commit", uploadId })).toMatchObject({ added: 1 });
+    const file = { path: "asset.mp4", hash: sha("abc"), size: 3 };
+    const draft = await send({ action: "begin", files: [file] });
+    const operation = { action: "part", index: 0, hash: file.hash, base64: "YWJj" };
+    await send({ ...operation, uploadId: draft.uploadId });
+    expect(
+      await send({ action: "parts", hash: file.hash, uploadId: draft.uploadId }),
+    ).toMatchObject({ received: [0] });
+    await send({ action: "assemble", hash: file.hash, uploadId: draft.uploadId });
+    const live = payload(
+      await mcp.callTool({ name: "begin_deploy", arguments: { id, manifest: [file] } }),
+    );
+    const stage = async (op: Record<string, unknown>) =>
+      payload(
+        await mcp.callTool({
+          name: "add_files",
+          arguments: { id, uploadId: live.uploadId, operation: op },
+        }),
+      );
+    expect(await stage(operation)).toMatchObject({ acceptedIndex: 0 });
+    expect(await stage({ action: "assemble", hash: file.hash })).toMatchObject({ assembled: true });
     expect((await canvasesRepository(client).findById(id))?.currentVersionId).toBeNull();
   });
 
@@ -3399,6 +3419,44 @@ describe.each(DIALECTS)("MCP — draft preconditions (editor-roles plan U10) [%s
   let client: DbClient;
   afterEach(async () => {
     await client?.close();
+  });
+
+  it("reads a large draft as metadata and hash-pinned windows without loading the entire object", async () => {
+    client = await makeTestDb(dialect);
+    const owner = await seedUser(client, "large@example.com");
+    const storage = memStorage();
+    const mcp = await connect(client, { userId: owner }, false, config, storage);
+    const { id } = payload(await mcp.callTool({ name: "create_canvas", arguments: {} }));
+    const path = "film.mp4";
+    const content = `${"X".repeat(2 * 1024 * 1024)}tail`;
+    const hash = sha(content);
+    const write = await mcp.callTool({
+      name: "write_draft_file",
+      arguments: { id, path, content },
+    });
+    expect(isError(write)).toBe(false);
+    const get = vi.spyOn(storage, "get");
+    const read = async (offset?: number) =>
+      payload(
+        await mcp.callTool({
+          name: "read_draft_file",
+          arguments: { id, path, offset, expectedHash: hash },
+        }),
+      );
+    expect(await read()).toMatchObject({
+      hash,
+      size: content.length,
+      truncated: true,
+      nextOffset: 0,
+    });
+    expect(await read(2 * 1024 * 1024)).toMatchObject({
+      hash,
+      content: "dGFpbA==",
+      encoding: "base64",
+      nextOffset: null,
+    });
+    expect(get).not.toHaveBeenCalled();
+    await mcp.close();
   });
 
   it("read_draft_file keeps the reviewed hash when another editor saves during a blob read", async () => {

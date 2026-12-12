@@ -34,6 +34,7 @@ import { ReadError } from "../components/ReadError.js";
 import { Skeleton } from "../components/Skeleton.js";
 import { PaneHeader, WorkspacePane } from "../components/Surface.js";
 import { useToast } from "../components/Toast.js";
+import { TransferStatus, useFileTransfer } from "../components/TransferStatus.js";
 import { ApiError, api, type DraftFile, type DraftView } from "../lib/api.js";
 import { useClipboardCopy } from "../lib/clipboard.js";
 import { cn } from "../lib/cn.js";
@@ -81,6 +82,7 @@ interface DraftConflict {
   updatedAt: number | null;
   /** The server's current content for the path (null when it could not be fetched). */
   theirs: string | null;
+  unavailable?: boolean;
 }
 
 function DraftRepairNotice({
@@ -141,8 +143,9 @@ function EditorWorkspace({ id }: { id: string }) {
 
   const save = useSaveDraftFile(id);
   const create = useCreateDraftFile(id);
-  const upload = useUploadDraftFile(id);
-  const uploadMany = useUploadDraftFiles(id);
+  const transfer = useFileTransfer();
+  const upload = useUploadDraftFile(id, transfer.run);
+  const uploadMany = useUploadDraftFiles(id, transfer.run);
   const del = useDeleteDraftFile(id);
   const rename = useRenameDraftFile(id);
   const [handoff, setHandoff] = useState<{
@@ -235,12 +238,15 @@ function EditorWorkspace({ id }: { id: string }) {
   // its visible text inline. For a JS-driven canvas the visible content is mounted by
   // scripts that can't run in the sandbox, so you'd only ever edit the static shell —
   // meaningless. Gate it off alongside the same JS signal the preview uses.
-  const onPageAvailable = htmlFile !== null && !usesScripts;
-  const onPageHint = usesScripts
-    ? "Page-text editing isn't available for canvases that render content with JavaScript — edit the source in Code."
-    : htmlCount === 0
-      ? "On-page editing needs an HTML page in the draft."
-      : `On-page editing works with a single HTML page (this draft has ${htmlCount}).`;
+  const onPageAvailable = htmlFile !== null && isEditableFile(htmlFile) && !usesScripts;
+  const onPageHint =
+    htmlFile && !isEditableFile(htmlFile)
+      ? "This file is too large for Page text. Download or replace it instead."
+      : usesScripts
+        ? "Page-text editing isn't available for canvases that render content with JavaScript — edit the source in Code."
+        : htmlCount === 0
+          ? "On-page editing needs an HTML page in the draft."
+          : `On-page editing works with a single HTML page (this draft has ${htmlCount}).`;
 
   // Inline duplicate-path detection for the Add / Rename dialogs. A create or a
   // rename onto an existing path would silently destroy that file server-side, so we
@@ -306,7 +312,7 @@ function EditorWorkspace({ id }: { id: string }) {
 
   const content = useQuery({
     queryKey: keys.draftFile(id, selected ?? ""),
-    queryFn: () => api.getDraftFile(id, selected as string),
+    queryFn: ({ signal }) => api.getDraftFile(id, selected as string, signal, selectedFile?.hash),
     enabled: selected !== null && editable,
   });
 
@@ -390,7 +396,11 @@ function EditorWorkspace({ id }: { id: string }) {
         openConflict(path, err);
         return false;
       }
-      if (err instanceof ApiError && (err.status === 404 || err.code === "OWNER_ONLY")) {
+      if (
+        err instanceof ApiError &&
+        err.code !== "UPLOAD_HANDLE_INVALID" &&
+        (err.status === 404 || err.code === "OWNER_ONLY")
+      ) {
         // The role behind this session is gone (or the act is the owner's): keep the
         // buffer, stop saving, and say so once — no toast storm on every debounce.
         const refusal = { path, code: err.code, content: bufferRef.current };
@@ -425,10 +435,21 @@ function EditorWorkspace({ id }: { id: string }) {
   function loadConflictComparison(snapshot: DraftConflict) {
     // Optional comparison must not delay the recovery dialog or discard/export.
     void api
-      .getDraftFile(id, snapshot.path, AbortSignal.timeout(15_000))
+      .getDraft(id)
+      .then(async (draft) => {
+        const file = draft.files.find((f) => f.path === snapshot.path);
+        if (!file || !isEditableFile(file)) return null;
+        if (file.hash !== snapshot.currentHash) throw new Error("Draft changed again.");
+        return api.getDraftFile(
+          id,
+          snapshot.path,
+          AbortSignal.timeout(15_000),
+          snapshot.currentHash,
+        );
+      })
       .then((theirs) => {
         if (conflictRef.current !== snapshot) return;
-        const next = { ...snapshot, theirs };
+        const next = { ...snapshot, theirs, unavailable: theirs === null };
         conflictRef.current = next;
         setConflict(next);
       })
@@ -524,6 +545,7 @@ function EditorWorkspace({ id }: { id: string }) {
   /** A 404 / OWNER_ONLY on any write means this session lost its role: show the
    *  blocking notice (keeping the buffer) instead of a one-off toast. */
   async function refuseIfLockedOut(err: unknown): Promise<boolean> {
+    if (err instanceof ApiError && err.code === "UPLOAD_HANDLE_INVALID") return false;
     if (err instanceof ApiError && (err.status === 404 || err.code === "OWNER_ONLY")) {
       setLockedOut({
         path: bufferPathRef.current ?? selected ?? "",
@@ -1158,6 +1180,8 @@ function EditorWorkspace({ id }: { id: string }) {
 
   return (
     <TabContentFrame className="@container/editor min-w-0 space-y-3">
+      {transfer.progress && <TransferStatus progress={transfer.progress} pause={transfer.pause} />}
+
       {isError && (
         <ReadError title="Couldn't refresh the draft" onRetry={() => void refetchDraft()}>
           Your last loaded files and local edits remain here. Retry to check the current draft.
@@ -1229,7 +1253,13 @@ function EditorWorkspace({ id }: { id: string }) {
               </pre>
             )}
             <div className="flex flex-wrap gap-2">
-              {conflict.theirs === null && (
+              {conflict.unavailable && (
+                <p className="text-xs">
+                  The saved file is missing or can’t be compared as text. Copy your edits before
+                  reloading.
+                </p>
+              )}
+              {conflict.theirs === null && !conflict.unavailable && (
                 <Button
                   size="sm"
                   variant="secondary"

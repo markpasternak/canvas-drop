@@ -57,6 +57,10 @@ export class LocalDriver implements StorageDriver {
     await this.replace(target, (temp) => writeFile(temp, bytes, { flag: "wx" }));
   }
 
+  async putParts(key: string, parts: AsyncIterable<Uint8Array>) {
+    await this.replace(this.pathFor(key), (temp) => writeFile(temp, parts, { flag: "wx" }));
+  }
+
   async copy(srcKey: string, dstKey: string): Promise<void> {
     const src = this.pathFor(srcKey);
     const dst = this.pathFor(dstKey);

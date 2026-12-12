@@ -1226,11 +1226,51 @@ describe("WorkspacePane chrome (flat)", () => {
 });
 
 describe("editor — stale-save conflicts (editor-roles plan U10)", () => {
+  it("keeps local edits without loading a large replacement on a stale save", async () => {
+    let replaced = false;
+    let reads = 0;
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/draft": () =>
+        json(
+          replaced
+            ? draftView({
+                files: [
+                  { path: "index.html", size: 500 * 1024 * 1024, mime: "text/html", hash: "h2" },
+                ],
+              })
+            : draftView(),
+        ),
+      "GET /api/canvases/c1/draft/file": () => {
+        reads++;
+        return new Response("original");
+      },
+      "PUT /api/canvases/c1/draft/file": () => {
+        replaced = true;
+        return json({ code: "DRAFT_CONFLICT", currentHash: "h2" }, 409);
+      },
+    });
+    renderEditor();
+    const editor = await screen.findByTestId("code-editor");
+    await waitFor(() => expect(editor).toHaveValue("original"));
+    fireEvent.change(editor, { target: { value: "local edit" } });
+    await screen.findByText(/can’t be compared as text/, undefined, { timeout: 4000 });
+    expect(reads).toBe(1);
+    expect(editor).toHaveValue("local edit");
+    expect(screen.getByRole("button", { name: "Copy my version" })).toBeVisible();
+  });
   it("autosave sends the file's hash; a 409 keeps the buffer, shows the other editor's version, and 'Use their version' adopts it", async () => {
     let puts = 0;
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
-      "GET /api/canvases/c1/draft": () => json(draftView()),
+      "GET /api/canvases/c1/draft": () =>
+        json(
+          puts
+            ? draftView({
+                files: [{ path: "index.html", size: 12, mime: "text/html", hash: "h2" }],
+              })
+            : draftView(),
+        ),
       "GET /api/canvases/c1/draft/file": () => new Response("<h1>theirs</h1>", { status: 200 }),
       "PUT /api/canvases/c1/draft/file": () => {
         puts += 1;

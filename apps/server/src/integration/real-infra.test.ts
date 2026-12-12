@@ -208,6 +208,21 @@ describe.skipIf(!S3_ENDPOINT)("real S3 (SeaweedFS via S3Driver)", () => {
       expect(await new Response(await driver.openStream(key, 7)).text()).toBe("real s3");
       const tail = await driver.openStream(key, 7, { start: 5, end: 6 });
       expect(await new Response(tail).text()).toBe("s3");
+      const first = Buffer.alloc(8 * 1024 * 1024, 42);
+      async function* parts() {
+        yield first;
+        yield Buffer.from("end");
+      }
+      await driver.putParts(key, parts());
+      expect(await driver.size(key)).toBe(first.length + 3);
+      expect(
+        await new Response(
+          await driver.openStream(key, first.length + 3, {
+            start: first.length,
+            end: first.length + 2,
+          }),
+        ).text(),
+      ).toBe("end");
     } finally {
       await driver.delete(key);
     }

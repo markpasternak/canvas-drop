@@ -7,6 +7,30 @@ import type { StorageDriver } from "./driver.js";
  * same bar. `makeDriver` returns a fresh, empty driver per call.
  */
 export function storageContract(makeDriver: () => StorageDriver | Promise<StorageDriver>) {
+  it("publishes only after multipart verification, preserving an old object on a late failure", async () => {
+    const d = await makeDriver();
+    const first = Buffer.alloc(8 * 1024 * 1024, 23);
+    async function* parts(fail: boolean) {
+      yield first;
+      yield Buffer.from("tail");
+      if (fail) throw new Error("bad digest");
+    }
+    await d.put("film", Buffer.from("previous"));
+    await expect(d.putParts("film", parts(true))).rejects.toThrow("bad digest");
+    expect(Buffer.from((await d.get("film")) ?? []).toString()).toBe("previous");
+    await d.putParts("film", parts(false));
+    expect(await d.size("film")).toBe(first.length + 4);
+    expect(
+      await new Response(
+        await d.openStream("film", first.length + 4, {
+          start: first.length,
+          end: first.length + 3,
+        }),
+      ).text(),
+    ).toBe("tail");
+    expect(await d.list("", { includePendingWrites: true })).toEqual(["film"]);
+  });
+
   it("round-trips bytes through put/get", async () => {
     const d = await makeDriver();
     await d.put("a/b.txt", new TextEncoder().encode("hello canvas"));

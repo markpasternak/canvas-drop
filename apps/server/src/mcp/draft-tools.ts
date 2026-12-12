@@ -70,7 +70,7 @@ export function registerDraftTools(
     "import_draft",
     {
       description:
-        "Import without publishing. Begin with files (path, SHA-256 hash, size), batch up to 128 missing base64 blobs, inspect, then commit. Pass the private uploadId inside operation. Only new paths are attached. Cancel abandons an unfinished session.",
+        "Import without publishing. Begin with files (path, SHA-256 hash, size), batch up to 128 missing base64 blobs, inspect, then commit. Pass the private uploadId inside operation. For large files use parts (hash), part (hash, zero-based index, base64), then assemble (hash). Commit adds paths, or supply expectedHash for one replacement or replacements (path, hash) for several. Cancel abandons an unfinished session.",
       inputSchema: { id: z.string(), operation: draftImportRequest },
     },
     async ({ id, operation }) => {
@@ -112,20 +112,22 @@ export function registerDraftTools(
     {
       description:
         "Read one file's content from the DRAFT of a canvas you own or edit (text as UTF-8, binary as " +
-        "base64). For the live version use get_canvas_file instead.",
+        "base64). Above 2 MiB returns metadata only. Pass offset 0, then nextOffset with expectedHash to read 256 KiB base64 windows. For live use get_canvas_file.",
       inputSchema: {
         id: z.string().describe("The canvas id."),
         path: z.string().describe("File path within the draft."),
+        offset: z.number().int().nonnegative().optional(),
+        expectedHash: z.string().optional(),
       },
     },
-    async ({ id, path }) => {
+    async ({ id, path, offset, expectedHash }) => {
       const gate = await requireRole("read_draft_file", id);
       if ("error" in gate) return gate.error;
       const cv = gate.canvas;
-      const snapshot = await deps.drafts.readFileSnapshot(cv, path);
+      const snapshot = await deps.drafts.readFileWindow(cv, path, offset, expectedHash);
       if (!snapshot) return fail(`no draft file at "${path}"`);
       const { draft, bytes } = snapshot;
-      const text = isTextContentType(mimeFor(path).contentType);
+      const text = offset === undefined && isTextContentType(mimeFor(path).contentType);
       // The entry's hash + last writer ride along so a following write can carry the
       // precondition (editor-roles plan, KTD8).
       const view = await draftViewFor(cv, draft);
@@ -133,8 +135,14 @@ export function registerDraftTools(
       if (!entry) return fail(`no draft file at "${path}"`);
       return ok({
         path,
-        encoding: text ? "utf8" : "base64",
-        content: Buffer.from(bytes).toString(text ? "utf8" : "base64"),
+        size: entry.size,
+        ...(bytes
+          ? {
+              encoding: text ? "utf8" : "base64",
+              content: Buffer.from(bytes).toString(text ? "utf8" : "base64"),
+            }
+          : { truncated: true, note: "Pass offset 0 and expectedHash to read in chunks." }),
+        ...(offset !== undefined || !bytes ? { nextOffset: snapshot.nextOffset } : {}),
         hash: entry.hash,
         updatedBy: entry.updatedBy,
         updatedByName: entry.updatedByName,

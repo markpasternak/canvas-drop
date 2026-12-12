@@ -14,6 +14,11 @@ export function memStorage(failOnPut?: number): StorageDriver {
       if (failOnPut && puts === failOnPut) throw new Error("storage down");
       store.set(key, bytes);
     },
+    async putParts(key, parts) {
+      const blocks: Uint8Array[] = [];
+      for await (const block of parts) blocks.push(block);
+      await this.put(key, Buffer.concat(blocks));
+    },
     async copy(srcKey, dstKey) {
       const bytes = store.get(srcKey);
       if (bytes === undefined) {
