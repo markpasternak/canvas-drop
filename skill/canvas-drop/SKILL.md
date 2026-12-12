@@ -136,7 +136,7 @@ editors. An admin-disabled canvas is read-only: every mutation fails with
 slug. Calls share one bucket of 120 per minute per user
 (`429 {"error":"rate_limited"}` with `Retry-After`).
 
-The MCP server exposes 59 tools.
+The MCP server exposes 60 tools.
 
 | Group | Tools | Notes |
 |---|---|---|
