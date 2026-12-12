@@ -15,6 +15,7 @@ function appWith(
   orgIds: Set<string>,
   tenancyActive: boolean,
   deployLimits?: { maxCanvasBytes: number; maxFileBytes: number; maxFiles: number },
+  mcpEnabled = false,
 ) {
   const app = new Hono<AppEnv>();
   app.use("*", async (c, next) => {
@@ -32,6 +33,7 @@ function appWith(
   app.route(
     "/",
     meRoutes({
+      mcpEnabled,
       authMode: "dev",
       urlMode: "path",
       baseUrl: "http://localhost",
@@ -48,6 +50,19 @@ function appWith(
   return app;
 }
 
+describe("meRoutes — MCP endpoint", () => {
+  it.each([true, false])(
+    "returns a configured destination only when MCP is enabled (%s)",
+    async (enabled) => {
+      const res = await appWith(new Set(), false, undefined, enabled).request("/", {
+        headers: { host: "wrong.example" },
+      });
+      expect(await res.json()).toMatchObject({
+        mcpEndpoint: enabled ? "http://localhost/mcp" : null,
+      });
+    },
+  );
+});
 describe("meRoutes — deploy limits", () => {
   it("reports the default deploy limits when none are configured", async () => {
     const body = (await (await appWith(new Set(), false).request("/")).json()) as MeBody;

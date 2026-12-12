@@ -688,6 +688,7 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
   app.route(
     "/api/me",
     meRoutes({
+      mcpEnabled: deps.config.mcp.enabled,
       authMode: deps.config.auth.mode,
       urlMode: deps.config.urlMode,
       baseUrl: deps.config.baseUrl,

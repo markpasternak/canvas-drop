@@ -1976,11 +1976,13 @@ describe("managementRoutes", () => {
       "isAdmin",
       "isGuest",
       "linkPreviewDefault",
+      "mcpEndpoint",
       "name",
       "orgs",
       "urlMode",
     ]);
     expect(body.providerSub).toBeUndefined();
+    expect(body.mcpEndpoint).toBeNull();
     expect(body.isBlocked).toBeUndefined();
     expect(body.isAdmin).toBe(true);
     expect(body.canPublishPublic).toBe(true);

@@ -114,7 +114,7 @@ describe("dashboard app", () => {
       screen.getByRole("heading", { level: 3, name: "Connect your agent" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Paste HTML/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect your agent" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "How to connect your agent" })).toHaveAttribute(
       "href",
       "/docs/agents/mcp",
     );

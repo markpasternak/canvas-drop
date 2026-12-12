@@ -325,7 +325,10 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
 
   server.registerTool(
     "whoami",
-    { description: "Return the identity of the connected canvas-drop account.", inputSchema: {} },
+    {
+      description: "Return the connected account and the configured Canvas Drop MCP endpoint.",
+      inputSchema: {},
+    },
     async () => {
       const user = await deps.users.findById(caller.userId);
       if (!user) return fail("account not found");
@@ -341,6 +344,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
         id: user.id,
         email: user.email,
         name: user.name,
+        mcpEndpoint: `${new URL(deps.config.baseUrl).origin}/mcp`,
         orgs: orgRows.map((o) => ({ id: o.id, name: o.name })),
         teams: teamRows.map((t) => ({ id: t.id, name: t.name, slug: t.slug, orgId: t.orgId })),
         isGuest: caller.tenancyActive && caller.orgIds.size === 0,

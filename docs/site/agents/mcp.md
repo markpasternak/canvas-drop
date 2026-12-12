@@ -18,11 +18,23 @@ The transport is Streamable HTTP and stateless: every request is authenticated o
 own, and there is no session to keep alive. The server identifies itself as
 `canvas-drop`, version `1`.
 
-A first session, as tool calls:
+In [Get started](/onboarding), choose **Check route**. It checks the public
+metadata and the authorization challenge on this dashboard's host without
+sending a session or token. An external client still needs its own network
+access and approval. If the check fails, ask your administrator to check the
+gateway routes and configured address.
+
+Start with `whoami` alone. Compare its email and `mcpEndpoint` with the intended
+account and instance. Stop if either is wrong. The draft-only prompt in Get
+started guides a review before saving. Use the exact hash from the reviewed
+`read_draft_file` response as `expectedHash`. If someone saves a change,
+stop and review their new text first. The prompt does not restrict token permissions.
+
+The following example continues after that check and publishes a new canvas.
 
 ```
 whoami           {}
-                 -> { id, email, name, orgs, teams, isGuest }
+                 -> { id, email, name, mcpEndpoint, orgs, teams, isGuest }
 create_canvas    { "title": "Retro board" }
                  -> { id, slug, url, apiKey, deploy, ... }        apiKey is returned once
 deploy_canvas    { "id": "<id>", "files": [{ "path": "index.html", "content": "<h1>Hi</h1>" }] }
@@ -133,7 +145,7 @@ Available to any signed-in account.
 
 | Tool | Input | Result |
 |---|---|---|
-| `whoami` | none | `{id, email, name, orgs: [{id, name}], teams: [{id, name, slug, orgId}], isGuest, linkPreviewDefault}`. `orgs` is empty when no org boundary is configured; `isGuest` is true only when an org boundary exists and you belong to no org. |
+| `whoami` | none | `{id, email, name, mcpEndpoint, orgs: [{id, name}], teams: [{id, name, slug, orgId}], isGuest, linkPreviewDefault}`. `orgs` is empty when no org boundary is configured; `isGuest` is true only when an org boundary exists and you belong to no org. |
 | `list_canvases` | `role?` (`owned` \| `edited`), `access?` (`restricted` \| `whole_org` \| `public_link`, or a legacy value), `scope?` (`active` default \| `archived`), `shared?`, `protected?`, `listed?`, `template?`, `undeployed?` (booleans), `query?`, `tags?` (string[]), `sort?` (`updated` default, `created`, `title`, `popular`), `limit?` (clamped to 1-100, default 50), `offset?` (clamped to 0 or greater, default 0) | `{total, limit, offset, summary, canvases: [View + {owner: {id, name, email}, role: "owner" \| "editor", recentViews}]}`. `summary` is the filter-independent Your-canvases inventory: `{active, archived, shared, protected, listed, templates, neverDeployed, owned, edited}`. The five boolean state filters match the dashboard chips; `shared` means access extends beyond the people-and-teams list. `query` is a forgiving text filter over title, description, tags, and slug (case-, accent-, and whitespace-insensitive; words are AND-ed). `tags` matches canvases carrying any of the given tags. `popular` ranks by views in the last 30 days (`recentViews`). For a multi-page sweep that mutates canvases, use the stable `created` or `title` sort. |
 | `search_canvases` | `q?` (up to 512 characters), `limit?` (1–100, default 24), `offset?` (default 0) | Matches title, slug, description and tags across Your canvases, Shared and Gallery. Each ID appears once, with `relationship`, `manage`, `canClone`, `requiresPassword` and `url`. Use the live URL for viewers. If `url` is null, ask for a specific file link. |
 | `list_pins` | No arguments | Returns `canvases` in your private order. Entries you can no longer access stay hidden. |

@@ -110,7 +110,7 @@ per minute per account and request bodies to 110 MiB. An instance with
 A first session, as tool calls:
 
 ```
-whoami           {}                             -> { id, email, name, orgs, teams, isGuest }
+whoami           {}                             -> { id, email, name, mcpEndpoint, orgs, teams, isGuest }
 create_canvas    { "title": "Retro board" }     -> { id, slug, url, apiKey, deploy, ... }   apiKey is returned once
 deploy_canvas    { "id": "<id>", "files": [{ "path": "index.html", "content": "<h1>Hi</h1>" }] }
                                                 -> { outcome: "published", url, version: 1, versionId, releaseId: null, publicationToken, fileCount: 1, totalBytes, warnings: [] }

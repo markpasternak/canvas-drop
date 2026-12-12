@@ -111,26 +111,17 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   const [transfer, setTransfer] = useState<ImportProgress | null>(null);
   const markerRef = useRef(resume);
   const activeHandle = useRef<string | null>(null);
-  const initial =
+  const requestedMethod =
     search.method === "workshop" || search.method === "folder" || search.method === "zip"
       ? "upload"
-      : (METHODS.find((m) => m.id === search.method)?.id ?? "paste");
-  const returningToWork = !!(
-    recovered?.title ||
-    recovered?.html ||
-    recovered?.upload ||
-    recovered?.pending ||
-    recovered?.slug ||
-    recovered?.backendEnabled ||
-    recovered?.workspace !== undefined ||
-    (recovered && recovered.audience.choice !== "private")
-  );
+      : METHODS.find((m) => m.id === search.method)?.id;
+  const returningToWork = !!(recovered?.html || recovered?.upload || recovered?.pending);
   const [method, setMethod] = useState<Method>(
     resume
       ? "upload"
-      : search.method === "workshop" && !returningToWork
-        ? initial
-        : (recovered?.method ?? initial),
+      : requestedMethod && !returningToWork
+        ? requestedMethod
+        : (recovered?.method ?? "paste"),
   );
   const [title, setTitle] = useState(recovered?.title ?? "");
   const [titleEdited, setTitleEdited] = useState(recovered?.titleEdited ?? false);
@@ -571,7 +562,8 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   const exampleRequest = useRef<AbortController | null>(null);
   useEffect(() => () => exampleRequest.current?.abort(), []);
   async function loadWorkshop() {
-    if (!accountId || upload || resume || busyRef.current || loadingExample) return;
+    if (!accountId || upload || html || pendingRef.current || busyRef.current || loadingExample)
+      return;
     const controller = new AbortController();
     exampleRequest.current = controller;
     setLoadingExample(true);
@@ -586,10 +578,10 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
       if (controller.signal.aborted || busyRef.current) return;
       exampleRequest.current = null;
       selectFiles([new File([data], "workshop-planner.zip", { type: "application/zip" })]);
-      setTitle("Workshop planner");
-      setTitleEdited(true);
-      setAudience(defaultCreateAudience());
-      setBackendEnabled(false);
+      if (!title && !resume) {
+        setTitle("Workshop planner");
+        setTitleEdited(true);
+      }
     } catch {
       if (!controller.signal.aborted)
         setError("Couldn’t load the example. Try again or choose your own files.");
@@ -796,7 +788,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
       )}
       {search.method === "workshop" &&
         returningToWork &&
-        hasInput &&
+        (html || upload) &&
         formKey === 0 &&
         !resume &&
         !pendingRef.current && (
@@ -930,12 +922,13 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
               <p className="text-sm text-muted">
                 Review your files, then publish when you’re ready. Relative paths are preserved.
               </p>
-              {search.method === "workshop" && !resume && !upload && !hasInput && (
+              {search.method === "workshop" && !pendingRef.current && !upload && !html && (
                 <div className="space-y-2 border-l-2 border-accent pl-4">
                   <h2 className="font-medium">Workshop planner</h2>
                   <p className="text-sm text-muted">
-                    Load three example files for a seat calculator. Review the files and choose
-                    Create draft to save a Restricted copy. Nothing is published.
+                    {resume
+                      ? "If you started with this example, load it again. The files must match the interrupted upload."
+                      : "Load three example files for a seat calculator. Review the files and choose Create draft to save a Restricted copy. Nothing is published."}
                   </p>
                   <Button
                     type="button"

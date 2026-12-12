@@ -121,19 +121,27 @@ function validateTrustedProxyEntry(entry: string): string | null {
 // --- raw schema (keys are the real env var names, so error paths name the
 //     exact variable to fix) -------------------------------------------------
 
+// These URLs are copied to dashboards, generated links and agent clients.
+// Check only the public origins, never internal service/database URLs.
+const publicEndpoint = z.url().refine((value) => {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return !url.username && !url.password;
+}, "public URLs must not contain credentials");
+
 const rawSchema = z
   .object({
     NODE_ENV: z.enum(["development", "production", "test"]).optional().default("development"),
 
     // Core
     CANVAS_DROP_URL_MODE: z.enum(["path", "subdomain"]).optional().default("path"),
-    CANVAS_DROP_BASE_URL: z.url().optional().default("http://localhost:3000"),
+    CANVAS_DROP_BASE_URL: publicEndpoint.optional().default("http://localhost:3000"),
     // Where the programmatic Deploy API (`/v1/canvases/*`) is reachable by agents.
     // Defaults to BASE_URL — set it only when the API is fronted on a different
     // host than the dashboard/canvases (e.g. subdomain mode where canvases live at
     // `{slug}.example.com` but the API is routed at `api.example.com`). The MCP tools
     // advertise endpoints built from this so agents never have to guess the host.
-    CANVAS_DROP_API_BASE_URL: z.url().optional(),
+    CANVAS_DROP_API_BASE_URL: publicEndpoint.optional(),
     // Listen address. Loopback by default so the app is reachable only through the
     // reverse proxy on the same host; set `0.0.0.0` (or `::`) when the proxy lives
     // elsewhere, e.g. in another container (the Docker image presets `0.0.0.0`).

@@ -103,7 +103,7 @@ export function PrivatePins() {
     );
   const shown = expanded ? items : items.slice(0, 4);
   return (
-    <section aria-label="Private pins" className="space-y-2">
+    <section aria-label="Private pins" aria-busy={mutation.isPending} className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-fg">Pinned for you</h2>
         <button
@@ -179,7 +179,7 @@ export function PrivatePins() {
                     <ArrowDown aria-hidden />
                   </button>
                   <button
-                    className="grid size-10 place-items-center text-muted"
+                    className="grid size-10 place-items-center text-muted aria-disabled:opacity-40"
                     type="button"
                     aria-label={`Unpin ${item.title}`}
                     aria-disabled={mutation.isPending}

@@ -20,6 +20,7 @@ export interface MeRoutesDeps {
   /** Instance URL shape (plan 004) — lets the dashboard render a faithful slug URL preview. */
   urlMode: "path" | "subdomain";
   baseUrl: string;
+  mcpEnabled?: boolean;
   /** Resolver for the active design skin — the EFFECTIVE value (admin DB override over
    *  env/default), read per-request so an admin's runtime flip takes effect without a
    *  restart. The SPA applies the result to <html data-skin>. */
@@ -86,6 +87,7 @@ export function meRoutes(deps: MeRoutesDeps) {
       // The dashboard uses these to preview a custom slug's final URL before create.
       urlMode: deps.urlMode,
       baseUrl: deps.baseUrl,
+      mcpEndpoint: deps.mcpEnabled ? `${new URL(deps.baseUrl).origin}/mcp` : null,
       // Active design skin (presentation only) — the EFFECTIVE value (admin override
       // over env/default), resolved per-request. The SPA applies it to <html data-skin>.
       designSkin: await deps.designSkin(),

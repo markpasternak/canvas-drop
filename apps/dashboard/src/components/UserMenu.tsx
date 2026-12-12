@@ -1,5 +1,6 @@
 import {
   ArrowSquareOut,
+  BookOpen,
   CaretDown,
   CheckCircle,
   Info,
@@ -263,7 +264,7 @@ export function UserMenu({
           aria-label="Account"
           onKeyDown={onMenuKeyDown}
           className={cn(
-            "absolute z-40 w-60 overflow-hidden rounded-xl border border-border bg-surface shadow-[var(--shadow-panel)]",
+            "absolute z-40 w-60 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-xl border border-border bg-surface shadow-[var(--shadow-panel)]",
             // Open up (rail footer) vs. down (mobile bar). Horizontal alignment is
             // driven by the trigger's screen position, not just `expanded`:
             //   - expanded rail (left edge) → left-align, extend rightward.
@@ -396,6 +397,17 @@ export function UserMenu({
             />
           </div>
 
+          <a
+            href="/onboarding"
+            role="menuitem"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-2.5 px-3.5 py-2.5 text-fg text-sm transition-colors hover:bg-surface-sunken"
+          >
+            <BookOpen size={16} aria-hidden className="text-muted" />
+            Get started
+            <ArrowSquareOut size={13} weight="bold" aria-hidden className="ml-auto text-subtle" />
+          </a>
           {/* The server-rendered public landing — like Docs, it lives outside the SPA,
               so open it in a new tab with the same external-link affordance. */}
           <a

@@ -134,6 +134,16 @@ afterEach(() => {
 });
 
 describe("draft-first creation and recovery", () => {
+  it("uses a new quickstart choice after leaving a blank example", async () => {
+    mockFetch();
+    const { router } = renderNew("/new?method=workshop");
+    await screen.findByRole("button", { name: "Load workshop files" });
+    await act(async () => {
+      await router.navigate({ to: "/onboarding" });
+    });
+    await userEvent.click(await screen.findByRole("button", { name: /Paste HTML/i }));
+    expect(await screen.findByLabelText("HTML")).toBeVisible();
+  });
   it("reviews the planned audience, publishes Restricted, then applies sharing", async () => {
     const calls = mockFetch();
     renderNew();

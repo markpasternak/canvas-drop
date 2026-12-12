@@ -95,6 +95,9 @@ These combinations are enforced at startup, in addition to each variable's forma
 
 - `CANVAS_DROP_AUTH_MODE=dev` with `NODE_ENV=production` refuses to start.
 - `CANVAS_DROP_URL_MODE=subdomain` needs a non-localhost `CANVAS_DROP_BASE_URL` (`localhost`, `127.0.0.1`, `::1`, and `*.localhost` are rejected).
+- Remove embedded usernames and passwords from `CANVAS_DROP_BASE_URL` and
+  `CANVAS_DROP_API_BASE_URL` before upgrading. These public addresses appear
+  in links and agent instructions. The server rejects credentials in either URL at startup.
 - `CANVAS_DROP_SESSION_SECRET` must be at least 32 characters whenever the auth mode is not `dev`, and always when `NODE_ENV=production`.
 - `CANVAS_DROP_DB=postgres` requires `CANVAS_DROP_DATABASE_URL`.
 - `CANVAS_DROP_STORAGE=s3` requires `CANVAS_DROP_S3_BUCKET`, `CANVAS_DROP_S3_REGION`, `CANVAS_DROP_S3_ACCESS_KEY`, and `CANVAS_DROP_S3_SECRET_KEY`.

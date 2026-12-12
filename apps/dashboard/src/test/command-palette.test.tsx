@@ -137,6 +137,7 @@ function renderPalette(
     leaf("/teams"),
     leaf("/admin"),
     leaf("/new"),
+    leaf("/onboarding"),
     leaf("/canvases/$id"),
   ]);
 
@@ -358,6 +359,14 @@ describe("CommandPalette", () => {
     const input = await openPalette();
     await userEvent.type(input, "admin");
     expect(await screen.findByText("Go to Admin")).toBeInTheDocument();
+  });
+
+  it("finds Get started by typing MCP", async () => {
+    stub();
+    const router = renderPalette();
+    await userEvent.type(await openPalette(), "mcp");
+    await userEvent.click(await screen.findByRole("option", { name: /Get started/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/onboarding"));
   });
 
   it("Enter on a navigation command routes and closes the palette", async () => {
