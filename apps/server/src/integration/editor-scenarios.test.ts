@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import type { DbClient } from "../db/factory.js";
 import { allowedEmailsRepository } from "../db/repositories/allowed-emails.js";
+import { auditRepository } from "../db/repositories/audit.js";
+import { canvasesRepository } from "../db/repositories/canvases.js";
 import { orgMembersRepository } from "../db/repositories/org-members.js";
 import { orgsRepository } from "../db/repositories/orgs.js";
 import { settingsRepository } from "../db/repositories/settings.js";
@@ -653,6 +655,79 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
       );
       expect(await run()).toEqual(await search(MATE));
       expect((await search(MATE)).total).toBe(0);
+    } finally {
+      await agent.close();
+    }
+  });
+
+  it("keeps pins private, ordered across sessions, and resolves permissions before every read", async () => {
+    client = await makeTestDb(dialect);
+    const org = await seedAcme(client);
+    const h = makeHarness(client, { config: editorConfig() });
+    const { canvasId: id } = await setupCanvas(h, [OWNER, EDITOR, MATE, NEWBIE]);
+    const { canvasId: second } = await setupCanvas(h, []);
+    const pins = "/api/canvases/pins";
+    const user = await userId(client, MATE);
+    const get = async (email: string) =>
+      jsonOf<{ accountId: string; canvases: Array<{ id: string }> }>(await h.GET(email, pins));
+    const mutate = async (id: string, action: string) =>
+      h.SEND(MATE, "POST", pins, { id, action, accountId: user });
+    expect((await mutate(id, "pin")).status).toBe(404);
+    expect(
+      (await h.SEND(NEWBIE, "POST", pins, { id, action: "pin", accountId: user })).status,
+    ).toBe(409);
+    await grant(h, id, { email: MATE });
+    await grant(h, second, { email: MATE });
+    for (const target of [id, id, second]) expect((await mutate(target, "pin")).ok).toBe(true);
+    expect((await get(MATE)).canvases.map((c) => c.id)).toEqual([id, second]);
+    expect((await get(OWNER)).canvases).toEqual([]);
+    expect((await get(NEWBIE)).canvases).toEqual([]);
+    const agent = await connectMcp(h, {
+      userId: user,
+      orgIds: new Set([org]),
+      tenancyActive: true,
+    });
+    const read = async () => mcpPayload(await agent.callTool({ name: "list_pins", arguments: {} }));
+    try {
+      expect(await read()).toMatchObject({ canvases: [{ id }, { id: second }] });
+      expect(
+        mcpIsError(await agent.callTool({ name: "update_pin", arguments: { id, action: "down" } })),
+      ).toBe(false);
+      expect((await get(MATE)).canvases.map((c) => c.id)).toEqual([second, id]);
+      const original = await canvasesRepository(client).listPins(user);
+      expect((await mutate(id, "unpin")).ok).toBe(true);
+      expect((await get(MATE)).canvases).toHaveLength(1);
+      if (!original[0] || !original[1]) throw new Error("Expected two pins");
+      await canvasesRepository(client).swapPins(user, original[0], original[1]);
+      expect((await canvasesRepository(client).listPins(user))[0]?.position).toEqual(
+        original[0].position,
+      );
+      expect((await mutate(id, "pin")).ok).toBe(true);
+      const entry = await entryIdFor(h, id, MATE);
+      expect((await h.SEND(OWNER, "DELETE", `/api/canvases/${id}/allowlist/${entry}`)).ok).toBe(
+        true,
+      );
+      expect((await get(MATE)).canvases.map((c) => c.id)).toEqual([second]);
+      expect(
+        mcpIsError(await agent.callTool({ name: "update_pin", arguments: { id, action: "pin" } })),
+      ).toBe(true);
+      const repo = canvasesRepository(client);
+      await repo.updateSettings(second, { sharedExpiresAt: Date.now() - 1 });
+      expect(await read()).toEqual({ canvases: [] });
+      await repo.updateSettings(second, { sharedExpiresAt: null });
+      expect((await get(MATE)).canvases).toHaveLength(1);
+      await repo.archive(second);
+      expect(await read()).toEqual({ canvases: [] });
+      await repo.unarchive(second);
+      expect((await h.SEND(OWNER, "DELETE", `/api/canvases/${second}`)).ok).toBe(true);
+      expect((await get(MATE)).canvases).toHaveLength(0);
+      await h.audit.flush();
+      const events = (await auditRepository(client).recent()).filter(
+        (e) => e.action === "account_pins",
+      );
+      expect(events.length).toBeGreaterThanOrEqual(4);
+      expect(events.every((e) => e.actorId === user && e.targetId === user)).toBe(true);
+      expect(JSON.stringify(events)).not.toContain(second);
     } finally {
       await agent.close();
     }

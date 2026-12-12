@@ -29,6 +29,11 @@ export type DesignSkin = "editorial" | "studio" | "workshop" | "canvas";
 
 export type LinkPreviewDefault = "off" | "title" | "cover";
 
+export type PinAction = "pin" | "unpin" | "up" | "down";
+export interface PinsPage {
+  accountId: string;
+  canvases: SearchCanvas[];
+}
 export interface SearchCanvas {
   id: string;
   slug: string;
@@ -1478,6 +1483,13 @@ export const api = {
    *  symmetric to {@link listGalleryFacets}. Owner-scoped server-side. */
   listCanvasTags: () => request<{ tags: string[] }>("/api/canvases/tags"),
 
+  getPins: (signal: AbortSignal) =>
+    request<PinsPage>("/api/canvases/pins", { signal, cache: "no-store" }),
+  updatePin: (id: string, action: PinAction, accountId: string) =>
+    request<PinsPage>("/api/canvases/pins", {
+      method: "POST",
+      body: JSON.stringify({ id, action, accountId }),
+    }),
   searchCanvases: (q: string, offset: number, signal: AbortSignal) => {
     const params = new URLSearchParams({ q, limit: "24", offset: String(offset) });
     return request<{ canvases: SearchCanvas[]; offset: number; limit: number; total: number }>(

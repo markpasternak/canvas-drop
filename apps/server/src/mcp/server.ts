@@ -35,6 +35,7 @@ import {
 import { ownershipService } from "../canvas/ownership.js";
 import { hashPasswordMutation } from "../canvas/password.js";
 import { PEOPLE_ERROR_STATUS, type PeopleError, peopleService } from "../canvas/people-service.js";
+import { changePin, listPins, pinChange } from "../canvas/pins.js";
 import {
   accessRoleSchema,
   listedRole,
@@ -511,6 +512,31 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     },
   );
 
+  const pinScope = {
+    viewerId: caller.userId,
+    viewerOrgIds: caller.orgIds,
+    tenancyActive: caller.tenancyActive,
+  };
+  server.registerTool(
+    "list_pins",
+    {
+      description: "List this account's private pins in order. Only available canvases appear.",
+      inputSchema: {},
+    },
+    async () => ok(await listPins(deps, pinScope)),
+  );
+  server.registerTool(
+    "update_pin",
+    {
+      description:
+        "Pin, unpin or move a private pin up or down for the signed-in account. Does not grant access or edit a canvas.",
+      inputSchema: pinChange.shape,
+    },
+    async (input) => {
+      const result = await changePin(deps, pinScope, input);
+      return result ? ok(result) : fail("Canvas not found.");
+    },
+  );
   server.registerTool(
     "search_canvases",
     {

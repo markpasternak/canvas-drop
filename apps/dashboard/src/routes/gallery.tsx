@@ -11,6 +11,7 @@ import { CloneDialog } from "../components/CloneDialog.js";
 import { EmptyState, galleryEmptyState } from "../components/EmptyState.js";
 import { FilterBar, FilterChip, FilterSelect } from "../components/Filters.js";
 import { coverType } from "../components/GenerativeCover.js";
+import { PinMenuItem } from "../components/PrivatePins.js";
 import { SearchInput } from "../components/SearchInput.js";
 import { SegmentedControl } from "../components/SegmentedControl.js";
 import { Skeleton } from "../components/Skeleton.js";
@@ -61,6 +62,7 @@ function GalleryActions({
         </Button>
       )}
       <ActionMenu label={`More actions for ${galleryTitle(item)}`}>
+        <PinMenuItem id={item.id} />
         <ActionMenuItem
           href={item.url}
           target="_blank"

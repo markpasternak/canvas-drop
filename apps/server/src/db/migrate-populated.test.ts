@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig } from "@canvas-drop/shared";
@@ -23,29 +23,61 @@ import { resolveMigrationsDir } from "./migrations-dir.js";
  * migrates EMPTY DBs, so it can't catch this — here we migrate a real, populated,
  * pre-0011 database through the actual factory path.
  */
-interface JournalEntry {
-  idx: number;
-  tag: string;
-}
+import { beforePins, seedPrePinSqlite, subsetMigrationsBefore } from "./testing-upgrade.js";
 
-/** Build a temp migrations folder containing only the migrations BEFORE `cutoffTag`. */
-function subsetMigrationsBefore(cutoffPrefix: string, dialect: "sqlite" | "pg" = "sqlite"): string {
-  const src = resolveMigrationsDir(dialect);
-  const journal = JSON.parse(readFileSync(join(src, "meta", "_journal.json"), "utf8")) as {
-    version: string;
-    dialect: string;
-    entries: JournalEntry[];
-  };
-  // Keep only entries strictly BEFORE the cutoff (by journal order), so phase 1 lands
-  // exactly on the pre-cutoff schema and phase 2 applies the cutoff migration onward.
-  const cut = journal.entries.findIndex((e) => e.tag.startsWith(cutoffPrefix));
-  const kept = cut === -1 ? journal.entries : journal.entries.slice(0, cut);
-  const dest = mkdtempSync(join(tmpdir(), "cd-premig-"));
-  mkdirSync(join(dest, "meta"), { recursive: true });
-  for (const e of kept) copyFileSync(join(src, `${e.tag}.sql`), join(dest, `${e.tag}.sql`));
-  writeFileSync(join(dest, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: kept }));
-  return dest;
-}
+const verifyPins = `SELECT d.id as draft,a.role as permission,s.slug as alias,u.handle_hash as handle,p.position as position
+ FROM drafts d
+ JOIN canvas_allowlist a ON a.canvas_id=d.canvas_id
+ JOIN canvas_slug_aliases s ON s.canvas_id=d.canvas_id
+ JOIN upload_sessions u ON u.canvas_id=d.canvas_id
+ JOIN canvas_pins p ON p.canvas_id=d.canvas_id
+ WHERE d.canvas_id='prior'`;
+const insertPin =
+  "INSERT INTO canvas_pins (canvas_id,user_id,position) VALUES ('prior','old2','rank')";
+const saved = {
+  draft: "prior-draft",
+  permission: "editor",
+  alias: "old-name",
+  handle: "prior-handle",
+  position: "rank",
+};
+describe("0050 adds personal pins on a populated install", () => {
+  it("preserves drafts, grants, aliases and upload sessions on SQLite", () => {
+    const raw = new Database(":memory:");
+    try {
+      seedPrePinSqlite(raw);
+      expect(
+        raw.prepare("SELECT name FROM sqlite_master WHERE name='canvas_pins'").get(),
+      ).toBeUndefined();
+      migrateSqlite(drizzleSqlite(raw), { migrationsFolder: resolveMigrationsDir("sqlite") });
+      raw.exec(insertPin);
+      expect(raw.prepare(verifyPins).get()).toMatchObject(saved);
+      expect(() => raw.exec(insertPin)).toThrow();
+      expect(raw.pragma("foreign_key_check")).toEqual([]);
+    } finally {
+      raw.close();
+    }
+  });
+  it("preserves drafts, grants, aliases and upload sessions on Postgres", async () => {
+    const pre = subsetMigrationsBefore("0050", "pg");
+    const pg = new PGlite();
+    try {
+      const db = drizzlePglite(pg);
+      await migratePglite(db, { migrationsFolder: pre });
+      await pg.exec(beforePins);
+      expect((await pg.query("SELECT to_regclass('canvas_pins') as pins")).rows).toEqual([
+        { pins: null },
+      ]);
+      await migratePglite(db, { migrationsFolder: resolveMigrationsDir("pg") });
+      await pg.exec(insertPin);
+      expect((await pg.query(verifyPins)).rows[0]).toMatchObject(saved);
+      await expect(pg.exec(insertPin)).rejects.toThrow();
+    } finally {
+      await pg.close();
+      rmSync(pre, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("migrating a populated database (FK-on table-recreation regression)", () => {
   let dbFile: string;

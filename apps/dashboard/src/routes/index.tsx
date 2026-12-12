@@ -35,6 +35,7 @@ import {
 } from "../components/EmptyState.js";
 import { FilterBar, FilterChip, FilterSelect } from "../components/Filters.js";
 import { FinishStrip, pickFinishCanvas } from "../components/FinishStrip.js";
+import { PinMenuItem, PrivatePins } from "../components/PrivatePins.js";
 import { SearchInput } from "../components/SearchInput.js";
 import { SegmentedControl } from "../components/SegmentedControl.js";
 import { PageHeader } from "../components/Surface.js";
@@ -188,6 +189,7 @@ function ActiveRow({
             </Link>
           )}
           <ActionMenu label={`More actions for ${title}`}>
+            <PinMenuItem id={canvas.id} />
             {deployed && (
               <ActionMenuItem
                 icon={<Copy size={MENU_ICON_SIZE} aria-hidden />}
@@ -768,6 +770,7 @@ export default function CanvasList() {
         description="Pick up a draft or open something you've published."
       />
 
+      {!archivedView && <PrivatePins />}
       {/* Two-pane layout (U3): the library + an additive right rail. At `2xl` the rail
           is an inline sticky column (~340px) shown only when a canvas is focused;
           below `2xl` it becomes the slide-in DetailDrawer further down. When nothing

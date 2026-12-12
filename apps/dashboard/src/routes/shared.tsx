@@ -10,6 +10,7 @@ import { CanvasListRow } from "../components/CanvasListRow.js";
 import { EmptyState } from "../components/EmptyState.js";
 import { FilterSelect } from "../components/Filters.js";
 import { coverType } from "../components/GenerativeCover.js";
+import { PinMenuItem } from "../components/PrivatePins.js";
 import { SearchInput } from "../components/SearchInput.js";
 import { SegmentedControl } from "../components/SegmentedControl.js";
 import { Skeleton } from "../components/Skeleton.js";
@@ -50,6 +51,7 @@ function SharedActions({
 }) {
   return (
     <ActionMenu label={`More actions for ${sharedTitle(item)}`}>
+      <PinMenuItem id={item.id} />
       <ActionMenuItem
         href={item.url}
         target="_blank"

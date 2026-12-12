@@ -44,6 +44,7 @@ async function seed(db: DbClient, storage: ReturnType<typeof memStorage>) {
     apiKeyHash: "hash-abc",
     title: "Three.js demo",
   });
+  await canvasesRepository(db).addPin(user.id, canvas.id);
   const profile = await connectionsRepository(db).create({
     id: "conn-stock-data",
     key: "stocks",
@@ -158,6 +159,8 @@ describe("BACKUP_TABLE_ORDER", () => {
       ["canvas_allowlist", "canvases"],
       ["canvas_slug_aliases", "canvases"],
       ["canvas_slug_aliases", "users"],
+      ["canvas_pins", "users"],
+      ["canvas_pins", "canvases"],
       ["guest_invites", "canvases"],
       ["guest_sessions", "guest_invites"],
       ["versions", "canvases"],
@@ -210,6 +213,25 @@ describe("restore integrity guards", () => {
     await expectRestoreToThrow(dir, /missing db\/settings|corrupt/i);
   });
 
+  it("requires pins in current backups and accepts the pre-pin format", async () => {
+    const dir = await backupWith();
+    const metaPath = join(dir, "meta.json");
+    const meta = JSON.parse(await readFile(metaPath, "utf8"));
+    await rm(join(dir, "db", "canvas_pins.ndjson"));
+    await expectRestoreToThrow(dir, /missing db\/canvas_pins/);
+    delete meta.tableRows.canvas_pins;
+    await writeFile(metaPath, JSON.stringify(meta));
+    await expectRestoreToThrow(dir, /missing db\/canvas_pins/);
+    await writeFile(metaPath, JSON.stringify({ ...meta, formatVersion: 1 }));
+    const target = await makeTestDb("sqlite");
+    try {
+      const result = await restoreBackup({ client: target, storage: memStorage(), log }, dir);
+      expect(result.tableRows).toMatchObject({ canvases: 1, canvas_pins: 0 });
+    } finally {
+      await target.close();
+    }
+  });
+
   it("refuses a backup with a dropped blob (count/size mismatch vs meta)", async () => {
     const dir = await backupWith();
     await rm(join(dir, "blobs", "canvas"), { recursive: true, force: true }); // drop the seeded blobs
@@ -240,6 +262,7 @@ describe.each(DIALECTS)("backup/restore round-trip [%s]", (dialect) => {
     expect(meta.dialect).toBe(dialect);
     expect(meta.tableRows.users).toBe(1);
     expect(meta.tableRows.canvases).toBe(1);
+    expect(meta.tableRows.canvas_pins).toBe(1);
     expect(meta.tableRows.connection_profiles).toBe(1);
     expect(meta.tableRows.canvas_connections).toBe(1);
     expect(meta.tableRows.settings).toBe(1);

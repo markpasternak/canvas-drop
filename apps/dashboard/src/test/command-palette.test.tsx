@@ -12,6 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CommandPalette, fuzzyMatch, openCommandPalette } from "../components/CommandPalette.js";
 import { Dialog } from "../components/Dialog.js";
+import { PrivatePins } from "../components/PrivatePins.js";
 import { ToastProvider } from "../components/Toast.js";
 import { ThemeProvider } from "../lib/theme.js";
 
@@ -105,7 +106,11 @@ function stub(
  * dashboard route tree (no lazy chunks, no AppLayout), so navigation resolves
  * deterministically and there's no cross-test accumulation.
  */
-function renderPalette(protectedDialog = false) {
+function renderPalette(
+  protectedDialog = false,
+  pins = false,
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const rootRoute = createRootRoute({
     component: () => (
       <>
@@ -113,6 +118,7 @@ function renderPalette(protectedDialog = false) {
           Search workspace
         </button>
         <CommandPalette />
+        {pins && <PrivatePins />}
         {protectedDialog && (
           <Dialog open onClose={() => undefined} dismissable={false} title="Saving a copy">
             <p>Please wait for the copy to finish.</p>
@@ -133,7 +139,7 @@ function renderPalette(protectedDialog = false) {
     leaf("/new"),
     leaf("/canvases/$id"),
   ]);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: ["/"] }),
@@ -151,6 +157,38 @@ function renderPalette(protectedDialog = false) {
   return router;
 }
 
+it("orders and removes personal pins with the keyboard, then shows help when empty", async () => {
+  const user = userEvent.setup();
+  let rows = [canvas(), canvas({ title: "Beta", id: "c2", manage: false, relationship: "team" })];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/me") return Response.json({ id: "u1", email: "u@x" });
+      if (init?.method === "POST") {
+        const { id, action, accountId } = JSON.parse(String(init.body));
+        expect(accountId).toBe("u1");
+        rows = action === "unpin" ? rows.filter((row) => row.id !== id) : [...rows].reverse();
+      }
+      return Response.json({ accountId: "u1", canvases: rows });
+    }),
+  );
+  renderPalette(false, true);
+  const expand = await screen.findByRole("button", { name: "Organize pins" });
+  expand.focus();
+  await user.keyboard("{Enter}");
+  const down = screen.getByRole("button", { name: "Move Alpha canvas down" });
+  down.focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("Beta"));
+  expect(down).toHaveFocus();
+  for (const name of ["Unpin Beta", "Unpin Alpha canvas"]) {
+    const button = await screen.findByRole("button", { name });
+    button.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("button", { name })).toBeNull());
+  }
+  expect(screen.getByText(/Only you can see your pins/)).toBeVisible();
+});
 async function openPalette() {
   await userEvent.keyboard("{Meta>}k{/Meta}");
   return screen.findByRole("combobox");

@@ -15,6 +15,8 @@ import type { MinRole } from "../canvas/role.js";
  */
 export const TOOL_MIN_ROLE = {
   whoami: "any",
+  list_pins: "any",
+  update_pin: "any",
   search_canvases: "any",
   list_canvases: "any",
   list_shared_canvases: "any",

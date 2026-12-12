@@ -20,24 +20,13 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, type SearchCanvas } from "../lib/api.js";
 import { cn } from "../lib/cn.js";
 import { useMe } from "../lib/queries.js";
+import { relationshipLabel } from "../lib/relationship.js";
 import { useTheme } from "../lib/theme.js";
 import { useExitTransition } from "../lib/use-exit-transition.js";
 import { useModalLayer } from "../lib/use-modal-layer.js";
 import { CloneDialog } from "./CloneDialog.js";
 import { openShortcuts } from "./Shortcuts.js";
 
-export function relationshipLabel(item: SearchCanvas) {
-  return (
-    {
-      owner: "Owner",
-      editor: "Editor",
-      direct: "Shared directly",
-      team: "Via a team",
-      organization: "Whole org",
-      gallery: "Gallery",
-    }[item.relationship] + (item.requiresPassword ? " · Password" : "")
-  );
-}
 const OPEN_EVENT = "canvas-drop:command-search";
 export function openCommandPalette() {
   document.dispatchEvent(new Event(OPEN_EVENT));

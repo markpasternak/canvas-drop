@@ -400,6 +400,7 @@ export function canvasesRepository(client: DbClient) {
   const t = client.dialect === "sqlite" ? sqliteSchema.canvases : pgSchema.canvases;
   const versionsT = client.dialect === "sqlite" ? sqliteSchema.versions : pgSchema.versions;
   const usersT = client.dialect === "sqlite" ? sqliteSchema.users : pgSchema.users;
+  const pins = client.dialect === "sqlite" ? sqliteSchema.canvasPins : pgSchema.canvasPins;
   const allowlistT =
     client.dialect === "sqlite" ? sqliteSchema.canvasAllowlist : pgSchema.canvasAllowlist;
   const canvasTeamsT =
@@ -1342,6 +1343,51 @@ export function canvasesRepository(client: DbClient) {
       };
     },
 
+    async listPins(userId: string): Promise<{ canvasId: string; position: string }[]> {
+      return db
+        .select({ canvasId: pins.canvasId, position: pins.position })
+        .from(pins)
+        .where(eq(pins.userId, userId))
+        .orderBy(asc(pins.position), asc(pins.canvasId));
+    },
+    async addPin(userId: string, canvasId: string) {
+      await db.insert(pins).values({ userId, canvasId, position: uuidv7() }).onConflictDoNothing();
+    },
+    async removePin(userId: string, canvasId: string) {
+      await db.delete(pins).where(and(eq(pins.userId, userId), eq(pins.canvasId, canvasId)));
+    },
+    /** Swap only this user's two references. No title or thumbnail is stored. */
+    async swapPins(
+      userId: string,
+      a: { canvasId: string; position: string },
+      b: { canvasId: string; position: string },
+    ) {
+      const both = and(eq(pins.userId, userId), inArray(pins.canvasId, [a.canvasId, b.canvasId]));
+      const expected = and(
+        eq(pins.userId, userId),
+        or(
+          and(eq(pins.canvasId, a.canvasId), eq(pins.position, a.position)),
+          and(eq(pins.canvasId, b.canvasId), eq(pins.position, b.position)),
+        ),
+      );
+      await inTransaction(async (tx) => {
+        // Lock in a consistent order, then check the observed pair in a single
+        // statement. A concurrent unpin/reorder can't swap just one of the two.
+        if (client.dialect !== "sqlite")
+          await tx
+            .select({ id: pins.canvasId })
+            .from(pins)
+            .where(both)
+            .orderBy(asc(pins.canvasId))
+            .for("update");
+        await tx
+          .update(pins)
+          .set({
+            position: sql`case when ${pins.canvasId}=${a.canvasId} then ${b.position} else ${a.position} end`,
+          })
+          .where(and(both, sql`(select count(*) from ${pins} where ${expected})=2`));
+      });
+    },
     /** Filter one row per canvas before appending the deterministic page boundary.
      * A direct/team grant works at every rung. A whole-org link must be listed.
      * Gallery and editor status use the same predicates as their dedicated lists. */
@@ -1370,7 +1416,7 @@ export function canvasesRepository(client: DbClient) {
         notInArray(t.status, ["archived", "deleted"]),
         or(owner, editor, shared, gallery),
         searchTextPredicate(opts.q),
-        opts.ids ? inArray(t.id, opts.ids) : undefined,
+        opts.ids ? and(inArray(t.id, opts.ids), eq(t.status, "active")) : undefined,
       );
       type Row = {
         canvas: Canvas;

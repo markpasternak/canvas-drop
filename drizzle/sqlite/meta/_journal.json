@@ -351,6 +351,13 @@
       "when": 1793454396907,
       "tag": "0049_released-slugs",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1797073284345,
+      "tag": "0050_canvas-pins",
+      "breakpoints": true
     }
   ]
 }

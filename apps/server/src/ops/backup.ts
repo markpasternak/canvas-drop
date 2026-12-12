@@ -30,8 +30,8 @@ import { canvasesRepository } from "../db/repositories/canvases.js";
 import type { Logger } from "../log/logger.js";
 import type { StorageDriver } from "../storage/driver.js";
 
-/** Bumped only on a breaking change to the on-disk layout. Restore rejects other majors. */
-export const BACKUP_FORMAT_VERSION = 1;
+/** v2 requires canvas_pins. Older readers must reject it instead of silently losing pins. */
+export const BACKUP_FORMAT_VERSION = 2;
 
 /**
  * Restore (and dump) order: parents before children, so a row's foreign-key targets
@@ -61,6 +61,7 @@ export const BACKUP_TABLE_ORDER = [
   "canvas_connections",
   "canvas_allowlist",
   "canvas_slug_aliases",
+  "canvas_pins",
   "released_slugs",
   "canvas_teams",
   "guest_invites",
@@ -264,19 +265,23 @@ export async function restoreBackup(
   const { client, storage, log } = deps;
 
   const meta = JSON.parse(await readFile(join(srcDir, "meta.json"), "utf8")) as BackupMeta;
-  if (meta.formatVersion !== BACKUP_FORMAT_VERSION) {
+  const legacy =
+    meta.formatVersion === 1 && !!meta.tableRows && !Object.hasOwn(meta.tableRows, "canvas_pins");
+  if (!legacy && meta.formatVersion !== BACKUP_FORMAT_VERSION) {
     throw new Error(
-      `restore: unsupported backup format v${meta.formatVersion} (this build reads v${BACKUP_FORMAT_VERSION})`,
+      `restore: unsupported backup format v${meta.formatVersion} (this build reads v1 and v${BACKUP_FORMAT_VERSION})`,
     );
   }
 
+  const readRows = (name: string) =>
+    legacy && name === "canvas_pins" ? Promise.resolve([]) : readTableRows(srcDir, name);
   // --- Pre-flight: parse + count every table and verify against meta.json BEFORE any write.
   // Each file is validated here (JSON.parse throws on a garbled line) but the rows are NOT
   // retained — the write phase re-reads one table at a time, so restore's peak memory is bounded
   // to the largest single table instead of the whole database (matching createBackup's profile). ---
   const tableRows: Record<string, number> = {};
   for (const name of BACKUP_TABLE_ORDER) {
-    tableRows[name] = (await readTableRows(srcDir, name)).length;
+    tableRows[name] = (await readRows(name)).length;
   }
   const rowDrift = BACKUP_TABLE_ORDER.filter((n) => tableRows[n] !== (meta.tableRows?.[n] ?? 0));
   if (rowDrift.length > 0) {
@@ -339,7 +344,7 @@ export async function restoreBackup(
 
   await inTransaction(client, async (db) => {
     for (const name of BACKUP_TABLE_ORDER) {
-      await insertAll(db, requireTable(tables, name), await readTableRows(srcDir, name));
+      await insertAll(db, requireTable(tables, name), await readRows(name));
     }
   });
   // Rows restored from a backup taken before the publication token existed carry the

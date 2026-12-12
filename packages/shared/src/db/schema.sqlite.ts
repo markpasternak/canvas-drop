@@ -445,6 +445,24 @@ export const releasedSlugs = sqliteTable("released_slugs", {
   releasedAt: c.epochMs("released_at").notNull(),
 });
 
+export const canvasPins = sqliteTable(
+  "canvas_pins",
+  {
+    userId: c
+      .text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    canvasId: c
+      .text("canvas_id")
+      .notNull()
+      .references(() => canvases.id, { onDelete: "cascade" }),
+    position: c.text("position").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.canvasId] }),
+    index("canvas_pins_canvas_idx").on(t.canvasId),
+  ],
+);
 export const canvasAllowlist = sqliteTable(
   "canvas_allowlist",
   {

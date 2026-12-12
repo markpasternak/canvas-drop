@@ -38,6 +38,7 @@ import {
 import { OWNERSHIP_ERROR_STATUS, ownershipService } from "../canvas/ownership.js";
 import { hashPasswordMutation } from "../canvas/password.js";
 import { PEOPLE_ERROR_STATUS, type PeopleError, peopleService } from "../canvas/people-service.js";
+import { changePin, listPins, pinChange } from "../canvas/pins.js";
 import {
   accessRoleSchema,
   listedRole,
@@ -793,6 +794,28 @@ export function managementRoutes(deps: ManagementDeps) {
     return c.json({ id: grant.canvas.id });
   });
 
+  const pinScope = (c: Context<AppEnv>) => ({
+    viewerId: c.get("user").id,
+    viewerOrgIds: c.get("orgIds") ?? new Set<string>(),
+    tenancyActive: !!deps.config.org.name,
+  });
+  app.get("/pins", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ accountId: c.get("user").id, ...(await listPins(deps, pinScope(c))) });
+  });
+  app.post("/pins", sameOrigin, async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const q = pinChange
+      .extend({ accountId: z.string().optional() })
+      .safeParse(await c.req.json().catch(() => ({})));
+    if (!q.success) return c.json({ error: "invalid_pin" }, 400);
+    if (q.data.accountId && q.data.accountId !== c.get("user").id)
+      return c.json({ error: "account_changed" }, 409);
+    const result = await changePin(deps, pinScope(c), q.data);
+    return result
+      ? c.json({ accountId: c.get("user").id, ...result })
+      : c.json({ error: "not_found" }, 404);
+  });
   app.get("/search", async (c) => {
     c.header("Cache-Control", "private, no-store");
     const q = z.object(searchShape).safeParse({
