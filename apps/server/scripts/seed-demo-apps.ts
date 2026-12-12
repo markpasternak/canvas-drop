@@ -649,7 +649,13 @@ async function main() {
       discoverability: "listed",
       galleryListed: true,
       galleryTemplatable: app.templatable,
-      description: app.summary,
+      description: firstRun
+        ? app.title === "Pricing Calculator"
+          ? "Move the seats slider to see the monthly estimate change."
+          : app.title === "Service Status"
+            ? "Open the status board to check each example service."
+            : "Compare each metric with its quarterly target."
+        : app.summary,
       // Tag every demo app with a unique "showcase" tag (not in the seed-canvases
       // pool) so the landing gallery shot can isolate exactly these 12 real-cover
       // apps via ?tag=showcase — no generic seed canvases bleed into the frame.

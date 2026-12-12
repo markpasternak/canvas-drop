@@ -624,6 +624,19 @@ export function managementRoutes(deps: ManagementDeps) {
           owner: owner ? { id: owner.id, name: owner.name, email: owner.email } : null,
           role: listedRole(cv, actorId),
         }),
+        // Auto-generated slugs always have a 13-character random suffix. An
+        // exact, non-custom starter slug can only come from the dev fixture.
+        ...(deps.config.auth.mode === "dev" &&
+        !cv.slugCustom &&
+        v?.number === 1 &&
+        cv.createdAt === cv.updatedAt &&
+        Array.isArray(cv.tags) &&
+        cv.tags.includes("example") &&
+        ["pricing-calculator-example", "service-status-example", "kpi-scorecard-example"].includes(
+          cv.slug,
+        )
+          ? { starterExample: true }
+          : {}),
         // Trending views over the recent window (0 when the canvas has none).
         recentViews: recentViews.get(cv.id) ?? 0,
         lastDeploy: v

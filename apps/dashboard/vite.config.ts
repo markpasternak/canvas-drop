@@ -1,6 +1,7 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+import { loadConfig } from "../../packages/shared/src/config/env.js";
 
 // The dashboard SPA. In dev, Vite serves with HMR on :5173 and proxies the API,
 // auth, and Bearer-deploy paths to the Hono server (:3000). In prod, `vite build`
@@ -15,8 +16,48 @@ import { defineConfig } from "vite";
 const DASHBOARD_PORT = Number(process.env.CANVAS_DROP_DASHBOARD_PORT) || 5173;
 const API_TARGET = `http://localhost:${Number(process.env.CANVAS_DROP_PORT) || 3000}`;
 
+// Vite can be listening while the server is still migrating or the SDK is
+// still building. Only advertise URLs once all three services are ready.
+const readyAddresses: Plugin = {
+  name: "dev-ready-addresses",
+  apply: "serve",
+  configureServer(server) {
+    const config = loadConfig();
+    server.httpServer?.once("listening", async () => {
+      for (let attempt = 0; attempt < 90 && server.httpServer?.listening; attempt++) {
+        try {
+          const opts = { signal: AbortSignal.timeout(1500), redirect: "error" as const };
+          const health = await fetch(`${API_TARGET}/healthz`, opts);
+          if (health.ok && (await health.json()).status === "ok") {
+            const sdk = await fetch(`${API_TARGET}/sdk/v1.js`, { ...opts, method: "HEAD" });
+            if (sdk.ok && sdk.headers.get("content-type")?.includes("javascript")) {
+              const origin = new URL(config.baseUrl).origin;
+              const urls = [
+                `Dashboard  http://localhost:${DASHBOARD_PORT}`,
+                `Server     ${API_TARGET}`,
+                `Docs       ${API_TARGET}/docs`,
+                config.mcp.enabled ? `MCP        ${origin}/mcp` : "MCP        Disabled",
+              ];
+              if (origin !== API_TARGET)
+                urls.push(`Canvas links use ${origin}. Check CANVAS_DROP_BASE_URL for this port.`);
+              server.config.logger.info(`Canvas Drop ready\n${urls.join("\n")}`);
+              return;
+            }
+          }
+        } catch {
+          /* the backend can still be starting */
+        }
+        await new Promise((resolve) => setTimeout(resolve, 750));
+      }
+      if (server.httpServer?.listening)
+        server.config.logger.warn(
+          `Check ${API_TARGET}/healthz and /sdk/v1.js. The server or SDK is not ready.`,
+        );
+    });
+  },
+};
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), readyAddresses],
   build: {
     outDir: "dist",
     // Hashed filenames → immutable caching; index.html stays no-cache (U3).

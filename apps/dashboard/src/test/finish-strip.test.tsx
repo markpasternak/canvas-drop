@@ -149,6 +149,19 @@ afterEach(() => {
 });
 
 describe("U11 — sparse 'finish this' strip", () => {
+  it("shows a dev starter without asking the owner to finish sample work", async () => {
+    stub([canvas({ starterExample: true })]);
+    renderAt("/");
+    await screen.findByText("Example");
+    expect(findStrip()).toBeNull();
+  });
+  it("does not suppress a matching user title or tag", async () => {
+    stub([canvas({ title: "Pricing Calculator", tags: ["example"] })]);
+    renderAt("/");
+    expect(await screen.findByRole("region", { name: "Finish this canvas" })).toHaveTextContent(
+      "Pricing Calculator",
+    );
+  });
   it("appears for the most-recent draft with the publish next-step + Open draft action", async () => {
     stub([
       canvas({ id: "pub", slug: "pub", title: "Published one", updatedAt: 10 }),

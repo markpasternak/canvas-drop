@@ -220,6 +220,8 @@ export interface LastDeploy {
 }
 
 export type CanvasListItem = Canvas & {
+  /** Original untouched sample from a local development instance. */
+  starterExample?: boolean;
   lastDeploy: LastDeploy | null;
   /** Trending views over the recent window (plan 004) — drives the per-row number and
    *  the `popular` sort order. Always present on the list (0 when none in-window). */
