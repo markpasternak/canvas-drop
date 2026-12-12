@@ -868,6 +868,10 @@ function EditorWorkspace({ id }: { id: string }) {
     ) : null;
 
   const changePane = async (next: EditorPane) => {
+    if (next === "onpage" && mode === "onpage") {
+      setPane("onpage");
+      return;
+    }
     if (mode === "onpage" && !(await flush())) return;
     if (next === "preview") setPreviewVisible(true);
     if (next === "code" || next === "preview") setMode("code");
@@ -1004,11 +1008,17 @@ function EditorWorkspace({ id }: { id: string }) {
       >
         <PaneHeader
           title={
-            <span className="block whitespace-normal break-all font-mono">
+            <span title={selected ?? undefined} className="block truncate font-mono">
               {selected ?? "No file selected"}
             </span>
           }
-          description={editable ? "Autosaves to draft" : "Asset preview"}
+          description={
+            editable ? (
+              <span className="hidden sm:inline">Autosaves to draft</span>
+            ) : (
+              "Asset preview"
+            )
+          }
           actions={
             <>
               {selectedActions}

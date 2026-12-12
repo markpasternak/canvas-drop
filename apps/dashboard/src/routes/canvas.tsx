@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Badge, PublicationBadge, ScopeBadge } from "../components/Badge.js";
 import { Button } from "../components/Button.js";
 import { CanvasAudience } from "../components/CanvasAudience.js";
@@ -85,6 +85,10 @@ export default function CanvasLayout() {
         : files.data?.entry?.path === null
           ? undefined
           : canvas?.url;
+  const editing = pathname.endsWith("/editor");
+  const [detailFor, setDetailFor] = useState<string | null>(null);
+  const expanded = detailFor === id;
+  const detailsId = useId();
   const compact = /\/(editor|versions|usage)$/.test(pathname);
   const me = useMe().data;
   const unarchive = useUnarchiveCanvas(id);
@@ -178,8 +182,32 @@ export default function CanvasLayout() {
     ) : null;
 
   return (
-    <div className="space-y-4">
-      <nav className="flex items-center gap-1.5 text-sm text-subtle" aria-label="Breadcrumb">
+    <div className={editing ? "space-y-2 sm:space-y-4" : "space-y-4"}>
+      {editing && (
+        <div className="flex min-w-0 items-center gap-2 sm:hidden">
+          <Link
+            to="/canvases/$id"
+            params={{ id }}
+            className="inline-flex min-h-11 shrink-0 items-center text-sm text-accent"
+          >
+            Exit editor
+          </Link>
+          <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">{title}</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            onClick={() => setDetailFor(expanded ? null : id)}
+          >
+            Details
+          </Button>
+        </div>
+      )}
+      <nav
+        className={`${editing ? "hidden sm:flex" : "flex"} items-center gap-1.5 text-sm text-subtle`}
+        aria-label="Breadcrumb"
+      >
         <Link to="/" className="hover:text-fg">
           Your canvases
         </Link>
@@ -191,33 +219,34 @@ export default function CanvasLayout() {
         )}
       </nav>
 
-      <CanvasDetailChrome
-        id={id}
-        compact={compact}
-        title={title}
-        url={canvas?.status === "active" ? primaryUrl : undefined}
-        draft={isDraft}
-        audience={
-          canvas && <CanvasAudience canvas={canvas} orgs={me?.orgs} isGuest={me?.isGuest} />
-        }
-        isLoading={isLoading}
-        actions={actions}
-        badge={
-          canvas ? (
-            <span className="flex flex-wrap items-center gap-1.5">
-              <PublicationBadge state={canvas.publicationState} />
-              {/* Editing someone else's canvas (editor-roles plan, R15): say whose it is. */}
-              {canvas.role === "editor" && (
-                <Badge tone="accent">
-                  Editor · owned by {canvas.owner?.name || canvas.owner?.email || "someone else"}
-                </Badge>
-              )}
-              <ScopeBadge canvas={canvas} orgs={me?.orgs ?? []} />
-            </span>
-          ) : null
-        }
-      />
-
+      <div id={detailsId} className={editing && !expanded ? "hidden sm:block" : undefined}>
+        <CanvasDetailChrome
+          id={id}
+          compact={compact}
+          title={title}
+          url={canvas?.status === "active" ? primaryUrl : undefined}
+          draft={isDraft}
+          audience={
+            canvas && <CanvasAudience canvas={canvas} orgs={me?.orgs} isGuest={me?.isGuest} />
+          }
+          isLoading={isLoading}
+          actions={actions}
+          badge={
+            canvas ? (
+              <span className="flex flex-wrap items-center gap-1.5">
+                <PublicationBadge state={canvas.publicationState} />
+                {/* Editing someone else's canvas (editor-roles plan, R15): say whose it is. */}
+                {canvas.role === "editor" && (
+                  <Badge tone="accent">
+                    Editor · owned by {canvas.owner?.name || canvas.owner?.email || "someone else"}
+                  </Badge>
+                )}
+                <ScopeBadge canvas={canvas} orgs={me?.orgs ?? []} />
+              </span>
+            ) : null
+          }
+        />
+      </div>
       {isError && canvas && (
         <ReadError
           title="Couldn't refresh this canvas"

@@ -190,6 +190,34 @@ describe("Editor route", () => {
     expect(await screen.findByText("Not published yet")).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Open published file" })).not.toBeInTheDocument();
   });
+  it("keeps local edits and save controls when folding the editor header", async () => {
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/draft": () => json(draftView()),
+      "GET /api/canvases/c1/draft/file": () => new Response("<p>124</p>"),
+    });
+    renderEditor();
+    const editor = await screen.findByTestId("code-editor");
+    await waitFor(() => expect(editor).toHaveValue("<p>124</p>"));
+    fireEvent.change(editor, { target: { value: "<p>140</p>" } });
+    const details = screen.getByRole("button", { name: "Details" });
+    expect(details).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(details);
+    expect(details).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(details);
+    expect(editor).toHaveValue("<p>140</p>");
+    expect(screen.getByRole("link", { name: "Exit editor" })).toHaveAttribute(
+      "href",
+      "/canvases/c1",
+    );
+    expect(
+      within(screen.getByRole("group", { name: "Editor panes" })).getByRole("button", {
+        name: "Source",
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Review and publish" })).toBeEnabled();
+  });
+
   it("lists draft files and loads the selected file's content", async () => {
     mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),

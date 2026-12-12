@@ -155,6 +155,65 @@ async function samples(page, { dashboard, server }) {
   assert.notEqual(await estimate.textContent(), original);
 }
 
+async function editorWidths(page, run, example) {
+  const source = [
+    "<!doctype html>",
+    '<html lang="en">',
+    "<title>Workshop planner</title>",
+    "<h1>Workshop</h1>",
+    "<p>Capacity 124</p>",
+    "</html>",
+  ].join("\n");
+  const save = await page.request.put(
+    `${run.server}/api/canvases/${example.id}/draft/file?path=index.html`,
+    { headers: { Origin: run.server }, data: source },
+  );
+  assert.ok(save.ok());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${run.dashboard}/canvases/${example.id}/editor`);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Review and publish").waitFor();
+  const lines = page.locator(".cm-content .cm-line");
+  await lines.nth(4).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const pos = await lines.evaluateAll((items) =>
+    items.slice(0, 5).map((line) => {
+      const { top, bottom } = line.getBoundingClientRect();
+      return [Math.round(top), Math.round(bottom)];
+    }),
+  );
+  assert.equal(pos.length, 5);
+  assert.ok(
+    pos.every(([top, bottom]) => top >= 0 && bottom <= 844 && bottom > top),
+    JSON.stringify(pos),
+  );
+  assert.ok(await page.locator('span[title="index.html"]').first().isVisible());
+  console.log("Editor at 390 px, first five lines", pos);
+  for (const width of [320, 390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({
+      colorScheme: width % 3 === 0 ? "dark" : "light",
+      reducedMotion: "reduce",
+    });
+    if (width < 640) {
+      await button("Details").focus();
+      await page.keyboard.press("Enter");
+      await page.getByRole("navigation", { name: "Canvas sections" }).waitFor();
+      await page.keyboard.press("Enter");
+      assert.ok(await page.getByRole("link", { name: "Exit editor" }).isVisible());
+      await page
+        .getByRole("group", { name: "Editor panes" })
+        .getByRole("button", { name: "Files", exact: true })
+        .click();
+      await button("Source").click();
+    }
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      `editor overflow at ${width}`,
+    );
+    assert.ok(await button("Review and publish").isVisible());
+  }
+}
 async function sharePublished(page) {
   const review = page.getByRole("button", { name: "Review and publish" });
   await review.focus();
@@ -368,6 +427,7 @@ try {
     assert.ok(!(await list()).find((item) => item.id === example.id).starterExample);
     await importProjects(page, run);
     await sharePublished(page);
+    await editorWidths(page, run, example);
     await page.goto(`${run.dashboard}/new?method=upload`);
     const file = "estimate #1 + 20%.csv";
     await page
