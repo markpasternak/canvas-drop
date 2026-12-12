@@ -1,6 +1,6 @@
 # From first draft to a team tool
 
-12 December 2026 · Proposed · Six sequential PRs · One tracking issue on approval
+12 December 2026 · Approved · Six sequential PRs · [Tracking issue #166](https://github.com/markpasternak/canvas-drop/issues/166)
 
 ## The release test
 

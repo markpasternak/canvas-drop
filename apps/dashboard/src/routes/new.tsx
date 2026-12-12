@@ -196,6 +196,10 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     saveBeforeLeave: async () => completedRef.current,
   });
   useEffect(() => {
+    // Successful completion replaces the preparation dialog. Resolve pending navigation too.
+    if (completedRef.current && blocker.status === "blocked") blocker.reset?.();
+  }, [blocker]);
+  useEffect(() => {
     if (completedRef.current) return;
     writeCreateRecovery(accountId, {
       method,
@@ -282,7 +286,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     }
     setBusy(true);
     setError(null);
-    setProgress(0);
+    setProgress(Math.floor(((pendingRef.current?.next ?? 0) * 100) / files.length));
     try {
       if (!pendingRef.current) {
         const canvas = await api.createCanvas({
@@ -310,7 +314,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                 `${file.path} changed in the saved draft. Open it to compare before replacing anything.`,
               );
             pending.uncertain = false;
-            setProgress(Math.round(((pending.next + 1) / pending.files.length) * 100));
+            setProgress(Math.floor(((pending.next + 1) * 100) / pending.files.length));
             continue;
           }
         }
@@ -319,7 +323,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
           api.uploadDraftFile(pending.canvas.id, file.path, file.body, "none"),
         );
         pending.uncertain = false;
-        setProgress(Math.round(((pending.next + 1) / pending.files.length) * 100));
+        setProgress(Math.floor(((pending.next + 1) * 100) / pending.files.length));
       }
       const draft = await withCooldown(() => api.getDraft(pending.canvas.id));
       signal.throwIfAborted();
@@ -844,14 +848,13 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
         open={blocker.status === "blocked"}
         onClose={() => blocker.reset?.()}
         title="Leave this preparation?"
-        dismissable={!busy}
       >
         <p className="text-sm text-muted">
           Your title, HTML and selected files stay in this tab until you return. Passwords are
           cleared. Reloading or closing the tab loses this unsaved preparation.
         </p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" disabled={busy} onClick={() => blocker.reset?.()}>
+          <Button variant="secondary" onClick={() => blocker.reset?.()}>
             Keep preparing
           </Button>
           <Button

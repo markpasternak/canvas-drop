@@ -306,16 +306,34 @@ describe("draft-first creation and recovery", () => {
     ]);
     expect(calls.filter((c) => c.method !== "GET").map((c) => c.path)).toEqual(["/api/canvases"]);
   });
+  it("keeps the acknowledged percentage while resuming a partial upload", async () => {
+    mockFetch();
+    const throttle = new ApiError("rate_limited", "Too Many Requests", undefined, 429);
+    throttle.retryAfterSeconds = 60;
+    vi.spyOn(api, "uploadDraftFile").mockResolvedValueOnce(DRAFT).mockRejectedValueOnce(throttle);
+    vi.spyOn(api, "getDraft").mockRejectedValueOnce(throttle);
+    renderNew("/new?method=upload");
+    await screen.findByRole("button", { name: "Choose files" });
+    chooseFiles([new File(["html"], "index.html"), new File(["a"], "a.txt")]);
+    await userEvent.click(screen.getByRole("button", { name: "Create draft" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Pause upload" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Retry draft upload" }));
+    await screen.findByRole("button", { name: "Pause upload" });
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+  });
   it("allows pausing a rate-limited upload and keeps the saved count", async () => {
     mockFetch();
     const throttle = new ApiError("rate_limited", "Too Many Requests", undefined, 429);
     throttle.retryAfterSeconds = 60;
     const upload = vi.spyOn(api, "uploadDraftFile").mockRejectedValueOnce(throttle);
-    renderNew("/new?method=upload");
+    const { router } = renderNew("/new?method=upload");
     await screen.findByRole("button", { name: "Choose files" });
     chooseFiles([new File(["html"], "index.html")]);
     expect(screen.getByText(/^1 file ready/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Create draft" }));
+    await screen.findByRole("button", { name: "Pause upload" });
+    void router.navigate({ to: "/teams" });
+    await userEvent.click(await screen.findByRole("button", { name: "Keep preparing" }));
     await userEvent.click(await screen.findByRole("button", { name: "Pause upload" }));
     expect(await screen.findByText(/Confirmed 0 of 1/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Retry draft upload" })).toBeEnabled();

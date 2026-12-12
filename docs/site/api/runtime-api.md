@@ -309,7 +309,7 @@ open, the server closes it with one of these codes:
 |---|---|
 | `4403` | `realtime` is off. The server first sends `{"type":"error","code":"CAPABILITY_DISABLED","capability":"realtime"}`, then closes. Also used when realtime is switched off mid-session. |
 | `4429` | The canvas already has 30 open connections (`"connection limit"`). |
-| `4401` | Access was lost on revalidation: canvas gone, access removed, the canvas became a Public link (static-only), a password gate was set, or the user was deactivated. |
+| `4401` | Access was lost on revalidation: canvas gone, access removed, the viewer now relies on a public link alone, a password gate was set, or the user was deactivated. |
 | `1001` | Server shutdown. |
 
 Limits: 30 connections per canvas, 100 publishes per minute per connection, 16 KiB per

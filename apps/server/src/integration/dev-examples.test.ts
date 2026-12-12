@@ -11,18 +11,19 @@ it("seeds working examples just once, without changing settings or scheduling sc
   const dir = mkdtempSync(join(tmpdir(), "canvas-examples-"));
   const dbPath = join(dir, "test.db");
   const storage = join(dir, "storage");
-  const seed = () =>
+  const seed = (limits: Record<string, string> = {}) =>
     execFileSync(
       process.execPath,
       ["--import", "tsx", "scripts/seed-demo-apps.ts", "--first-run"],
       {
         cwd: new URL("../../", import.meta.url),
-        env: { CANVAS_DROP_SQLITE_PATH: dbPath, CANVAS_DROP_STORAGE_PATH: storage },
+        env: { ...limits, CANVAS_DROP_SQLITE_PATH: dbPath, CANVAS_DROP_STORAGE_PATH: storage },
         encoding: "utf8",
       },
     );
   try {
-    seed();
+    expect(seed({ CANVAS_DROP_MAX_FILE_BYTES: "1024" })).toContain("exceed configured limits");
+    expect(seed()).toContain("Seeded 3 working examples");
     expect(seed()).toContain("already populated");
     const db = new Database(dbPath, { readonly: true });
     try {

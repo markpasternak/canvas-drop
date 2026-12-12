@@ -585,6 +585,18 @@ async function main() {
     process.exit(1);
   }
 
+  const samples = firstRun
+    ? ["Pricing Calculator", "Service Status", "KPI Scorecard"].map((title) => {
+        const app = APPS.find((sample) => sample.title === title);
+        if (!app) throw new Error(`Missing starter example: ${title}`);
+        return app;
+      })
+    : [];
+  const budget = Math.min(config.deployLimits.maxFileBytes, config.deployLimits.maxCanvasBytes);
+  if (samples.some((app) => Buffer.byteLength(app.html) > budget)) {
+    process.stdout.write("Skipping starter examples that exceed configured limits.\n");
+    return;
+  }
   const dbClient = makeDb(config);
   await runMigrations(dbClient);
   const storage = makeStorage(config);
@@ -666,10 +678,12 @@ async function main() {
           name: "Alex (example)",
           isAdmin: false,
         });
-    for (const title of ["Pricing Calculator", "Service Status", "KPI Scorecard"]) {
-      const app = APPS.find((sample) => sample.title === title);
-      if (!app) throw new Error(`Missing starter example: ${title}`);
-      await seedOne(app, title === "KPI Scorecard" ? colleague : admin, `${kebab(title)}-example`);
+    for (const app of samples) {
+      await seedOne(
+        app,
+        app.title === "KPI Scorecard" ? colleague : admin,
+        `${kebab(app.title)}-example`,
+      );
     }
     process.stdout.write(`Seeded ${count} working examples. Open Pricing Calculator to try one.\n`);
     return;
