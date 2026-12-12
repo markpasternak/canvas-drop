@@ -8,11 +8,13 @@ import {
 } from "../lib/api.js";
 import { addPersonFeedback } from "../lib/invite-feedback.js";
 import { usePeopleSearch } from "../lib/queries.js";
+import { AccessCheck } from "./AccessCheck.js";
 import { ActionMenu, ActionMenuItem } from "./ActionMenu.js";
 import { ApiKeyReveal } from "./ApiKeyReveal.js";
 import { Badge } from "./Badge.js";
 import { Button } from "./Button.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { Dialog } from "./Dialog.js";
 import { NativeSelect } from "./NativeSelect.js";
 import { PeopleEmailCombobox } from "./PeopleEmailCombobox.js";
 import { ReadError } from "./ReadError.js";
@@ -89,6 +91,7 @@ function CanvasPeopleAccessList({
   const [keyPrompt, setKeyPrompt] = useState<string | null>(null);
   // Removal is confirmed first (it is destructive for the person on their next request).
   const [removing, setRemoving] = useState<AllowlistEntry | null>(null);
+  const [checking, setChecking] = useState<AllowlistEntry | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
@@ -481,6 +484,7 @@ function CanvasPeopleAccessList({
                 )}
                 {e.kind !== "owner" && (
                   <ActionMenu label={`Actions for ${entryLabel(e)}`}>
+                    <ActionMenuItem onSelect={() => setChecking(e)}>Check access</ActionMenuItem>
                     <ActionMenuItem danger onSelect={() => setRemoving(e)}>
                       Remove
                     </ActionMenuItem>
@@ -495,6 +499,11 @@ function CanvasPeopleAccessList({
         <p className="text-xs text-muted">No one else has direct access yet.</p>
       )}
 
+      {checking && (
+        <Dialog open title={`Access for ${entryLabel(checking)}`} onClose={() => setChecking(null)}>
+          <AccessCheck canvasId={canvasId} entry={checking} />
+        </Dialog>
+      )}
       <ConfirmDialog
         open={removing !== null}
         onClose={() => setRemoving(null)}
@@ -506,11 +515,7 @@ function CanvasPeopleAccessList({
         destructive
         loading={removeBusy}
       >
-        {removing?.kind === "team"
-          ? "The team's members lose the access this grant gave them on their next request. Their own grants, if any, stay."
-          : removing?.kind === "pending"
-            ? "The pending invite is cancelled; they get nothing when they sign in."
-            : "They lose access on their next request. Nothing they saved changes."}
+        {removing && <AccessCheck canvasId={canvasId} entry={removing} removing />}
       </ConfirmDialog>
 
       <ConfirmDialog

@@ -789,6 +789,44 @@ describe("share route", () => {
     expect(screen.queryByText(/custom, human-readable URL/i)).not.toBeInTheDocument();
   });
 
+  it("checks a listed grant again before removal and never sends an invitation", async () => {
+    const entry = {
+      id: "member:m",
+      userId: "m",
+      email: "a@example.com",
+      kind: "member",
+      role: "viewer",
+    };
+    let remaining = "allowed";
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () =>
+        json({ ...CANVAS, role: "owner", publicationState: "published", currentVersionId: "v1" }),
+      "GET /api/canvases/c1/allowlist": () => json({ entries: [entry] }),
+      "GET /api/canvases/c1/allowlist/explain": () =>
+        json({
+          access: "allowed",
+          checkedAt: 1,
+          status: "published",
+          password: true,
+          expiresAt: null,
+          role: "viewer",
+          paths: ["Direct grant"],
+          afterRemoval: remaining,
+        }),
+    });
+    renderShare();
+    const actions = await screen.findByRole("button", { name: "Actions for a@example.com" });
+    await userEvent.click(actions);
+    await userEvent.click(await screen.findByText("Check access"));
+    expect(await screen.findByText("Requires the canvas password.")).toBeVisible();
+    expect(screen.getByText(/After removal · Can open/)).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    remaining = "denied";
+    await userEvent.click(actions);
+    await userEvent.click(await screen.findByText("Remove"));
+    expect(await screen.findByText(/After removal · No access/)).toBeVisible();
+    expect(calls.filter((c) => c.method !== "GET")).toHaveLength(0);
+  });
   it("specific_people: shows the allowlist empty state and adds a member", async () => {
     const user = userEvent.setup();
     let added = false;

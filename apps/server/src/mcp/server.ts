@@ -17,6 +17,7 @@ import { memberPrincipal, resolvePublicLinkEnabled } from "../canvas/authorizati
 import { isCloneEligibleForMember } from "../canvas/clone-eligibility.js";
 import type { CloneService } from "../canvas/clone-service.js";
 import { rotateDeployKey } from "../canvas/deploy-key.js";
+import { explainAccess } from "../canvas/explain-access.js";
 import {
   configuredLinkPreview,
   type LinkPreviewDefault,
@@ -1792,6 +1793,33 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
       );
       if (!result.ok) return fail("not found");
       return ok({ people: result.people });
+    },
+  );
+
+  server.registerTool(
+    "explain_access",
+    {
+      description:
+        "Explain a current list_access entry and the effect of removing that grant. For a visible team, pass a memberId from its roster. Read only. No account search, invitation or impersonation.",
+      inputSchema: { id: z.string(), entryId: z.string(), memberId: z.string().optional() },
+    },
+    async ({ id, entryId, memberId }) => {
+      const gate = await requireRole("explain_access", id);
+      if ("error" in gate) return gate.error;
+      const answer = await explainAccess(
+        deps,
+        gate.canvas,
+        await people.list(gate.canvas),
+        {
+          id: caller.userId,
+          isAdmin: false,
+          orgIds: caller.orgIds,
+          tenancyActive: caller.tenancyActive,
+        },
+        entryId,
+        memberId,
+      );
+      return answer ? ok(answer) : fail("access entry not found");
     },
   );
 

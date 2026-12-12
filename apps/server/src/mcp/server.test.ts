@@ -3527,6 +3527,7 @@ describe.each(DIALECTS)(
       }),
       finalize_deploy: ({ id }) => ({ id, uploadId: "nope" }),
       search_people: ({ id }) => ({ context: "canvas", canvasId: id, q: "zz" }),
+      explain_access: ({ id }) => ({ id, entryId: "owner" }),
       list_access: ({ id }) => ({ id }),
       grant_access: ({ id }) => ({ id, email: "matrix-new@example.com" }),
       invite_to_canvas: ({ id }) => ({ id, email: "matrix-new2@example.com" }),

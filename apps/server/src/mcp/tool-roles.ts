@@ -52,6 +52,7 @@ export const TOOL_MIN_ROLE = {
   add_files: "editor",
   finalize_deploy: "editor",
   search_people: "editor",
+  explain_access: "editor",
   list_access: "editor",
   grant_access: "editor",
   invite_to_canvas: "editor",

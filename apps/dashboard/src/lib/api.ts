@@ -404,6 +404,29 @@ export interface TransferCandidate {
   email: string;
 }
 
+export interface AccessExplanation {
+  kind: AllowlistEntry["kind"];
+  checkedAt: number;
+  status: string;
+  role: "owner" | AccessRole;
+  access:
+    | "offline"
+    | "unavailable"
+    | "allowed"
+    | "public"
+    | "unknown"
+    | "expired"
+    | "denied"
+    | "pending"
+    | "legacy";
+  afterRemoval: AccessExplanation["access"] | null;
+  hidden: boolean;
+  afterPassword: boolean;
+  password: boolean;
+  expiresAt: number | null;
+  paths: string[];
+}
+
 export interface AllowlistView {
   entries: AllowlistEntry[];
   /** Owner-only: present when the caller owns the canvas. */
@@ -1542,6 +1565,11 @@ export const api = {
     request<Canvas>(`/api/canvases/${id}/preview/keep`, { method: "POST" }),
 
   // Access list (D4 `specific_people`, U4).
+  explainAccess: (id: string, entryId: string, memberId?: string) => {
+    const params = new URLSearchParams({ entryId });
+    if (memberId) params.set("memberId", memberId);
+    return request<AccessExplanation>(`/api/canvases/${id}/allowlist/explain?${params}`);
+  },
   listAllowlist: (id: string) => request<AllowlistView>(`/api/canvases/${id}/allowlist`),
   addAllowlistMember: (id: string, email: string, role?: AccessRole) =>
     request<AddMemberResult>(

@@ -25,6 +25,7 @@ import { memberPrincipal, resolvePublicLinkEnabled } from "../canvas/authorizati
 import { isCloneEligibleForMember } from "../canvas/clone-eligibility.js";
 import type { CloneService } from "../canvas/clone-service.js";
 import { rotateDeployKey } from "../canvas/deploy-key.js";
+import { type ExplainDeps, explainAccess } from "../canvas/explain-access.js";
 import { linkPreviewChoice } from "../canvas/link-preview.js";
 import { liveManifest, manifestFiles, rootEntry } from "../canvas/manifest.js";
 import {
@@ -93,8 +94,8 @@ import type { StorageDriver } from "../storage/driver.js";
 import { resolveTeamGrant } from "../teams/sharing.js";
 import { resolveHomeOrg } from "../tenancy/home-org.js";
 import { blobBodyLimit, deployBodyLimit, deployResponse } from "./deploy-common.js";
-
 export interface ManagementDeps extends PreviewHintDeps {
+  orgs?: ExplainDeps["orgs"];
   /** Teams store (plan 003 U4/U5) — the canvas→team grant flow on PATCH /:id/settings,
    *  the current-grants read on the owner canvas view, and Shared discovery. Optional:
    *  suites that don't exercise the team rung may omit it. */
@@ -107,6 +108,7 @@ export interface ManagementDeps extends PreviewHintDeps {
     | "isTeamMember"
     | "setCanvasTeams"
     | "listTeamIdsForCanvas"
+    | "listCanvasTeamGrantsForUser"
     | "listCanvasGrantsForUserTeams"
     | "teamMatch"
     | "listCanvasTeamGrants"
@@ -1021,6 +1023,27 @@ export function managementRoutes(deps: ManagementDeps) {
     err.code === "NOT_FOUND"
       ? c.json({ error: "not_found" }, 404)
       : c.json({ code: err.code, message: err.message }, PEOPLE_ERROR_STATUS[err.code]);
+
+  app.get("/:id/allowlist/explain", async (c) => {
+    const canvas = await managedCanvas(c);
+    if (!canvas) return c.json({ error: "not_found" }, 404);
+    const actor = {
+      id: c.get("user").id,
+      isAdmin: c.get("user").isAdmin,
+      orgIds: c.get("orgIds") ?? new Set<string>(),
+      tenancyActive: !!deps.config.org.name,
+    };
+    const result = await explainAccess(
+      deps,
+      canvas,
+      await people.list(canvas),
+      actor,
+      c.req.query("entryId") ?? "",
+      c.req.query("memberId"),
+    );
+    c.header("Cache-Control", "private, no-store");
+    return result ? c.json(result) : c.json({ error: "not_found" }, 404);
+  });
 
   /** The unified people list (owner, people, pending invitees, teams — with roles). */
   app.get("/:id/allowlist", async (c) => {

@@ -723,6 +723,7 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
   app.route(
     "/api/canvases",
     managementRoutes({
+      orgs,
       config: deps.config,
       drafts: deps.drafts,
       canvases: deps.canvases,
