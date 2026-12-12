@@ -18,6 +18,10 @@ import { ThemeProvider } from "../lib/theme.js";
 /** A canvas-list row as the API serializes it. */
 function canvas(over: Record<string, unknown> = {}) {
   return {
+    relationship: "owner",
+    manage: true,
+    canClone: true,
+    requiresPassword: false,
     id: "c1",
     slug: "s1",
     url: "http://x/c/s1",
@@ -299,6 +303,39 @@ describe("CommandPalette", () => {
     const option = await screen.findByRole("option", { name: /Reporting dashboard/ });
     await userEvent.click(option);
     await waitFor(() => expect(router.state.location.pathname).toBe("/canvases/jump1"));
+  });
+  it("opens a permitted viewer result with the keyboard and keeps team names private", async () => {
+    stub({
+      canvases: [
+        canvas({
+          title: "Workshop",
+          relationship: "team",
+          manage: false,
+          canClone: false,
+          requiresPassword: true,
+        }),
+      ],
+    });
+    const navigate = vi.spyOn(window, "open").mockImplementation(() => null);
+    try {
+      renderPalette();
+      const user = userEvent.setup();
+      await user.click(await screen.findByText("Search workspace"));
+      await user.type(await screen.findByRole("combobox"), "Workshop");
+      expect(
+        await screen.findByRole("option", { name: /Workshop.*Via a team.*Password/i }),
+      ).toBeVisible();
+      expect(screen.queryByText(/Make a copy/)).toBeNull();
+      await user.keyboard("{Enter}");
+      expect(navigate).toHaveBeenCalledWith("http://x/c/s1", "_blank", "noopener,noreferrer");
+      expect(
+        vi
+          .mocked(fetch)
+          .mock.calls.some(([url]) => String(url).startsWith("/api/canvases/search?")),
+      ).toBe(true);
+    } finally {
+      navigate.mockRestore();
+    }
   });
   it("finds a canvas beyond the first library page through server search, including description matches", async () => {
     stub({

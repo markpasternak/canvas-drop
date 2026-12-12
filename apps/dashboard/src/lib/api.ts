@@ -29,6 +29,16 @@ export type DesignSkin = "editorial" | "studio" | "workshop" | "canvas";
 
 export type LinkPreviewDefault = "off" | "title" | "cover";
 
+export interface SearchCanvas {
+  id: string;
+  slug: string;
+  title: string;
+  url: string;
+  relationship: "owner" | "editor" | "direct" | "team" | "organization" | "gallery";
+  manage: boolean;
+  canClone: boolean;
+  requiresPassword: boolean;
+}
 export interface Me {
   id: string;
   email: string;
@@ -1468,6 +1478,13 @@ export const api = {
    *  symmetric to {@link listGalleryFacets}. Owner-scoped server-side. */
   listCanvasTags: () => request<{ tags: string[] }>("/api/canvases/tags"),
 
+  searchCanvases: (q: string, offset: number, signal: AbortSignal) => {
+    const params = new URLSearchParams({ q, limit: "24", offset: String(offset) });
+    return request<{ canvases: SearchCanvas[]; offset: number; limit: number; total: number }>(
+      `/api/canvases/search?${params}`,
+      { signal, cache: "no-store" },
+    );
+  },
   /** Your canvases (plan 005): server-side filter/search/sort + offset paging.
    *  Empty/default params are omitted so a clean view has a bare URL. */
   listCanvases: (query: CanvasesQuery = {}) => {

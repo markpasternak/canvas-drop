@@ -45,6 +45,7 @@ import {
   type MinRole,
   resolveManagementGrant,
 } from "../canvas/role.js";
+import { searchCanvases, searchShape } from "../canvas/search.js";
 import { resolveSettingsUpdate } from "../canvas/settings-update.js";
 import { listSharedCanvases } from "../canvas/shared-list.js";
 import { resolveCreateSlug } from "../canvas/slug.js";
@@ -792,6 +793,26 @@ export function managementRoutes(deps: ManagementDeps) {
     return c.json({ id: grant.canvas.id });
   });
 
+  app.get("/search", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const q = z.object(searchShape).safeParse({
+      q: c.req.query("q"),
+      limit: c.req.query("limit") ? Number(c.req.query("limit")) : undefined,
+      offset: c.req.query("offset") ? Number(c.req.query("offset")) : undefined,
+    });
+    if (!q.success) return c.json({ error: "invalid_search" }, 400);
+    return c.json(
+      await searchCanvases(
+        deps,
+        {
+          viewerId: c.get("user").id,
+          viewerOrgIds: c.get("orgIds") ?? new Set<string>(),
+          tenancyActive: !!deps.config.org.name,
+        },
+        q.data,
+      ),
+    );
+  });
   async function sharedCanvasesResponse(c: Context<AppEnv>) {
     const user = c.get("user");
     const orgIds = c.get("orgIds") ?? new Set<string>();

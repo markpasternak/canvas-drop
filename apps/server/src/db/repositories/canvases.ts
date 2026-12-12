@@ -415,7 +415,7 @@ export function canvasesRepository(client: DbClient) {
     sql`case when ${t.updatedAt} >= ${now} then ${t.updatedAt} + 1 else ${now} end`;
 
   /**
-   * "Is `userId` an effective editor of this canvas row?" as ONE SQL predicate on `t`
+   * Grant predicates for discovery and editing. With editOnly they require an editor role
    * (editor-roles plan, KTD2/KTD4/KTD9): a direct member row with role editor, OR
    * membership of an editor-role team grant (personal team by membership alone; org
    * team only when its org is in the caller's LIVE org set — the same clause as
@@ -424,9 +424,9 @@ export function canvasesRepository(client: DbClient) {
    * when it has one. Shared by {@link listEditedCanvasIds} and the owned-or-edited list
    * so the two can never drift.
    */
-  const editedByPredicate = (userId: string, scope: EditorScope): SQL => {
+  const grantPredicates = (userId: string, scope: EditorScope, editOnly: boolean) => {
     const orgIds = [...scope.viewerOrgIds];
-    const directEditor = exists(
+    const direct = exists(
       db
         .select({ one: sql`1` })
         .from(allowlistT)
@@ -435,11 +435,11 @@ export function canvasesRepository(client: DbClient) {
             eq(allowlistT.canvasId, t.id),
             eq(allowlistT.principalKind, "member"),
             eq(allowlistT.userId, userId),
-            eq(allowlistT.role, "editor"),
+            editOnly ? eq(allowlistT.role, "editor") : undefined,
           ),
         ),
     );
-    const teamEditor = exists(
+    const team = exists(
       db
         .select({ one: sql`1` })
         .from(canvasTeamsT)
@@ -448,13 +448,18 @@ export function canvasesRepository(client: DbClient) {
         .where(
           and(
             eq(canvasTeamsT.canvasId, t.id),
-            eq(canvasTeamsT.role, "editor"),
+            editOnly ? eq(canvasTeamsT.role, "editor") : undefined,
             eq(teamMembersT.userId, userId),
             teamOrgClause(teamsT, orgIds),
           ),
         ),
     );
-    const grant = or(directEditor, teamEditor) as SQL;
+    return { direct, team };
+  };
+  const editedByPredicate = (userId: string, scope: EditorScope): SQL => {
+    const orgIds = [...scope.viewerOrgIds];
+    const { direct, team } = grantPredicates(userId, scope, true);
+    const grant = or(direct, team) as SQL;
     if (!scope.tenancyActive) return grant;
     // Active tenancy: a caller with NO live org (a guest) is never an editor; an
     // org-homed canvas requires the caller to be in that org.
@@ -1337,6 +1342,55 @@ export function canvasesRepository(client: DbClient) {
       };
     },
 
+    /** Filter one row per canvas before appending the deterministic page boundary.
+     * A direct/team grant works at every rung. A whole-org link must be listed.
+     * Gallery and editor status use the same predicates as their dedicated lists. */
+    async searchAccessible(
+      scope: SharedCanvasScope,
+      opts: { q?: string; limit: number; offset: number; now: number; ids?: string[] },
+    ) {
+      const me = scope.viewerId,
+        orgs = [...scope.viewerOrgIds];
+      const editor = editedByPredicate(me, scope);
+      const { direct, team } = grantPredicates(me, scope, false);
+      const whole = and(
+        eq(t.access, "whole_org"),
+        eq(t.discoverability, "listed"),
+        scope.tenancyActive ? inArray(t.orgId, orgs) : undefined,
+      );
+      const shared = and(
+        eq(t.status, "active"),
+        isNotNull(t.currentVersionId),
+        or(isNull(t.sharedExpiresAt), gt(t.sharedExpiresAt, opts.now)),
+        or(direct, team, whole),
+      );
+      const gallery = and(...galleryVisibilityFilters(opts.now, scope));
+      const owner = eq(t.ownerId, me);
+      const where = and(
+        notInArray(t.status, ["archived", "deleted"]),
+        or(owner, editor, shared, gallery),
+        searchTextPredicate(opts.q),
+        opts.ids ? inArray(t.id, opts.ids) : undefined,
+      );
+      type Row = {
+        canvas: Canvas;
+        relationship: "owner" | "editor" | "direct" | "team" | "organization" | "gallery";
+        template: number;
+      };
+      const items = (await db
+        .select({
+          canvas: t,
+          relationship: sql`case when ${owner} then 'owner' when ${editor} then 'editor' when ${direct} then 'direct' when ${team} then 'team' when ${whole} then 'organization' else 'gallery' end`,
+          template: sql`case when ${gallery} and ${eq(t.galleryTemplatable, true)} then 1 else 0 end`,
+        })
+        .from(t)
+        .where(where)
+        .orderBy(desc(t.updatedAt), desc(t.id))
+        .limit(opts.limit)
+        .offset(opts.offset)) as Row[];
+      const [countRow] = await db.select({ total: sql`count(*)` }).from(t).where(where);
+      return { items, total: Number(countRow.total) };
+    },
     /**
      * Ids of every non-deleted canvas the actor MANAGES — owned or effectively edited
      * (editor-roles plan, KTD9). The Shared list excludes these: an editor needs the

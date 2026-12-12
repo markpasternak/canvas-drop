@@ -42,6 +42,7 @@ import {
   type ManagementRole,
   OWNER_ONLY_ACTS,
 } from "../canvas/role.js";
+import { searchCanvases, searchShape } from "../canvas/search.js";
 import { resolveSettingsUpdate } from "../canvas/settings-update.js";
 import { listSharedCanvases } from "../canvas/shared-list.js";
 import { resolveCreateSlug } from "../canvas/slug.js";
@@ -510,12 +511,26 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     },
   );
 
-  // Agent-native parity note (plan 002 U7 decision): `list_canvases` is OWNER-scoped (your
-  // own canvases) and is unaffected by tenancy. The dashboard's new org-GALLERY browse
-  // (whole_org canvases of your org that you don't own) is intentionally NOT exposed over
-  // MCP in P1 — org-gallery-browse-over-MCP is an explicit Phase 2 deferral. An agent can
-  // still `clone_canvas` an org template by id (org-scoped above); only discovery-by-browse
-  // is deferred. This is the recorded choice, not an accidental "inherits for free" gap.
+  server.registerTool(
+    "search_canvases",
+    {
+      description:
+        "Find your own, edited, Shared and Gallery canvases. Filter by title, slug, description or tags before paging. Open viewer results via url. clone_canvas checks permission again.",
+      inputSchema: searchShape,
+    },
+    async (options) =>
+      ok(
+        await searchCanvases(
+          deps,
+          {
+            viewerId: caller.userId,
+            viewerOrgIds: caller.orgIds,
+            tenancyActive: caller.tenancyActive,
+          },
+          options,
+        ),
+      ),
+  );
   server.registerTool(
     "create_canvas",
     {

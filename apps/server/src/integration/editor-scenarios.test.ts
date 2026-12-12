@@ -603,6 +603,61 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     ).toBe(true);
     expect(await readLive()).toContain("Capacity 124");
   });
+  it("searches only the current account's visible results over HTTP and MCP", async () => {
+    client = await makeTestDb(dialect);
+    const org = await seedAcme(client);
+    const h = makeHarness(client, { config: editorConfig() });
+    const { canvasId: id } = await setupCanvas(h, [OWNER, EDITOR, MATE, NEWBIE]);
+    const search = async (email: string) =>
+      jsonOf<{ canvases: { id: string; relationship: string }[]; total: number }>(
+        await h.GET(email, "/api/canvases/search?q=roles&limit=1"),
+      );
+    expect((await search(NEWBIE)).total).toBe(0);
+    await grant(h, id, { email: MATE, role: "viewer" });
+    await grant(h, id, { email: EDITOR, role: "editor" });
+    expect(await search(OWNER)).toMatchObject({
+      canvases: [{ id, relationship: "owner", manage: true }],
+    });
+    expect(await search(EDITOR)).toMatchObject({
+      canvases: [{ id, relationship: "editor", manage: true }],
+    });
+    const agent = await connectMcp(h, {
+      userId: await userId(client, MATE),
+      orgIds: new Set([org]),
+      tenancyActive: true,
+    });
+    const run = async () =>
+      mcpPayload(
+        await agent.callTool({ name: "search_canvases", arguments: { q: "roles", limit: 1 } }),
+      );
+    try {
+      const hit = await search(MATE);
+      expect(hit).toMatchObject({
+        canvases: [{ id, relationship: "direct", manage: false, canClone: true }],
+        total: 1,
+      });
+      expect(await run()).toEqual(hit);
+      expect(
+        (
+          await h.SEND(OWNER, "PATCH", `/api/canvases/${id}/settings`, {
+            password: "workshop password",
+          })
+        ).ok,
+      ).toBe(true);
+      expect(await run()).toMatchObject({
+        canvases: [{ id, canClone: false, requiresPassword: true }],
+      });
+      const entry = await entryIdFor(h, id, MATE);
+      expect((await h.SEND(OWNER, "DELETE", `/api/canvases/${id}/allowlist/${entry}`)).ok).toBe(
+        true,
+      );
+      expect(await run()).toEqual(await search(MATE));
+      expect((await search(MATE)).total).toBe(0);
+    } finally {
+      await agent.close();
+    }
+  });
+
   it("publishes a file-only canvas and serves the exact encoded path in the captured access email", async () => {
     client = await makeTestDb(dialect);
     await seedAcme(client);

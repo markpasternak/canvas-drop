@@ -1,6 +1,6 @@
 import { pgSchema, sqliteSchema } from "@canvas-drop/shared/db";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DbClient } from "../factory.js";
 import { DIALECTS, makeTestDb } from "../testing.js";
 import { canvasesRepository } from "./canvases.js";
@@ -61,6 +61,79 @@ describe.each(DIALECTS)("gallery org-scope (plan 002 U5) [%s]", (dialect) => {
       b: new Set([orgB.id]),
     };
   }
+
+  it("uses two statements for an overlapping search page and applies tenancy before paging", async () => {
+    const { repo, orgCanvas, publicCanvas, a, b } = await seedOrgAndPublic();
+    const me = await seedUser(client, "maker"),
+      peer = await seedUser(client, "stranger");
+    const scope = { viewerId: me.id, viewerOrgIds: a, tenancyActive: true };
+    const options = { q: "workshop", now: NOW, limit: 2, offset: 0 };
+    for (const id of [orgCanvas, publicCanvas])
+      await repo.updateSettings(id, { title: "Workshop" });
+    const direct = await repo.addAllowlistEntry({
+      canvasId: orgCanvas,
+      userId: me.id,
+      principalKind: "member",
+      role: "editor",
+    });
+    const created = [];
+    for (let i = 0; i < 5; i++) {
+      const id = await seedListed(client, me.id, {
+        title: "Workshop",
+        access: "private",
+        galleryListed: false,
+      });
+      created.push(id);
+    }
+    const hidden = await seedListed(client, peer.id, {
+      title: "Workshop",
+      galleryListed: false,
+      access: "private",
+    });
+    await setTenancy(client, hidden, { orgId: [...b][0] });
+    const outsider = await seedListed(client, peer.id, { title: "Workshop", galleryListed: true });
+    await setTenancy(client, outsider, { orgId: [...b][0] });
+    const session = (
+      client.db as unknown as { session: { prepareQuery: (...args: unknown[]) => unknown } }
+    ).session;
+    const spy = vi.spyOn(session, "prepareQuery");
+    try {
+      const first = await repo.searchAccessible(scope, options);
+      expect(spy).toHaveBeenCalledTimes(2);
+      expect(first.total).toBe(7);
+      const all = [...first.items];
+      for (const offset of [2, 4, 6])
+        all.push(...(await repo.searchAccessible(scope, { ...options, offset })).items);
+      expect(new Set(all.map((row) => row.canvas.id))).toEqual(
+        new Set([...created, orgCanvas, publicCanvas]),
+      );
+      expect(all).toHaveLength(7);
+      expect(all.find((row) => row.canvas.id === orgCanvas)?.relationship).toBe("editor");
+      expect(all.find((row) => row.canvas.id === publicCanvas)).toMatchObject({
+        relationship: "gallery",
+        template: 1,
+      });
+      expect(
+        (await repo.searchAccessible(scope, { ...options, q: "public-tag" })).items.map(
+          (row) => row.canvas.id,
+        ),
+      ).toEqual([publicCanvas]);
+      // Losing the organization drops management. The direct grant still gives viewer access.
+      const downgraded = await repo.searchAccessible(
+        { ...scope, viewerOrgIds: new Set() },
+        { ...options, limit: 10 },
+      );
+      expect(downgraded.items.find((row) => row.canvas.id === orgCanvas)?.relationship).toBe(
+        "direct",
+      );
+      await repo.removeAllowlistEntry(orgCanvas, direct.id);
+      expect(
+        (await repo.searchAccessible({ ...scope, viewerOrgIds: new Set() }, options)).total,
+      ).toBe(6);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 
   it("active tenancy: a member of org A sees both the org template and the public one", async () => {
     const { repo, orgCanvas, publicCanvas, a } = await seedOrgAndPublic();
