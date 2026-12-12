@@ -17,7 +17,7 @@ export type AudienceCanvas = Pick<
 >;
 
 /** Keep the expiry sentence current even while the reader leaves this view open. */
-function useExpired(expiresAt: number | null) {
+export function useExpired(expiresAt: number | null) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (expiresAt === null || expiresAt <= Math.max(now, Date.now())) return;
@@ -37,12 +37,14 @@ export function CanvasAudience({
   orgs,
   isGuest,
   afterPublish = false,
+  onSharePage = false,
 }: {
   canvas: AudienceCanvas;
   orgs?: Array<{ id: string; name: string }>;
   isGuest?: boolean;
   /** Explain the prospective audience in publish review; omit the navigation away. */
   afterPublish?: boolean;
+  onSharePage?: boolean;
 }) {
   const expired = useExpired(canvas.sharedExpiresAt);
   const orgName = orgs?.find((org) => org.id === canvas.orgId)?.name;
@@ -72,7 +74,9 @@ export function CanvasAudience({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs leading-relaxed text-muted">
+    <div
+      className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 text-muted [overflow-wrap:anywhere] ${onSharePage ? "text-sm" : "text-xs leading-relaxed"}`}
+    >
       <p aria-live="polite">{audience}</p>
       {live && canvas.hasPassword && (
         <span className="inline-flex items-center gap-1">
@@ -87,7 +91,7 @@ export function CanvasAudience({
           </time>
         </span>
       )}
-      {live && !afterPublish && (
+      {live && !afterPublish && !onSharePage && (
         <Link
           to="/canvases/$id/share"
           params={{ id: canvas.id }}

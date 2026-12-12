@@ -38,7 +38,7 @@ and operator settings. Static canvas content belongs to its authors.
 
 ## U3 · Sharing and navigation
 
-- [ ] Put one audience explanation next to the verified link and handoff.
+- [x] Put one audience explanation next to the verified link and handoff.
   Keep password, expiry, destination and publication warnings visible. Group
   permission controls and explain roles where people choose them. Aim to fit
   email, role and Add in the first 390 × 844 viewport of a typical published

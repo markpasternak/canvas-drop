@@ -119,7 +119,7 @@ describe("share route", () => {
     const user = userEvent.setup();
     const input = await screen.findByLabelText("Person's email");
     await user.type(input, "first@example.com");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Add person" }));
     await user.clear(input);
     await user.type(input, "next@example.com");
     await user.keyboard("{Enter}");
@@ -128,7 +128,9 @@ describe("share route", () => {
       finish?.(json({ ok: true, status: "pending", emailDelivery: { status: "sent" } }));
       await pending;
     });
-    await vi.waitFor(() => expect(screen.getByRole("button", { name: "Add" })).toBeEnabled());
+    await vi.waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add person" })).toBeEnabled(),
+    );
     expect(input).toHaveValue("next@example.com");
   });
 
@@ -223,7 +225,7 @@ describe("share route", () => {
     const router = renderShare(qc);
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Person's email"), "pending-a@example.com");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Add person" }));
     await router.navigate({ to: "/canvases/$id/share", params: { id: "c2" } });
     await screen.findByText("editor-b@example.com");
     await user.type(screen.getByLabelText("Person's email"), "unfinished-b@example.com");
@@ -497,9 +499,7 @@ describe("share route", () => {
     // re-renders with the access ladder revealed in place (no navigation).
     expect(await screen.findByRole("radio", { name: /whole org/i })).toBeEnabled();
     expect(screen.queryByText(/sharing unlocks after you publish/i)).toBeNull();
-    expect(
-      screen.getByRole("heading", { name: "Sharing and permissions", level: 2 }),
-    ).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Who has access?", level: 2 })).toHaveFocus();
   });
 
   it("General access offers Restricted / Whole org / Public link; a legacy team rung reads as Restricted", async () => {
@@ -625,7 +625,7 @@ describe("share route", () => {
     expect(screen.getByRole("radio", { name: /whole org/i })).toBeEnabled();
   });
 
-  it("uses the direct-access hierarchy, keeps the header URL controls, and preserves the Protection anchor", async () => {
+  it("keeps one audience summary and one verified link beside the handoff and preserves Protection", async () => {
     mockFetch({
       "GET /api/canvases/c1": () =>
         json({ ...CANVAS, publicationState: "published", currentVersionId: "v1" }),
@@ -633,13 +633,15 @@ describe("share route", () => {
     renderShare();
 
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Sharing and permissions" }),
+      await screen.findByRole("heading", { level: 2, name: "Who has access?" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("Control who can open this canvas and what they can do."),
-    ).toBeVisible();
+    expect(screen.getByText("Restricted to people and teams with access")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Upload new version" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Share link" })).toBeNull();
-    expect(screen.getByRole("link", { name: CANVAS.url })).toHaveAttribute("href", CANVAS.url);
+    expect(await screen.findByRole("link", { name: CANVAS.url })).toHaveAttribute(
+      "href",
+      CANVAS.url,
+    );
     expect(screen.getByRole("button", { name: "Copy link" })).toBeEnabled();
     expect(document.getElementById("locks")).toHaveTextContent("Protection");
 
@@ -648,7 +650,7 @@ describe("share route", () => {
       .getAllByRole("heading", { level: 3 })
       .map((heading) => heading.textContent);
     expect(sectionNames).toEqual([
-      "People and teams with direct access",
+      "Give someone access",
       "General access",
       "Protection",
       "Gallery & templates",
@@ -692,14 +694,13 @@ describe("share route", () => {
     expect(peopleTab).toHaveAttribute("aria-selected", "true");
     const emailInput = screen.getByLabelText("Person's email");
     const personRole = screen.getByRole("combobox", { name: "Role for the person to add" });
-    const addButton = screen.getByRole("button", { name: "Add" });
+    const addButton = screen.getByRole("button", { name: "Add person" });
     expect(emailInput).toBeVisible();
     expect(emailInput).toHaveClass("h-10");
     expect(personRole).toHaveClass("h-10");
     expect(addButton).toHaveClass("h-10", "bg-accent");
-    expect(addButton.parentElement).toHaveClass("flex", "flex-col", "gap-1.5");
-    expect(addButton.parentElement?.querySelector('[aria-hidden="true"]')).toHaveTextContent(
-      "Action",
+    expect(personRole).toHaveAccessibleDescription(
+      /Viewers can open this canvas.*Editors can also change/,
     );
     expect(addButton).toBeDisabled();
     await user.type(emailInput, "madeleine.gedda@seenthis.se");
@@ -717,7 +718,7 @@ describe("share route", () => {
       screen.getByRole("combobox", { name: "Role for the team to add" }),
       "editor",
     );
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Add team" }));
     await vi.waitFor(() => {
       const post = calls.find(
         (call) => call.method === "POST" && call.url === "/api/canvases/c1/allowlist",
@@ -841,6 +842,104 @@ describe("share route", () => {
     expect(message.value).toContain(CANVAS.url);
     expect(calls.every((c) => c.method === "GET")).toBe(true);
   });
+  it.each(["disabled", "archived"])(
+    "offers no draft publishing actions for a %s project",
+    async (status) => {
+      mockFetch({
+        "GET /api/canvases/c1": () =>
+          json({ ...CANVAS, status, publicationState: status, currentVersionId: "v1" }),
+      });
+      renderShare();
+      expect(
+        await screen.findByText("Sharing is unavailable while this canvas is offline."),
+      ).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Review and publish" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+    },
+  );
+  it("uses the chosen published file for the visible link and handoff, even with a home page", async () => {
+    const live = { ...CANVAS, currentVersionId: "v1", publicationState: "published" };
+    const path = "sheet #1.csv";
+    const url = `${CANVAS.url}/sheet%20%231.csv`;
+    mockFetch({
+      "GET /api/canvases/c1": () => json(live),
+      "GET /api/canvases/c1/published-files": () =>
+        json({
+          version: 1,
+          files: [{ path, url }],
+          entry: { path: "index.html", reason: "index" },
+        }),
+      "GET /api/canvases/c1/allowlist": () => json({ entries: [] }),
+      "GET /api/canvases/c1/link-card": () =>
+        json({ ...live, versionId: "v1", source: "generic", image: "none" }),
+    });
+    const router = renderShare();
+    await screen.findByRole("button", { name: "Copy link" });
+    await act(() =>
+      router.navigate({ to: "/canvases/$id/share", params: { id: "c1" }, search: { file: path } }),
+    );
+    expect(await screen.findByRole("link", { name: url })).toHaveAttribute("href", url);
+    expect(await screen.findByRole("button", { name: "Copy message" })).toBeEnabled();
+    const message = screen.getByLabelText("Message to copy") as HTMLTextAreaElement;
+    expect(message.value.split("\n")[0]).toBe(url);
+    expect(screen.getByText(/Direct file links open/)).toBeVisible();
+    fireEvent.change(message, { target: { value: "Edited note" } });
+    await userEvent.click(screen.getByRole("button", { name: "Use home page" }));
+    await screen.findByRole("link", { name: CANVAS.url });
+    expect(message.value).toBe("Edited note");
+    expect(screen.queryByRole("button", { name: "Copy message" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Reset message" }));
+    expect(message.value.split("\n")[0]).toBe(CANVAS.url);
+  });
+  it("verifies numeric file names and blocks stale links after a teammate republishes", async () => {
+    const live = { ...CANVAS, currentVersionId: "v1", publicationState: "published" };
+    let versionId = "v1";
+    let respond!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      respond = resolve;
+    });
+    const files = [
+      { path: "123", url: `${CANVAS.url}/123` },
+      { path: "456", url: `${CANVAS.url}/456` },
+    ] as const;
+    mockFetch({
+      "GET /api/canvases/c1": () => json(live),
+      "GET /api/canvases/c1/published-files": () =>
+        json({ version: 1, files, entry: { path: null, reason: "none" } }),
+      "GET /api/canvases/c1/allowlist": () => json({ entries: [] }),
+      "GET /api/canvases/c1/link-card": async () => {
+        if (versionId === "v2") await waiting;
+        return json({ ...live, files, versionId, source: "generic", image: "none" });
+      },
+    });
+    const user = userEvent.setup();
+    renderShare();
+    const file = await screen.findByRole("combobox", { name: "File to share" });
+    expect(screen.queryByRole("button", { name: "Copy message" })).toBeNull();
+    await user.selectOptions(file, files[0].url);
+    expect(await screen.findByRole("link", { name: files[0].url })).toHaveAttribute(
+      "href",
+      files[0].url,
+    );
+    expect(await screen.findByRole("button", { name: "Copy message" })).toBeEnabled();
+    await user.type(screen.getByLabelText("Person's email"), "reviewer@example.com");
+    expect(screen.getByRole("button", { name: "Add person" })).toBeEnabled();
+    versionId = "v2";
+    await user.selectOptions(file, files[1].url);
+    expect(await screen.findByText("Checking the file link…")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Copy message" })).toBeNull();
+    expect(screen.queryByRole("link", { name: files[1].url })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Prepare a handoff" }));
+    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add person" })).toBeDisabled();
+    respond();
+    expect(await screen.findByText(/This canvas changed/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+    versionId = "v1";
+    await user.click(screen.getByRole("button", { name: "Refresh sharing" }));
+    expect(await screen.findByRole("link", { name: files[1].url })).toBeVisible();
+    expect(screen.getByLabelText("Person's email")).toHaveValue("reviewer@example.com");
+  });
   it("keeps a failed file-only lookup out of the copy and invitation controls and supports retry", async () => {
     let fail = true;
     const calls = mockFetch({
@@ -953,7 +1052,7 @@ describe("share route", () => {
 
     expect(await screen.findByText(/no one else has direct access yet/i)).toBeInTheDocument();
     await user.type(await screen.findByLabelText(/person's email/i), "colleague@example.com");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Add person" }));
     expect(await screen.findByText("colleague@example.com")).toBeInTheDocument();
   });
 
@@ -992,7 +1091,7 @@ describe("share route", () => {
 
     await user.type(await screen.findByLabelText(/person's email/i), "newbie@example.com");
     expect(screen.queryByRole("button", { name: "Invite" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Add person" }));
     expect(await screen.findByText("Access pending until sign-in. Email sent")).toBeInTheDocument();
     expect(await screen.findByText("newbie@example.com")).toBeInTheDocument();
     expect(screen.getByText(/pending sign-in/i)).toBeInTheDocument();
@@ -1844,7 +1943,7 @@ describe("share route — roles and ownership (editor-roles plan U6)", () => {
       screen.getByRole("combobox", { name: "Role for the person to add" }),
       "editor",
     );
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Add person" }));
     await vi.waitFor(() => {
       const post = calls.find((c) => c.method === "POST" && c.url === "/api/canvases/c1/allowlist");
       expect(post?.body).toContain('"role":"editor"');

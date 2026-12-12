@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { cn } from "../lib/cn.js";
 import type { Size as ControlSize, Variant } from "./variants.js";
 
@@ -6,6 +6,7 @@ import type { Size as ControlSize, Variant } from "./variants.js";
 type Size = Extract<ControlSize, "sm" | "md">;
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  ref?: Ref<HTMLButtonElement>;
   variant?: Variant;
   size?: Size;
   loading?: boolean;

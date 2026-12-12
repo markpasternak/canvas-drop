@@ -62,56 +62,59 @@ export function CanvasDetailChrome({
             </div>
           )}
 
-          <div
-            className={
-              compact ? "flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1" : "space-y-2"
-            }
-          >
-            {isLoading ? (
-              <Skeleton className="h-5 w-72" />
-            ) : draft ? (
-              // A draft has no reachable page — don't dangle the public URL as if it's
-              // live. State the lifecycle plainly; the header actions (Open draft /
-              // Publish) carry the way forward.
-              <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
-                <Circle size={9} weight="fill" className="text-warning" aria-hidden />
-                <span className="font-medium text-fg">Draft</span>
-                <span aria-hidden>·</span>
-                <span>
-                  {compact ? "not published" : "not live yet — publish to make the URL reachable"}
-                </span>
-              </p>
-            ) : !url ? null : (
-              <div className="flex min-w-0 max-w-full items-center gap-1.5">
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="min-w-0 truncate rounded-md font-mono text-xs text-accent hover:underline"
-                >
-                  {url}
-                </a>
-                <CopyButton
-                  value={url}
-                  label="Copy link"
-                  toastMessage="Link copied"
-                  className="h-8 shrink-0 whitespace-nowrap px-2"
-                />
-                <IconLink href={url} target="_blank" rel="noreferrer" label="Open live canvas">
-                  <ArrowSquareOut size={15} weight="bold" aria-hidden />
-                </IconLink>
-              </div>
-            )}
-            {!isLoading && !draft && audience}
-          </div>
+          {(isLoading || draft || url || audience) && (
+            <div
+              className={
+                compact ? "flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1" : "space-y-2"
+              }
+            >
+              {isLoading ? (
+                <Skeleton className="h-5 w-72 max-w-full" />
+              ) : draft ? (
+                // A draft has no reachable page — don't dangle the public URL as if it's
+                // live. State the lifecycle plainly; the header actions (Open draft /
+                // Publish) carry the way forward.
+                <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
+                  <Circle size={9} weight="fill" className="text-warning" aria-hidden />
+                  <span className="font-medium text-fg">Draft</span>
+                  <span aria-hidden>·</span>
+                  <span>
+                    {compact ? "not published" : "not live yet — publish to make the URL reachable"}
+                  </span>
+                </p>
+              ) : !url ? null : (
+                <div className="flex min-w-0 max-w-full items-center gap-1.5">
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-w-0 truncate rounded-md font-mono text-xs text-accent hover:underline"
+                  >
+                    {url}
+                  </a>
+                  <CopyButton
+                    value={url}
+                    label="Copy link"
+                    toastMessage="Link copied"
+                    className="h-8 shrink-0 whitespace-nowrap px-2"
+                  />
+                  <IconLink href={url} target="_blank" rel="noreferrer" label="Open live canvas">
+                    <ArrowSquareOut size={15} weight="bold" aria-hidden />
+                  </IconLink>
+                </div>
+              )}
+              {!isLoading && !draft && audience}
+            </div>
+          )}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
 
       <TabNav
+        phoneLimit={4}
         items={TABS.map((tab) => ({ ...tab, params: { id } }))}
         aria-label="Canvas sections"
-        className="mt-4 border-b border-border"
+        className="mt-3 border-b border-border"
       />
     </header>
   );

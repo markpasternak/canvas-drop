@@ -231,7 +231,7 @@ async function journey(browser, upgrade) {
             r.request().method() === "POST" &&
             new URL(r.url()).pathname === `/api/canvases/${id}/allowlist`,
         );
-        await share.getByRole("button", { name: "Add", exact: true }).click();
+        await share.getByRole("button", { name: "Add person", exact: true }).click();
         assert.ok((await saved).ok());
       } finally {
         await share.close();

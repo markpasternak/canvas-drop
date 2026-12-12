@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "../lib/cn.js";
+import { Button } from "./Button.js";
 import { useToast } from "./Toast.js";
 
 /** Copy-to-clipboard affordance with confirmation (§6.9.7). Announces via the
@@ -12,9 +13,11 @@ export function CopyButton({
   className,
   toastMessage = "Copied to clipboard",
   onCopyFinished,
+  primary,
   ref,
 }: {
   value: string;
+  primary?: boolean;
   label?: string;
   ariaLabel?: string;
   className?: string;
@@ -54,6 +57,13 @@ export function CopyButton({
     }
   }
 
+  if (primary) {
+    return (
+      <Button ref={ref} onClick={copy} aria-label={ariaLabel} className={className}>
+        {done ? "Copied" : label}
+      </Button>
+    );
+  }
   return (
     <button
       ref={ref}
