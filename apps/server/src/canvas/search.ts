@@ -38,6 +38,7 @@ export async function searchMatches(
   deps: Deps,
   scope: SharedCanvasScope,
   options: {
+    workspace?: boolean;
     withView?: boolean;
     activeOnly?: boolean;
     q?: string;

@@ -4246,6 +4246,50 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
     });
     expect(isError(await run("rollback_canvas", next))).toBe(true);
   });
+  it("resumes managed drafts without creating new ones or leaking private paths to viewers", async () => {
+    const { call, id, run, repo } = await setup();
+    const resume = async () =>
+      payload(await call("choose_canvas", { intent: "workspace" })).canvases[0];
+    expect((await resume()).progress).toBeNull();
+    expect(await draftsRepository(client).getByCanvas(id)).toBeFalsy();
+    await run("deploy_canvas", { files: starter });
+    const second = payload(
+      await call("create_canvas", {
+        title: "New project",
+        slug: "new-project",
+        includeDeployKey: false,
+      }),
+    );
+    await call("deploy_canvas", { id: second.id, files: starter });
+    await run("write_draft_file", { path: "private-budget.txt", content: "Private draft" });
+    await run("update_pin", { action: "pin" });
+    expect(await resume()).toMatchObject({
+      id,
+      pinned: true,
+      progress: {
+        changed: 1,
+        stale: false,
+        recent: [{ path: "private-budget.txt", kind: "added" }],
+      },
+    });
+    const viewer = await seedUser(client, "viewer-progress@example.com");
+    await repo.addAllowlistEntry({ canvasId: id, principalKind: "member", userId: viewer });
+    const other = await connect(client, { userId: viewer }, false, config);
+    await repo.addAllowlistEntry({ canvasId: second.id, principalKind: "member", userId: viewer });
+    const order = payload(
+      await other.callTool({ name: "choose_canvas", arguments: { intent: "workspace" } }),
+    );
+    expect(order.canvases.map((row: { id: string }) => row.id)).toEqual([second.id, id]);
+    const result = await other.callTool({
+      name: "choose_canvas",
+      arguments: { id, intent: "workspace" },
+    });
+    expect(payload(result).canvases[0]).not.toHaveProperty("progress");
+    expect(JSON.stringify(result)).not.toContain("private-budget");
+    expect(isError(await other.callTool({ name: "get_canvas_usage", arguments: { id } }))).toBe(
+      true,
+    );
+  });
   it("only exposes live opt-in views and rechecks every read after revocation, publication and withdrawal", async () => {
     const { run, id, repo, storage, call } = await setup();
     const viewer = await seedUser(client, "reader@example.com");

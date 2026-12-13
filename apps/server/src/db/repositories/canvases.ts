@@ -1483,6 +1483,7 @@ export function canvasesRepository(client: DbClient) {
         now: number;
         ids?: string[];
         activeOnly?: boolean;
+        workspace?: boolean;
         withView?: boolean;
       },
     ) {
@@ -1535,6 +1536,11 @@ export function canvasesRepository(client: DbClient) {
         eq(t.id, versionsT.canvasId),
         eq(versionsT.status, "ready"),
       );
+      // Only a manager's results may reflect draft activity. Keep viewer ordering public.
+      const lastEdit = sql`(select ${draftsT.updatedAt} from ${draftsT} where ${draftsT.canvasId}=${t.id})`;
+      const byActivity = opts.workspace
+        ? sql`case when (${owner} or ${editor}) and ${lastEdit} > ${t.updatedAt} then ${lastEdit} else ${t.updatedAt} end`
+        : t.updatedAt;
       const items = (await db
         .select({
           canvas: t,
@@ -1548,7 +1554,7 @@ export function canvasesRepository(client: DbClient) {
         .from(t)
         .leftJoin(versionsT, liveJoin)
         .where(where)
-        .orderBy(desc(t.updatedAt), desc(t.id))
+        .orderBy(desc(byActivity), desc(t.id))
         .limit(opts.limit)
         .offset(opts.offset)) as Row[];
       const countQuery = db.select({ total: sql`count(*)` }).from(t);

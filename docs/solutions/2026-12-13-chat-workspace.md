@@ -23,3 +23,7 @@ Position the mark inside the image wrapper, independent of scrolling and host sc
 ## Recover an earlier release
 
 Version numbers may be reused. Pair a release number with its immutable ID. Carry the publication token and a digest of explicit grants and settings through confirmation. Recheck these preconditions in the existing conditional activation instead of trusting an old list. The one-file path uses the existing draft hash guard.
+
+## Resume work and check usage
+
+Use draft timestamps for recency only for managers. Never create drafts on passive reads. Reuse existing draft projections and event buckets. Drop both partial days before period comparisons and label creation times separately from activation.

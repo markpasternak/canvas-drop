@@ -59,6 +59,7 @@ export function registerChat(
         q,
         limit: page,
         activeOnly: true,
+        workspace: intent === "workspace" && !ids,
         offset: ids ? 0 : offset,
       });
       if (target && !items.length) return fail("canvas not found");
@@ -84,6 +85,17 @@ export function registerChat(
           }
           const dashboard = new URL(`/canvases/${encodeURIComponent(c.id)}`, deps.config.baseUrl)
             .href;
+          const progress =
+            card.manage && intent === "workspace" ? await deps.drafts.progress(c) : undefined;
+          if (progress) {
+            const latest = await requireRole("get_draft", c.id);
+            if (
+              "error" in latest ||
+              latest.canvas.publicationToken !== c.publicationToken ||
+              latest.canvas.status !== "active"
+            )
+              return null;
+          }
           return {
             id: c.id,
             title: card.title,
@@ -101,6 +113,7 @@ export function registerChat(
               ? {
                   access: accessModeOf(c.access),
                   dashboard,
+                  ...(intent === "workspace" ? { progress } : {}),
                   orgId: c.orgId,
                   fallback:
                     dashboard +
@@ -111,6 +124,8 @@ export function registerChat(
                       assets: "/editor",
                       preview: "/editor",
                       versions: "/versions",
+                      workspace: "/editor",
+                      usage: "/usage",
                       inspect: "",
                     }[intent] +
                     (path && intent !== "inspect" ? `?file=${encodeURIComponent(path)}` : ""),
@@ -123,10 +138,12 @@ export function registerChat(
           };
         }),
       );
+      if (canvases.some((c) => !c))
+        return fail("Access or publication changed. Refresh your workspace.");
       const data: z.infer<typeof chooserOutput> = {
         view: "choose",
         exact: !!(target && (!files || path)),
-        canvases,
+        canvases: canvases.filter((c) => c !== null),
         intent,
         offset,
         total: pins?.length ?? total,

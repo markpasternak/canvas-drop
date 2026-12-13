@@ -5,6 +5,7 @@ import { review } from "./review.mjs";
 import { share } from "./share.mjs";
 import { versions } from "./versions.mjs";
 import { renderView } from "./views.mjs";
+import { usage, workspace } from "./workspace.mjs";
 
 export const app = new App({ name: "Canvas Drop", version: "1.0.0" }, {});
 export const main = document.querySelector("main");
@@ -58,6 +59,8 @@ export async function freshCanvas(c) {
   return next;
 }
 const panels = {
+  usage: ["Usage", usage],
+  workspace: ["Resume work", workspace],
   versions: ["Versions", versions],
   preview: ["Preview", preview],
   assets: ["Assets", assets],
@@ -224,7 +227,9 @@ async function selected(fresh, intent, current) {
   );
 }
 function picker(data, meta) {
-  const { intent, canvases, files, offset } = data;
+  const { canvases, files, offset } = data;
+  const projectOnly = ["workspace", "usage", "versions", "preview"].includes(data.intent);
+  const intent = projectOnly && files ? "inspect" : data.intent;
   const c = canvases[0];
   if (!app.getHostCapabilities()?.serverTools) {
     main.append(el("h1", "", "Include a reference in your reply"));
@@ -275,6 +280,11 @@ function picker(data, meta) {
           : "Choose a canvas",
     ),
   );
+  if (!files) {
+    if (intent === "workspace")
+      bar.replaceChildren(el("h1", "grow", "Resume work"), button("All canvases", choose({})));
+    else bar.append(button("Resume work", choose({ intent: "workspace" })));
+  }
   if (files && c?.manage) bar.append(button("Project", choose({ id: c.id, intent })));
   main.append(bar);
   if (files) {
@@ -340,6 +350,24 @@ function picker(data, meta) {
       el("small", "", [item.workspace, item.role, item.access].filter(Boolean).join(" · ")),
       el("small", "", `/${item.slug} · ${new Date(item.updatedAt).toLocaleDateString()}`),
     );
+    if (intent === "workspace" && item.manage) {
+      const p = item.progress;
+      details.prepend(el("small", "", item.pinned ? "Pinned" : ""));
+      details.append(
+        el(
+          "small",
+          p?.changed ? "pending" : "",
+          p === null
+            ? "No draft"
+            : !p
+              ? "Open to check changes"
+              : (p.stale ? "Live changed · " : "") +
+                (p.changed
+                  ? `${p.changed} changed · ${new Date(p.updatedAt).toLocaleDateString()}`
+                  : "No file changes"),
+        ),
+      );
+    }
     const pick = button(
       cover(item, meta?.covers?.[item.id]),
       () => select(item, intent),
@@ -347,7 +375,13 @@ function picker(data, meta) {
     );
     pick.append(details);
     const row = el("div", "bar result", pick);
-    if (item.manage) row.append(button("Files", choose({ intent, id: item.id, files: true })));
+    if (item.manage)
+      row.append(
+        button(
+          "Files",
+          choose({ intent: projectOnly ? "inspect" : intent, id: item.id, files: true }),
+        ),
+      );
     else if (item.url) row.append(link("Open", item.url));
     main.append(row);
   }
