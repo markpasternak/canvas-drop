@@ -5,7 +5,7 @@ import {
   pgSchema,
   sqliteSchema,
 } from "@canvas-drop/shared/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, exists, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import type { DbClient } from "../factory.js";
 
@@ -28,6 +28,39 @@ export function draftsRepository(client: DbClient) {
   const t = client.dialect === "sqlite" ? sqliteSchema.drafts : pgSchema.drafts;
 
   return {
+    /** Reconcile a one-file release only while both the draft and live pointer
+     * still match. An unrelated save retries. A newer release wins. */
+    async reconcile(
+      canvasId: string,
+      versionId: string,
+      manifest: Manifest,
+      revision: number,
+      dirty: boolean,
+    ) {
+      const canvases = client.dialect === "sqlite" ? sqliteSchema.canvases : pgSchema.canvases;
+      const rows = await db
+        .update(t)
+        .set({
+          manifest,
+          stale: dirty,
+          updatedAt: nextStamp(revision),
+          ...(!dirty ? { baseVersionId: versionId } : {}),
+        })
+        .where(
+          and(
+            eq(t.canvasId, canvasId),
+            eq(t.updatedAt, revision),
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(canvases)
+                .where(and(eq(canvases.id, canvasId), eq(canvases.currentVersionId, versionId))),
+            ),
+          ),
+        )
+        .returning({ id: t.canvasId });
+      return rows.length === 1;
+    },
     async getByCanvas(canvasId: string): Promise<Draft | null> {
       const rows = await db.select().from(t).where(eq(t.canvasId, canvasId)).limit(1);
       return (rows[0] as Draft | undefined) ?? null;

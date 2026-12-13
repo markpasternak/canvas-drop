@@ -35,46 +35,7 @@ export function binaryView(path: string) {
   }
 }
 
-/** A window into a delimited file. Empty and quoted cells are literal strings,
- * including spreadsheet formulas. Stop before allocating the rest of the table. */
-export function tableWindow(value: string, separator: string) {
-  const rows: string[][] = [];
-  let row: string[] = [],
-    cell = "",
-    quoted = false,
-    clipped = false;
-  const field = () => {
-    if (row.length < 48) row.push(cell);
-    else clipped = true;
-    cell = "";
-  };
-  const record = () => {
-    field();
-    rows.push(row);
-    row = [];
-  };
-  const text = value.replace(/^\uFEFF/, "");
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (char === '"' && (quoted || !cell)) {
-      if (quoted && text[i + 1] === '"') {
-        if (cell.length < 2048) cell += '"';
-        else clipped = true;
-        i++;
-      } else quoted = !quoted;
-    } else if (!quoted && char === separator) field();
-    else if (!quoted && (char === "\r" || char === "\n")) {
-      if (char === "\r" && text[i + 1] === "\n") i++;
-      record();
-      if (rows.length === 201) return { rows, clipped: clipped || i < text.length - 1 };
-    } else if (cell.length < 2048) cell += char;
-    else clipped = true;
-  }
-  if (quoted) throw new Error("Unclosed quotation mark. Check the source.");
-  if (row.length || cell || text.endsWith(separator)) record();
-  return { rows, clipped };
-}
-
+export { tableWindow } from "../../../../packages/shared/src/canvas/file-review.js";
 // Read only ZIP central-directory metadata. Never inflate, follow paths or
 // turn entry names into links. Unsupported multi-volume and ZIP64 archives
 // are still downloadable in full.

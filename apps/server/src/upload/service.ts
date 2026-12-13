@@ -533,6 +533,50 @@ export function uploadService(deps: UploadServiceDeps) {
     }
   }
   return {
+    async withImportLease<T>(
+      id: string,
+      actorId: string,
+      uploadId: string,
+      apply: () => Promise<T>,
+    ) {
+      const handle = draftKey(uploadId);
+      await requireStageable(handle, actorId, id);
+      const stamp = now();
+      const lease = await deps.uploadSessions.claimForFinalize(handle, stamp - 3600000, stamp);
+      if (!lease)
+        throw new DeployError("UPLOAD_IN_PROGRESS", "Already finishing this upload. Review again.");
+      try {
+        return await apply();
+      } finally {
+        await deps.uploadSessions.clearFinalizing(lease.id, lease.finalizingAt);
+      }
+    },
+    // Only the verified, scoped imports already available to this actor can be reviewed.
+    async reviewImport(
+      canvasId: string,
+      actorId: string,
+      uploadId: string,
+      path: string,
+      copy = false,
+    ) {
+      const session = await requireStageable(draftKey(uploadId), actorId, canvasId);
+      const manifest = session.manifest as Manifest;
+      const entry = manifest[path];
+      if (!Object.hasOwn(manifest, path) || !entry || Object.keys(manifest).length !== 1)
+        throw new DeployError("INVALID_MANIFEST", "Review one staged file at its exact path.");
+      if (entry.size > resumableLimit(deps.config.deployLimits))
+        throw new DeployError("FILE_TOO_LARGE", "File exceeds the current limit.");
+      const destination = blobKey(canvasId, entry.hash);
+      const existing = await deps.storage.size(destination);
+      const key = existing === null ? importPrefix(canvasId) + entry.hash : destination;
+      if ((existing ?? (await deps.storage.size(key))) !== entry.size)
+        throw new DeployError("UPLOAD_MISSING_BLOB", "Finish this upload before review.");
+      if (copy && key !== destination) {
+        await deps.storage.copy(key, destination);
+        await requireStageable(draftKey(uploadId), actorId, canvasId);
+      }
+      return { entry, key };
+    },
     importDraft,
     stagePart,
     async stageDeployBatch(

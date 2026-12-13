@@ -10,6 +10,7 @@ import { publishReview, restoreFileShape } from "../draft/service.js";
 import { draftImportRequest } from "../upload/draft-import.js";
 import { partOperation } from "../upload/parts.js";
 import { CHAT_URI, chooserInput, chooserOutput } from "./chat-schema.js";
+import { confirmInput, reviewInput } from "./review-schema.js";
 import type { ToolName } from "./tool-roles.js";
 
 export const MCP_INSTRUCTIONS = [
@@ -39,6 +40,7 @@ const inlineFile = z.strictObject({
 });
 const inline = z.strictObject({
   action: z.literal("inline"),
+  stageOnly: z.boolean().optional(),
   files: z
     .array(
       inlineFile.extend({
@@ -56,6 +58,19 @@ export type InlineDraft = z.infer<typeof inline>;
 // A stateless HTTP request needs a fresh SDK server and handlers but not new
 // Zod schemas. Only immutable, caller-independent metadata lives at module scope.
 const descriptors = {
+  review_canvas: {
+    annotations: add,
+    description:
+      "Show draft changes or compare one path with live. Optionally compare a single staged import by uploadId before attaching. Initializes the draft if needed. No publication.",
+    inputSchema: reviewInput,
+    _meta: { ui: { resourceUri: CHAT_URI } },
+  },
+  confirm_publication: {
+    annotations: external,
+    description:
+      "After explicit confirmation only, use the matching choice from review_canvas unchanged. Save a staged file privately, publish one file, or publish the entire reviewed draft. Never change scope to resolve a conflict.",
+    inputSchema: confirmInput,
+  },
   choose_canvas: {
     annotations: read,
     description:

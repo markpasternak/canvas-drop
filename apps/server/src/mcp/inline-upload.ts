@@ -53,6 +53,7 @@ export async function inlineDraft(
   canvas: Canvas,
   actorId: string,
   files: InlineDraft["files"],
+  stageOnly = false,
 ) {
   const { entries, missing } = prepare(files, deps.config.deployLimits.maxFileBytes);
   const started = await deps.upload.importDraft(
@@ -74,6 +75,7 @@ export async function inlineDraft(
       { action: "batch", uploadId, blobs: missing(missingHashes) },
       deps.drafts,
     );
+  if (stageOnly) return { ...started, missingHashes: [], files: entries };
   const result = await deps.upload.importDraft(
     canvas,
     actorId,

@@ -65,7 +65,9 @@ export function registerDraftTools(
     if ("error" in gate) return gate.error;
     try {
       if (operation.action === "inline")
-        return ok(await inlineDraft(deps, gate.canvas, caller.userId, operation.files));
+        return ok(
+          await inlineDraft(deps, gate.canvas, caller.userId, operation.files, operation.stageOnly),
+        );
       return ok(await deps.upload.importDraft(gate.canvas, caller.userId, operation, deps.drafts));
     } catch (e) {
       if (e instanceof DraftConflictError)

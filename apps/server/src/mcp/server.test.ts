@@ -3691,6 +3691,8 @@ describe.each(DIALECTS)(
       revoke_access: ({ id }) => ({ id, entryId: "member:nope" }),
       set_access_role: ({ id }) => ({ id, entryId: "member:nope", role: "viewer" }),
       import_draft: ({ id }) => ({ id, operation: { action: "inspect", uploadId: "invalid" } }),
+      review_canvas: ({ id }) => ({ id }),
+      confirm_publication: ({ id }) => ({ id, scope: "file", expiresAt: 1, stamp: "0".repeat(64) }),
       get_draft: ({ id }) => ({ id }),
       read_draft_file: ({ id }) => ({ id, path: "index.html" }),
       write_draft_file: ({ id }) => ({ id, path: "m.txt", content: "m" }),
@@ -4259,6 +4261,151 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
     expect(text(await read())).toBe("canvas not found");
   });
 
+  it("refuses a grant change during staged copy and preserves draft and live", async () => {
+    const { id, run, call, storage, repo } = await setup();
+    const reader = await seedUser(client, "added@example.com");
+    const path = "index.html";
+    await run("deploy_canvas", { files: starter });
+    const { uploadId } = payload(
+      await run("import_draft", {
+        operation: { action: "inline", stageOnly: true, files: [{ path, content: "More" }] },
+      }),
+    );
+    const { actions } = payload(await run("review_canvas", { path, uploadId }));
+    const original = storage.copy.bind(storage);
+    vi.spyOn(storage, "copy").mockImplementationOnce(async (from, to) => {
+      await repo.addAllowlistEntry({ canvasId: id, principalKind: "member", userId: reader });
+      await original(from, to);
+    });
+    expect(text(await call("confirm_publication", actions.file))).toMatch(/^PUBLICATION_CHANGED/);
+    expect(payload(await run("get_canvas_file")).version).toBe(1);
+    expect(payload(await run("get_draft")).dirty).toBe(false);
+    const fresh = payload(await run("review_canvas", { path, uploadId }));
+    expect(fresh.audience.people).toBe(1);
+    expect(payload(await call("confirm_publication", fresh.actions.file)).version).toBe(2);
+  });
+  it("provides bounded raster metadata only in the interactive result and exact links for a rootless draft", async () => {
+    const { call, run } = await setup();
+    const path = "cover.png";
+    const pic = async (width: number) => ({
+      path,
+      encoding: "base64",
+      content: (
+        await sharp({ create: { width, height: 25, channels: 3, background: "#357680" } })
+          .png()
+          .toBuffer()
+      ).toString("base64"),
+    });
+    await run("deploy_canvas", { files: [await pic(82), { path: "info.csv", content: "one" }] });
+    const { uploadId } = payload(
+      await run("import_draft", {
+        operation: { action: "inline", stageOnly: true, files: [await pic(51)] },
+      }),
+    );
+    const review = await run("review_canvas", { path, uploadId });
+    expect(payload(review).comparison).toMatchObject({
+      before: { width: 82 },
+      after: { width: 51 },
+    });
+    expect(text(review)).not.toContain("base64");
+    expect(review._meta).toMatchObject({
+      previews: {
+        before: expect.stringMatching(/^data:image/),
+        after: expect.stringMatching(/^data:image/),
+      },
+    });
+    await call("confirm_publication", payload(review).actions.save);
+    const all = payload(await run("review_canvas"));
+    expect(all).toMatchObject({ url: null, rootless: true });
+    const live = payload(await call("confirm_publication", all.actions.draft));
+    expect(live.url).toBeNull();
+    expect(live.links[0]).toContain("cover.png");
+  });
+  it("reviews a staged CSV, binds audience and publishes exactly one path once", async () => {
+    const { call, run, repo, id } = await setup();
+    const path = "report.csv";
+    const live = payload(
+      await run("deploy_canvas", { files: [...starter, { path, content: "City,Price\nOslo,30" }] }),
+    );
+    await run("get_draft");
+    await run("write_draft_file", { path: "later.txt", content: "Keep this private" });
+    const staged = payload(
+      await run("import_draft", {
+        operation: {
+          action: "inline",
+          stageOnly: true,
+          files: [{ path, content: "City,Price\nOslo,45" }],
+        },
+      }),
+    );
+    const input = { path, uploadId: staged.uploadId };
+    const review = payload(await run("review_canvas", input));
+    expect(review.comparison.table.changed).toEqual(["Price"]);
+    expect(review.comparison.lines[1].value).toBe("Oslo,45");
+    expect(review.changes).toEqual([{ path: "later.txt", kind: "added" }]);
+    expect(review.actions.save).toBeTruthy();
+    expect(review.actions.draft).toBeUndefined();
+    expect(
+      text(await call("confirm_publication", { ...review.actions.file, scope: "save" })),
+    ).toMatch(/^PUBLICATION_CHANGED/);
+    await repo.updateSettings(id, { access: "whole_org" });
+    expect(text(await call("confirm_publication", review.actions.file))).toMatch(
+      /^PUBLICATION_CHANGED/,
+    );
+    expect((await repo.findById(id))?.currentVersionId).toBe(live.versionId);
+    const fresh = payload(await run("review_canvas", input));
+    const published = payload(await call("confirm_publication", fresh.actions.file));
+    expect(published).toMatchObject({
+      scope: "file",
+      version: 2,
+      remaining: ["later.txt"],
+      hash: staged.files[0].hash,
+    });
+    expect(text(await call("confirm_publication", fresh.actions.file))).toMatch(
+      /^PUBLICATION_CHANGED/,
+    );
+    expect((await repo.findById(id))?.currentVersionId).toBe(published.versionId);
+    expect(isError(await run("get_canvas_file", { path: "later.txt" }))).toBe(true);
+    expect(payload(await run("get_canvas_file", { path })).hash).toBe(published.hash);
+    expect(payload(await run("get_draft"))).toMatchObject({
+      stale: true,
+      changes: [{ path: "later.txt" }],
+    });
+  });
+  it("blocks same-path conflicts, accepts a separate save and guards whole draft review", async () => {
+    const { run, call } = await setup();
+    await run("deploy_canvas", { files: starter });
+    const path = "index.html";
+    const staged = payload(
+      await run("import_draft", {
+        operation: { action: "inline", stageOnly: true, files: [{ path, content: "Next" }] },
+      }),
+    );
+    const input = { path, uploadId: staged.uploadId };
+    const choice = payload(await run("review_canvas", input)).actions.save;
+    expect(payload(await call("confirm_publication", choice)).view).toBe("saved");
+    const whole = payload(await run("review_canvas")).actions.draft;
+    await run("write_draft_file", {
+      path,
+      content: "Other change",
+      expectedHash: staged.files[0].hash,
+    });
+    expect(text(await call("confirm_publication", whole))).toMatch(/^PUBLICATION_CHANGED/);
+    expect(payload(await run("review_canvas", input))).toMatchObject({
+      conflict: true,
+      actions: {},
+    });
+    const fileReview = payload(await run("review_canvas", { path }));
+    expect(fileReview.comparison.lines[1].value).toBe("Other change");
+    const action = payload(await run("review_canvas")).actions.draft;
+    expect(payload(await call("confirm_publication", action))).toMatchObject({
+      scope: "draft",
+      version: 2,
+    });
+    expect(text(await call("confirm_publication", { ...action, expiresAt: 1 }))).toMatch(
+      /^REVIEW_EXPIRED/,
+    );
+  });
   it("advertises action hints, safe instructions and structured publish results", async () => {
     const { mcp, call } = await setup();
     expect(mcp.getInstructions()).toContain("search_canvases");

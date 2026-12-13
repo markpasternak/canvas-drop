@@ -95,6 +95,7 @@ import type { UploadService } from "../upload/service.js";
 import { registerChat } from "./chat.js";
 import { registerDraftTools } from "./draft-tools.js";
 import { INLINE_BYTES, publishChanges } from "./inline-upload.js";
+import { registerReview } from "./review.js";
 import { MCP_INSTRUCTIONS, tool } from "./tool-descriptors.js";
 import {
   briefCanvas,
@@ -462,6 +463,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     tenancyActive: caller.tenancyActive,
   };
   registerChat(server, deps, pinScope, requireRole);
+  registerReview(server, deps, caller, requireRole, requireMutable);
   server.registerTool(...tool("list_pins"), async () => ok(await listPins(deps, pinScope)));
   server.registerTool(...tool("update_pin"), async (input) => {
     const result = await changePin(deps, pinScope, input);
