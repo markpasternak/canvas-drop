@@ -165,7 +165,7 @@ describe("MCP routes (config-gated mount)", () => {
     expect(root.resource).toBe("http://localhost:3000/");
   });
 
-  async function wire(modern = false) {
+  async function wire(modern = false, uploads = false) {
     client = await makeTestDb("sqlite");
     const a = app(client, onConfig);
     const user = await usersRepository(client).upsert({
@@ -192,11 +192,33 @@ describe("MCP routes (config-gated mount)", () => {
       scopes: ["canvas-drop"],
       expiresAt: Date.now() + 60_000,
     });
+    if (uploads) {
+      const other = await usersRepository(client).upsert({
+        providerSub: "other",
+        email: "other@example.com",
+        name: "Other",
+        isAdmin: false,
+      });
+      await oauthRepository(client).tokens.create({
+        token: "other-token",
+        kind: "access",
+        clientId: client_id,
+        userId: other.id,
+        scopes: ["canvas-drop"],
+        expiresAt: Date.now() + 60_000,
+      });
+    }
     return async (
       method: string,
       params: Record<string, unknown> = {},
       error?: number | "mismatch",
     ) => {
+      if (method === "fixture/put")
+        return a.request(`/mcp${params.path}`, {
+          method: "PUT",
+          body: String(params.bytes),
+          headers: { authorization: params.other ? "Bearer other-token" : "Bearer wire-token" },
+        });
       const version = "2026-07-28";
       const name = method === "resources/read" ? params.uri : params.name;
       if (modern)
@@ -206,7 +228,10 @@ describe("MCP routes (config-gated mount)", () => {
             "io.modelcontextprotocol/protocolVersion": version,
             "io.modelcontextprotocol/clientInfo": { name: "Wire", version: "1" },
             "io.modelcontextprotocol/clientCapabilities": {
-              extensions: { "io.modelcontextprotocol/skills": {} },
+              extensions: {
+                "io.modelcontextprotocol/skills": {},
+                ...(uploads ? { "io.modelcontextprotocol/files": { upload: {} } } : {}),
+              },
             },
           },
         };
@@ -246,6 +271,68 @@ describe("MCP routes (config-gated mount)", () => {
       return body.result;
     };
   }
+  it("negotiates out-of-band uploads, verifies bytes and accepts only a matching retry", async () => {
+    const rpc = await wire(true, true);
+    const capabilities = await rpc("server/discover");
+    expect(capabilities.capabilities.extensions["io.modelcontextprotocol/files"]).toMatchObject({
+      upload: {},
+    });
+    const { id } = JSON.parse(
+      (
+        await rpc("tools/call", {
+          name: "create_canvas",
+          arguments: { title: "File test", includeDeployKey: false },
+        })
+      ).content[0].text,
+    );
+    const args = {
+      id,
+      path: "report.txt",
+      portable: {
+        id: "file-1",
+        mimeType: "text/plain",
+        size: 5,
+        digest: {
+          algorithm: "sha-256",
+          value: createHash("sha256").update("hello").digest("base64url"),
+        },
+      },
+    };
+    const params = { name: "transfer_file", arguments: args };
+    const first = await rpc("tools/call", params);
+    expect(first).toMatchObject({
+      resultType: "upload_required",
+      uploads: [{ fileId: "file-1", credentials: "include" }],
+    });
+    const path = first.uploads[0].path;
+    for (const location of [path, path.replace(id, "absent")]) {
+      const denied = await rpc("fixture/put", { path: location, bytes: "hello", other: true });
+      expect(denied.status).toBe(404);
+      expect(await denied.json()).toEqual({ error: "not_found" });
+    }
+    const empty = await rpc("tools/call", {
+      name: "transfer_file",
+      arguments: {
+        id,
+        path: "empty.txt",
+        portable: { id: "empty", size: 0, mimeType: "text/plain" },
+      },
+    });
+    expect(empty.resultType).toBe("complete");
+    expect(empty.uploads).toBeUndefined();
+    expect(JSON.parse(empty.content[0].text).state).toBe("ready");
+    expect((await rpc("fixture/put", { path, bytes: "other" })).status).toBe(400);
+    expect((await rpc("fixture/put", { path, bytes: "hello" })).status).toBe(204);
+    const retry = { ...params, requestState: first.requestState };
+    const done = await rpc("tools/call", retry);
+    expect(done.resultType).toBe("complete");
+    expect(JSON.parse(done.content[0].text).state).toBe("ready");
+    expect(await rpc("tools/call", retry)).toEqual(done);
+    expect(
+      (await rpc("tools/call", { ...retry, arguments: { ...args, path: "different.txt" } }))
+        .isError,
+    ).toBe(true);
+  });
   it("keeps the configured outer body limit ahead of transport parsing", async () => {
     client = await makeTestDb("sqlite");
     const a = app(client, onConfig);

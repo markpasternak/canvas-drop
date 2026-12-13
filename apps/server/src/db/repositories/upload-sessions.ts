@@ -16,6 +16,7 @@ export interface CreateUploadSessionInput {
   handleHash: string;
   manifest: Manifest;
   stagedHashes: string[];
+  transfer?: Json;
   expiresAt: number;
   /** Release identity captured at begin (deployment-coordination plan, KTD5); null when none. */
   releaseId?: string | null;
@@ -58,6 +59,7 @@ export function uploadSessionsRepository(client: DbClient) {
           manifest: input.manifest as any as Json,
           // biome-ignore lint/suspicious/noExplicitAny: string[] is a Json subtype; cast at the dual-dialect seam (KTD-1)
           stagedHashes: input.stagedHashes as any as Json,
+          transfer: input.transfer ?? null,
           expiresAt: input.expiresAt,
           finalizingAt: null,
           consumedAt: null,
@@ -69,6 +71,24 @@ export function uploadSessionsRepository(client: DbClient) {
       return rows[0] as UploadSession;
     },
 
+    /** First browser selection fixes the manifest. A retry can only
+     * reselect these same paths and hashes. */
+    async bindTransfer(id: string, manifest: Manifest, stamp: number) {
+      const rows = await db
+        .update(t)
+        .set({ manifest })
+        .where(
+          and(
+            eq(t.id, id),
+            eq(t.manifest, {}),
+            isNull(t.consumedAt),
+            isNull(t.finalizingAt),
+            gt(t.expiresAt, stamp),
+          ),
+        )
+        .returning({ id: t.id });
+      return rows.length === 1;
+    },
     async findByHandleHash(handleHash: string): Promise<UploadSession | null> {
       const rows = await db.select().from(t).where(eq(t.handleHash, handleHash)).limit(1);
       return (rows[0] as UploadSession | undefined) ?? null;

@@ -10,6 +10,7 @@ import { searchDraftInput } from "../draft/search.js";
 import { publishReview, restoreFileShape } from "../draft/service.js";
 import { draftImportRequest } from "../upload/draft-import.js";
 import { partOperation } from "../upload/parts.js";
+import { transferInput } from "../upload/transfer.js";
 import { CHAT_URI, chooserInput, chooserOutput } from "./chat-schema.js";
 import { confirmInput, reviewInput } from "./review-schema.js";
 import type { ToolName } from "./tool-roles.js";
@@ -59,6 +60,13 @@ export type InlineDraft = z.infer<typeof inline>;
 // A stateless HTTP request needs a fresh SDK server and handlers but not new
 // Zod schemas. Only immutable, caller-independent metadata lives at module scope.
 const descriptors = {
+  transfer_file: {
+    annotations: { ...external, destructiveHint: false },
+    description:
+      "Stage a file without publication. Begin with id and exact path, or mode=site for a ZIP of new paths. Use the returned signed-in link for browser uploads. Pass reference with status or cancel. Only the host may populate file or portable.",
+    inputSchema: transferInput,
+    _meta: { "openai/fileParams": ["file"] },
+  },
   review_canvas: {
     annotations: add,
     description:

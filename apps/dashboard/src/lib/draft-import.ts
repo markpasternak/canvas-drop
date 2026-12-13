@@ -224,7 +224,7 @@ export async function publishProject(
   }
 }
 
-async function stageMissing(
+export async function stageMissing(
   id: string,
   channel: "draft/import" | "deploy/staged",
   project: Project,

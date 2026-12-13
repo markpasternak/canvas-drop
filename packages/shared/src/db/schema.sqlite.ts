@@ -642,6 +642,7 @@ export const uploadSessions = sqliteTable(
     manifest: c.json("manifest").notNull(),
     // Hashes physically staged so far (subset of manifest hashes not already present).
     stagedHashes: c.json("staged_hashes").notNull(),
+    transfer: c.json("transfer"),
     expiresAt: c.epochMs("expires_at").notNull(),
     finalizingAt: c.epochMs("finalizing_at"),
     consumedAt: c.epochMs("consumed_at"),

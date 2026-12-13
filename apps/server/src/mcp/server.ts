@@ -109,6 +109,7 @@ import {
   type ToolResult,
 } from "./tool-kit.js";
 import { type CanvasToolName, minRoleOf, TOOL_MIN_ROLE } from "./tool-roles.js";
+import { FILES_EXTENSION, registerTransfer } from "./transfer.js";
 
 /** Preview hint (plan 004) — agent-native parity with the dashboard. Optional via
  *  PreviewHintDeps; omitted → `hasPreview` false / no `previewUrl`, like pipeline-off. */
@@ -208,6 +209,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     { name: "canvas-drop", version: "1" },
     {
       instructions: MCP_INSTRUCTIONS,
+      capabilities: { extensions: { [FILES_EXTENSION]: { upload: {}, maxInlineBytes: 0 } } },
       extensions: [skillExtension],
       cacheHints: {
         "tools/list": publicCatalog,
@@ -495,6 +497,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
   };
   registerChat(server, deps, pinScope, requireRole);
   registerSkills(server);
+  registerTransfer(server, deps, caller, requireMutable);
   registerReview(server, deps, caller, requireRole, requireMutable);
   server.registerTool(...tool("list_pins"), async () => ok(await listPins(deps, pinScope)));
   server.registerTool(...tool("update_pin"), async (input) => {

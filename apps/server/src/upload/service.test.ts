@@ -155,6 +155,61 @@ describe.each(DIALECTS)("uploadService (%s)", (dialect) => {
     return { ...ctx, send, start, batch, sessions, drafts, repo, audit };
   }
 
+  it("keeps a saved receipt on lost responses, rejects changed picks and expires stale links", async () => {
+    const t = await importFixture();
+    const create = () =>
+      t.svc.createTransfer(t.canvas, t.ownerId, t.drafts, { path: "a.txt", mode: "file" });
+    const { reference } = await create();
+    const handoff = (action: "begin" | "cancel" | "save" | "status", files?: ManifestInput[]) =>
+      t.svc.transfer(t.canvas, t.ownerId, t.drafts, { action, reference, files });
+    const begin = await handoff("begin", manifestFor({ "a.txt": "hi" }));
+    if (!("uploadId" in begin) || !begin.uploadId) throw Error("Missing session");
+    await expect(handoff("begin", manifestFor({ "a.txt": "bye" }))).rejects.toMatchObject({
+      code: "INVALID_MANIFEST",
+    });
+    await t.batch(begin.uploadId);
+    expect((await handoff("status")).state).toBe("ready");
+    for (const action of ["save", "cancel", "status", "save"] as const)
+      expect((await handoff(action)).state).toBe("saved");
+    const link = await create();
+    clock += UPLOAD_TTL_MS + 1;
+    await expect(
+      t.svc.transfer(t.canvas, t.ownerId, t.drafts, {
+        reference: link.reference,
+        action: "status",
+      }),
+    ).rejects.toMatchObject({ code: "UPLOAD_EXPIRED" });
+  });
+  it("aborts a transfer if a release lands while copying verified bytes", async () => {
+    const t = await importFixture();
+    const { reference } = await t.svc.createTransfer(t.canvas, t.ownerId, t.drafts, {
+      path: "a.txt",
+      mode: "file",
+    });
+    const begin = await t.svc.transfer(t.canvas, t.ownerId, t.drafts, {
+      action: "begin",
+      reference,
+      files: manifestFor({ "a.txt": "hi" }),
+    });
+    if (!("uploadId" in begin) || !begin.uploadId) throw Error("Missing session");
+    await t.batch(begin.uploadId);
+    const copy = t.storage.copy.bind(t.storage);
+    vi.spyOn(t.storage, "copy").mockImplementationOnce(async (...args) => {
+      await copy(...args);
+      const v = await t.versions.createPending({
+        canvasId: t.canvas.id,
+        number: 1,
+        createdBy: t.ownerId,
+        source: "editor",
+      });
+      await t.versions.markReady(v.id, { fileCount: 1, totalBytes: 1, manifest: {} });
+      await t.canvases.setCurrentVersion(t.canvas.id, v.id);
+    });
+    await expect(
+      t.svc.transfer(t.canvas, t.ownerId, t.drafts, { action: "save", reference }),
+    ).rejects.toMatchObject({ code: "DRAFT_BUSY" });
+    expect(await t.drafts.readFile(t.canvas, "a.txt")).toBeNull();
+  });
   it("resumes only the bound actor's parts and attaches a verified file atomically", async () => {
     const t = await importFixture();
     const first = Buffer.alloc(PART_BYTES, 2);

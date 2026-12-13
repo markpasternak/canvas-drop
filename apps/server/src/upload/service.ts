@@ -34,6 +34,7 @@ import { type DraftImportRequest, importPrefix } from "./draft-import.js";
 import { generateUploadId, hashUploadId } from "./handle.js";
 import { makeImageCopy } from "./image-copy.js";
 import { type PartOperation, transferPart } from "./parts.js";
+import { type HandoffAction, linkInfo, transferHandle } from "./transfer.js";
 
 /** How long an upload session lives before finalize must have happened (plan 003). */
 export const UPLOAD_TTL_MS = 15 * 60 * 1000;
@@ -520,6 +521,8 @@ export function uploadService(deps: UploadServiceDeps) {
       }
       const fresh = await requireMutableActor(id, actorId);
       await requireStageable(draftKey(uploadId), actorId, id);
+      if (session.transfer && session.expectedPublicationToken !== fresh.publicationToken)
+        throw new DeployError("DRAFT_BUSY", "The live project changed. Start a new transfer.");
       // The full handle (including the revision) is bound by the stored digest.
       return await drafts.attachImport(
         fresh,
@@ -527,12 +530,166 @@ export function uploadService(deps: UploadServiceDeps) {
         manifest,
         Number(uploadId.split("_")[1]),
         replacements,
+        session.transfer ? fresh.publicationToken : undefined,
       );
     } finally {
       await deps.uploadSessions.clearFinalizing(lease.id, lease.finalizingAt);
     }
   }
   return {
+    async portableTarget(id: string, actor: string, reference: string) {
+      const row = await requireStageable(draftKey(transferHandle(reference)), actor, id);
+      const info = linkInfo.safeParse(row.transfer);
+      if (!info.success || !info.data.portable)
+        throw new DeployError("UPLOAD_HANDLE_INVALID", "No portable transfer.");
+      return { path: info.data.path, portable: info.data.portable };
+    },
+    async createTransfer(
+      canvas: Canvas,
+      actorId: string,
+      drafts: DraftService,
+      target: { path: string; mode: "file" | "site"; portable?: string },
+    ) {
+      if (target.mode === "file")
+        canonicalManifest([{ path: target.path, hash: "0".repeat(64), size: 0 }], true);
+      const current = await drafts.getOrCreate(await requireMutableActor(canvas.id, actorId));
+      const reference = `tr_${current.updatedAt}_${generateUploadId()}`;
+      const entry = (current.manifest as Manifest)[target.path];
+      const transfer = {
+        path: target.path,
+        mode: target.mode,
+        expectedHash: entry?.hash ?? "none",
+        revision: current.updatedAt,
+        ...(target.portable ? { portable: target.portable } : {}),
+      };
+      const expiresAt = now() + UPLOAD_TTL_MS;
+      await deps.uploadSessions.create({
+        canvasId: canvas.id,
+        actorId,
+        handleHash: draftKey(transferHandle(reference)),
+        manifest: {},
+        stagedHashes: [],
+        transfer,
+        expectedPublicationToken: canvas.publicationToken,
+        expiresAt,
+      });
+      return { reference, expiresAt, path: target.path, mode: target.mode, replace: !!entry };
+    },
+    async transfer(
+      canvas: Canvas,
+      actorId: string,
+      drafts: DraftService,
+      input: HandoffAction,
+      portable?: string,
+    ) {
+      const id = canvas.id;
+      const uploadId = transferHandle(input.reference);
+      const key = draftKey(uploadId);
+      const row = await requireBound(key, actorId, id);
+      const claim = linkInfo.safeParse(row.transfer);
+      if (!claim.success || claim.data.portable !== portable)
+        throw new DeployError("UPLOAD_HANDLE_INVALID", "This transfer is unavailable.");
+      const { path, expectedHash, mode, revision } = claim.data;
+      const info = {
+        path,
+        mode,
+        reference: input.reference,
+        replace: expectedHash !== "none",
+        expiresAt: row.expiresAt,
+        title: canvas.title,
+        slug: canvas.slug,
+      };
+      if (row.consumedAt && !Object.keys(row.manifest as Manifest).length)
+        return { ...info, state: "cancelled" as const };
+      requireUnexpired(row);
+      const current = await requireMutableActor(id, actorId);
+      const draft = await drafts.getOrCreate(current);
+      let manifest = row.manifest as Manifest;
+      if (input.action === "begin") {
+        if (
+          !input.files?.length ||
+          (mode === "file" && (input.files.length !== 1 || input.files[0]?.path !== path))
+        )
+          throw new DeployError("INVALID_MANIFEST", "This link is for one exact destination.");
+        const incoming = canonicalManifest(input.files, true);
+        const existing = Object.keys(manifest);
+        if (existing.length) {
+          if (
+            existing.length !== input.files.length ||
+            input.files.some(
+              (f) => manifest[f.path]?.hash !== f.hash || manifest[f.path]?.size !== f.size,
+            )
+          )
+            throw new DeployError(
+              "INVALID_MANIFEST",
+              "Select the same file to resume. For another file, start a new transfer.",
+            );
+        } else {
+          if (
+            draft.updatedAt !== revision ||
+            current.publicationToken !== row.expectedPublicationToken
+          )
+            throw new DeployError("DRAFT_BUSY", "The project changed. Start a fresh transfer.");
+          if (
+            mode === "site" &&
+            input.files.some((f) => Object.hasOwn(draft.manifest as Manifest, f.path))
+          )
+            throw new DeployError(
+              "PATH_EXISTS",
+              "A site import adds new files only. Review existing paths first.",
+            );
+          if (!(await deps.uploadSessions.bindTransfer(row.id, incoming, now())))
+            throw new DeployError(
+              "UPLOAD_IN_PROGRESS",
+              "This transfer just changed. Retry to check progress.",
+            );
+          manifest = incoming;
+        }
+      }
+
+      const files = Object.entries(manifest).map(([path, { hash, size }]) => ({
+        path,
+        hash,
+        size,
+      }));
+      if (files.length && files.every((f) => (draft.manifest as Manifest)[f.path]?.hash === f.hash))
+        return { ...info, state: "saved" as const, files };
+      if (row.consumedAt) return { ...info, state: "cancelled" as const };
+      if (input.action === "cancel") {
+        await importDraft(canvas, actorId, { action: "cancel", uploadId }, drafts);
+        // A commit that landed between reading the draft and cancelling wins.
+        const after = await drafts.getOrCreate(current);
+        if (
+          files.length &&
+          files.every((f) => (after.manifest as Manifest)[f.path]?.hash === f.hash)
+        )
+          return { ...info, state: "saved" as const, files };
+        return { ...info, state: "cancelled" as const };
+      }
+      if (draft.updatedAt !== revision || current.publicationToken !== row.expectedPublicationToken)
+        throw new DeployError(
+          "DRAFT_BUSY",
+          "The project changed. Review it before starting a new transfer.",
+        );
+      if (!files.length) return { ...info, state: "waiting" as const };
+      const missingHashes = await missingDraft(id, manifest);
+      if (input.action === "save") {
+        await importDraft(
+          current,
+          actorId,
+          { action: "commit", uploadId, ...(mode === "file" ? { expectedHash } : {}) },
+          drafts,
+        );
+        return { ...info, state: "saved" as const, files };
+      }
+      return {
+        ...info,
+        state: missingHashes.length ? ("uploading" as const) : ("ready" as const),
+        uploadId,
+        files,
+        missingHashes,
+      };
+    },
     async withImportLease<T>(
       id: string,
       actorId: string,

@@ -97,6 +97,18 @@ On `PUBLICATION_CHANGED`, read the latest draft and confirm the changes again.
 Publishing keeps the access rules.
 Only change the audience when requested separately.
 
+### Send a file from a phone or computer
+
+Ask “Add this PDF to Product launch as brief.pdf and let me review it.” The assistant can call `transfer_file` with `id` and `path`. Use the link in the reply and sign in as the same account. Verify the destination and select the file. Large uploads support pause and resume. After a reload, choose the same file again. A new draft revision or live release can require a new link.
+
+- For a photo, movie, PDF or downloadable ZIP, give an exact path with the right extension. Upload preserves the original bytes. Choose **Upload for review**. Return to the conversation to compare the staged file, or choose **Save to draft**.
+- To extract a ZIP as a site, pass `mode: "site"` without a path. Check the file list and save the group on the upload page. Existing paths are protected. A deployment archive must fit the normal archive limits.
+- On return use `transfer_file` with `id`, `action: "status"` and the same `reference`. Pass a ready single file’s `uploadId` and path to `review_canvas`. Once saved, review the shared draft. Cancel an unfinished upload with `action: "cancel"`. Saving never publishes.
+
+Clients with [OpenAI file parameters](https://developers.openai.com/plugins/reference) can supply a top-level `file` attachment. Canvas Drop accepts a bounded, direct HTTPS download from `files.oaiusercontent.com` without redirects, up to 8 MiB or the lower instance limit. Other hosts and larger transfers use the signed-in link. Use that link with Claude custom connectors. Do not copy temporary URLs into chat.
+
+The `portable` argument is experimental. Only clients negotiating the draft [MCP file transfer extension](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/3635) should send it. The authenticated PUT and retry flow is covered by a protocol fixture. This does not imply support in a particular client. Existing scripted staged uploads remain available.
+
 ### Make an image copy in the draft
 
 Call `get_draft` and take the source path and hash from the same file.
@@ -256,6 +268,7 @@ Available to any signed-in account.
 | `list_canvases` | `view?` (`brief` or `full`, default `full`), `role?` (`owned` \| `edited`), `access?` (`restricted` \| `whole_org` \| `public_link`, or a legacy value), `scope?` (`active` default \| `archived`), `shared?`, `protected?`, `listed?`, `template?`, `undeployed?` (booleans), `query?`, `tags?` (string[]), `sort?` (`updated` default, `created`, `title`, `popular`), `limit?` (clamped to 1-100, default 50), `offset?` (clamped to 0 or greater, default 0) | Brief returns `total`, `limit`, `offset` and compact `canvases`. Full returns `{total, limit, offset, summary, canvases: [View + {owner: {id, name, email}, role: "owner" \| "editor", recentViews}]}`. `summary` is the filter-independent Your-canvases inventory: `{active, archived, shared, protected, listed, templates, neverDeployed, owned, edited}`. The five boolean state filters match the dashboard chips; `shared` means access extends beyond the people-and-teams list. `query` is a forgiving text filter over title, description, tags, and slug (case-, accent-, and whitespace-insensitive; words are AND-ed). `tags` matches canvases carrying any of the given tags. `popular` ranks by views in the last 30 days (`recentViews`). For a multi-page sweep that mutates canvases, use the stable `created` or `title` sort. |
 | `review_canvas` | `id`, optional `path`, `uploadId` | Compare the draft to live. For a proposed replacement, call `import_draft` with `action: inline` and `stageOnly: true` or finish staging a single resumable file. Include its path and upload ID to compare before saving. Omit the path to review the whole draft. |
 | `confirm_publication` | One unchanged object from `actions` in a fresh review | Only after an explicit choice, pass `save`, `file` or `draft` arguments for a draft save, one live path or the entire draft. Choices expire in ten minutes. On a conflict or lost response, check the live hash and review again. |
+| `transfer_file` | `id`, `path` or `mode=site`, optional attachment. Use `action=status` or `cancel` with `reference` | Stage an attachment or open a signed-in, resumable upload. Save and publish are separate decisions. |
 | `choose_canvas` | Optional `q`, `ref` (slug or local link), `id`, `pinned`, `offset`, `intent`, `files`, `path` | Show a chooser in MCP Apps hosts. Choose a project or, with management access, a live file. A supported host can include your choice on the next turn. Otherwise reply with the reference. Recheck access and version before acting. |
 | `search_canvases` | `q?` (up to 512 characters), `limit?` (1–100, default 24), `offset?` (default 0) | Matches title, slug, description and tags across Your canvases, Shared and Gallery. Each ID appears once, with `relationship`, `manage`, `canClone`, `requiresPassword` and `url`. Use the live URL for viewers. If `url` is null, ask for a specific file link. |
 | `list_pins` | No arguments | Returns `canvases` in your private order. Entries you can no longer access stay hidden. |

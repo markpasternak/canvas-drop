@@ -15,3 +15,9 @@ The draft service builds a one-file release on the live manifest. A staged repla
 The v2 server SDK exposes both a legacy HTTP transport and a handler that understands both protocol generations. Use the handler with a fresh actor-bound factory and the application body limit. A newer protocol header on the legacy transport alone does not enable discovery. Exercise both on the HTTP wire, including mismatched metadata and a body above the SDK default.
 
 Run `pnpm docs:build` after changing the allowlisted workflows or the original guide. Only trusted release files can become instructions. Keep mutable project data out of skill descriptions, manifests and public cache entries.
+
+## Transfer handoff
+
+Keep the account, exact destination, draft revision and live publication token on the server. An opaque reference locates a row. Authorization still runs on every route, including the portable PUT. Recheck the live pointer in the same SQL predicate as the draft write. A saved receipt wins a late cancellation. Site imports return a count and short sample to MCP, with a grouped save on the upload page.
+
+The native bridge accepts only the dedicated HTTPS attachment host, through the pinned transport without redirects or authorization headers. Its byte bound is the minimum of the bridge, normal file and total deployment limits. A large file uses resumable parts on the signed-in page. Test a real pause and reload with `CHAT_LARGE=1 pnpm test:journey` after building.

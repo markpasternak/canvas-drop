@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, unzipSync, zipSync } from "fflate";
 import { chromium } from "playwright";
 import { launchChromiumWithChromeFallback } from "../../../scripts/playwright-launch.mjs";
 import { makeTestDb } from "../src/db/testing.ts";
@@ -144,12 +144,124 @@ async function references({ page, agent: client }, viewer, base) {
     "packaged SDK example(s)",
   );
 }
+async function transferChecks({ page, agent }, viewer) {
+  const { id } = await call(agent, "create_canvas", {
+    title: "Product launch",
+    includeDeployKey: false,
+  });
+  const begin = (args) => call(agent, "transfer_file", { id, ...args });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const zip = Buffer.from(
+    zipSync({ "index.html": Buffer.from("<h1>Home</h1>"), "style.css": Buffer.from("body{}") }),
+  );
+  const photo = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const heading = (name) => page.getByRole("heading", { name, exact: true });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  for (const [name, buffer, mimeType, site] of [
+    ["cover.png", photo, "image/png"],
+    ["brief.pdf", Buffer.from("%PDF-1.6\n%%EOF"), "application/pdf"],
+    ["site.zip", zip, "application/zip"],
+    ["site.zip", zip, "application/zip", true],
+  ]) {
+    const handoff = await begin(site ? { mode: "site" } : { path: name });
+    const { reference } = handoff;
+    await page.goto(handoff.url);
+    const input = page.locator('input[type="file"]');
+    if (name === "cover.png") {
+      await viewer.page.goto(handoff.url);
+      await viewer.page.getByRole("button", { name: "Retry status" }).waitFor();
+      assert.equal(await viewer.page.getByText("Product launch").count(), 0);
+      await input.setInputFiles({ name: "wrong.jpg", mimeType, buffer });
+      await button("Upload for review").click();
+      await page.getByText(/correct extension/).waitFor();
+    }
+    await input.setInputFiles({ name, mimeType, buffer });
+    await button("Upload for review").click();
+    await heading("Ready to review").waitFor();
+    const status = await begin({ action: "status", reference });
+    assert.equal(status.state, "ready");
+    if (site) {
+      assert.equal(status.count, 2);
+      assert.equal(status.uploadId, undefined);
+    } else assert.equal(status.files[0].path, name);
+    if (process.env.CHAT_SHOTS && site)
+      await page.screenshot({ path: `${process.env.CHAT_SHOTS}/transfer.png` });
+    await button("Save to draft").click();
+    await heading("Saved to draft").waitFor();
+    assert.equal((await begin({ action: "cancel", reference })).state, "saved");
+  }
+  assert.equal(
+    (await call(agent, "read_draft_file", { id, path: "index.html" })).content,
+    "<h1>Home</h1>",
+  );
+  if (process.env.CHAT_LARGE) {
+    const handoff = await begin({ path: "launch.mp4" });
+    await page.goto(handoff.url);
+    const input = page.locator('input[type="file"]');
+    const attach = () =>
+      input.evaluate((el) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(
+          new File([new Uint8Array(250 * 1024 * 1024)], "launch.mp4", { type: "video/mp4" }),
+        );
+        el.files = transfer.files;
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    let count = 0;
+    const endpoint = "**/draft/import/part";
+    let release;
+    const hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route(endpoint, async (route) => {
+      const index = Number(route.request().headers()["upload-index"]);
+      if (index === 0) count++;
+      if (index === 1) {
+        await hold;
+        return route.abort().catch(() => {});
+      }
+      return route.continue();
+    });
+    await attach();
+    const interrupted = page.waitForRequest((r) => r.headers()["upload-index"] === "1", {
+      timeout: 90000,
+    });
+    await button("Upload for review").click();
+    await interrupted;
+    await button("Pause upload").click();
+    release();
+    await page.unroute(endpoint);
+    await page.reload();
+    await page.getByText("Select the same file to resume").waitFor();
+    await attach();
+    page.on("request", (r) => {
+      if (r.headers()["upload-index"] === "0") count++;
+    });
+    await button("Upload for review").click();
+    await heading("Ready to review").waitFor({ timeout: 180000 });
+    assert.equal(count, 1);
+    await button("Save to draft").click();
+    await heading("Saved to draft").waitFor({ timeout: 60000 });
+    console.log("250 MiB MP4 fixture resumed after reload without resending the first part");
+  }
+  assert.equal((await call(agent, "get_canvas", { id })).currentVersionId, null);
+  await page.setViewportSize({ width: 1280, height: 840 });
+  console.log("Signed-in attachment checks passed");
+}
 async function journey(browser, upgrade) {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const db = await makeTestDb("sqlite", upgrade ? seedPrePinSqlite : undefined);
   const h = makeHarness(db, {
-    config: scenarioConfig({ CANVAS_DROP_BASE_URL: base, CANVAS_DROP_PORT: String(port) }),
+    config: scenarioConfig({
+      CANVAS_DROP_BASE_URL: base,
+      CANVAS_DROP_PORT: String(port),
+      CANVAS_DROP_MAX_CANVAS_BYTES: "419430400",
+      CANVAS_DROP_MAX_RESUMABLE_FILE_BYTES: "314572800",
+    }),
   });
   const server = await h.listen(port);
   const contexts = [],
@@ -181,7 +293,10 @@ async function journey(browser, upgrade) {
       viewer = await member("alex"),
       other = await member("riley");
     const { agent, page } = owner;
-    if (!upgrade) await references(owner, viewer, base);
+    if (!upgrade) {
+      await references(owner, viewer, base);
+      await transferChecks(owner, viewer);
+    }
     await page.goto(`${base}/onboarding`);
     await page.getByRole("button", { name: "Check route" }).click();
     await page.getByText(/instance advertises this endpoint/).waitFor();
