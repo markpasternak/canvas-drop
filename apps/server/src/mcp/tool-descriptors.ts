@@ -71,7 +71,7 @@ const descriptors = {
   review_canvas: {
     annotations: add,
     description:
-      "Show draft changes or compare one path with live. Optionally compare a single staged import by uploadId before attaching. Initializes the draft if needed. For a site check omit path and pass preview with source, device, theme and full. No publication.",
+      "Show draft changes or compare one path with live. Optionally compare a single staged import by uploadId before attaching. Initializes the draft if needed. For a site check omit path and pass preview with source, device, theme and full. For feedback verify the returned revision with id and verifyPreview. No publication.",
     inputSchema: visualInput,
     _meta: chatMeta,
   },

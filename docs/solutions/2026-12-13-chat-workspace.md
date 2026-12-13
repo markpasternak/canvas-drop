@@ -15,3 +15,7 @@ Sample media only when requested. Put converted bytes in metadata with a page bu
 ## Preview a page before publishing
 
 Use a separate, deadline-bound Chromium process for interactive checks. Resolve only manifest entries from a budgeted offline context. Revalidate access and revision after capture. Keep preview bytes out of the model transcript and the cover store. Generate the QR locally.
+
+## Point to a change
+
+Position the mark inside the image wrapper, independent of scrolling and host scaling. Bind the region and device to the revision. Recheck the revision and the visible selection before handing text to the host. A check response carries no publication actions.

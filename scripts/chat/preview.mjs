@@ -13,6 +13,7 @@ import {
   show,
   status,
 } from "./app.mjs";
+import { annotate } from "./feedback.mjs";
 import { audience } from "./review.mjs";
 
 function code(url) {
@@ -130,7 +131,11 @@ export function viewport(d, meta) {
       source,
       device,
       theme,
-      button(o.full ? "First screen" : "Full page", () => refresh({ full: !o.full })),
+      button(
+        o.full ? "First screen" : "Full page",
+        () => refresh({ full: !o.full }),
+        "preview-size",
+      ),
     ),
   );
   const label = [
@@ -145,9 +150,10 @@ export function viewport(d, meta) {
     const img = el("img", "");
     img.alt = label;
     img.src = image;
-    stage.append(img);
+    stage.append(el("div", "image-frame", img));
     if (o.device === "phone") stage.classList.add("narrow");
     main.append(stage);
+    annotate(d, img);
     if (d.versionId && o.source === "draft")
       main.append(
         button(
@@ -170,6 +176,7 @@ export function viewport(d, meta) {
               el("div", "stack", "Draft", img),
             );
             stage.replaceWith(pair);
+            main.querySelector(".annotation")?.remove();
             main.querySelector(".compare-action")?.remove();
             status("");
           },

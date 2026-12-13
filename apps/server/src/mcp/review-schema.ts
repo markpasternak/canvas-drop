@@ -5,6 +5,10 @@ export const reviewInput = z.object({
   uploadId: z.string().min(1).max(512).optional(),
 });
 export const visualInput = reviewInput.extend({
+  verifyPreview: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   preview: z
     .strictObject({
       device: z.enum(["desktop", "tablet", "phone"]).default("desktop"),

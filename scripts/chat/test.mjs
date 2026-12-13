@@ -350,6 +350,103 @@ try {
     await draft.frame.getByText(/The draft changed/).waitFor();
     await draft.page.close();
   }
+  {
+    const site = await browser.newPage({ viewport: { width: 820, height: 610 } });
+    await site.route("https://offline.test/**", (r) =>
+      r.fulfill({
+        path: `examples/chat-report/${r.request().url().endsWith(".json") ? "canvas-view.json" : "index.html"}`,
+      }),
+    );
+    await site.goto("https://offline.test/");
+    await site.getByText("Revenue").waitFor();
+    const { default: sharp } = await import("sharp");
+    const image = `data:image/webp;base64,${(
+      await sharp(await site.screenshot())
+        .webp()
+        .toBuffer()
+    ).toString("base64")}`;
+    await site.close();
+    const v = {
+      view: "viewport",
+      id: canvas.id,
+      title: "Store performance",
+      versionId: "v3",
+      version: 3,
+      revision: "a".repeat(64),
+      options: { device: "tablet", source: "draft", theme: "light", full: false },
+      width: 820,
+      height: 610,
+      checks: { issues: [], inspected: 1, total: 1 },
+      audience: { access: "restricted" },
+      url: canvas.url,
+      editor: "https://site.test/editor",
+    };
+    for (const width of [357, 630]) {
+      const check = { view: "verified", id: v.id, revision: v.revision, versionId: v.versionId };
+      const { page, frame, click, capture } = await mount(
+        width,
+        result(v, { image }),
+        width === 630,
+        { review_canvas: [result({ ...check, versionId: "stale" }), result(check)] },
+      );
+      const img = frame.locator(".image-frame img");
+      await img.waitFor();
+      await click("Point to a change");
+      await img.click({ position: { x: 50, y: 28 } });
+      await click("Cancel");
+      await frame.getByText("Compare with live").waitFor();
+      await click("Point to a change");
+      await frame.getByLabel("Width %").fill("99");
+      await frame.getByText(/Keep the selection/).waitFor();
+      for (const [field, n] of [
+        ["Left", 8],
+        ["Top", 39],
+        ["Width", 82],
+        ["Height", 11],
+      ])
+        await frame.getByLabel(`${field} %`).fill(String(n));
+      await frame.getByLabel("Feedback").fill("Show last month’s revenue alongside this figure.");
+      assert.ok(await frame.getByLabel("Device").isDisabled());
+      await click("Scroll image");
+      assert.equal(await img.evaluate((e) => getComputedStyle(e).touchAction), "auto");
+      await click("Mark image");
+      await capture(`feedback${width}`);
+      await click("Use in chat");
+      await frame.getByText(/Selection or project changed/).waitFor();
+      assert.equal(
+        await page.evaluate(() => window.calls.some((c) => c.method === "ui/update-model-context")),
+        false,
+      );
+      await click("Use in chat");
+      await frame.getByText("Copy feedback", { exact: true }).waitFor();
+      if (width === 630) {
+        await frame.getByText(/Selected for your next message/).waitFor();
+        const call = await page.evaluate(() =>
+          window.calls.find((c) => c.method === "ui/update-model-context"),
+        );
+        const value = JSON.parse(call.params.content[0].text).canvasDropSelection;
+        assert.deepEqual(value.regionPercent, [8, 39, 82, 11]);
+        assert.equal(value.revision, v.revision);
+        assert.equal(value.preview.device, "tablet");
+      } else await frame.getByText(/Include this reference/).waitFor();
+      assert.ok(await frame.getByLabel("Feedback").isDisabled());
+      await click("Revise feedback");
+      await frame.getByText(/choose Use in chat again/).waitFor();
+      if (width === 630)
+        assert.deepEqual(
+          await page.evaluate(
+            () =>
+              window.calls.filter((c) => c.method === "ui/update-model-context").at(-1).params
+                .content,
+          ),
+          [],
+        );
+      await frame.getByLabel("Feedback").fill("Revised");
+      await click("Cancel");
+      assert.ok(await frame.getByLabel("Device").isEnabled());
+      await page.close();
+    }
+  }
   for (const [w, context] of [
     [396, true],
     [640, false],

@@ -118,7 +118,7 @@ export async function call(name, args) {
   const data = dataOf(r);
   if (
     name === "review_canvas" &&
-    (data.view !== (args.preview ? "viewport" : "review") ||
+    (data.view !== (args.verifyPreview ? "verified" : args.preview ? "viewport" : "review") ||
       data.id !== args.id ||
       data.path !== args.path ||
       data.uploadId !== args.uploadId)
@@ -141,7 +141,7 @@ export async function context(data, ref) {
       });
       if (!r?.isError) {
         status("Selected for your next message.");
-        return;
+        return true;
       }
     } catch {}
   }
