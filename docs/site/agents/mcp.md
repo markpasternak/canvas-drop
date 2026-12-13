@@ -38,6 +38,10 @@ Modern clients can use `server/discover` with the 2026-07-28 request headers and
 
 ## Work inside a conversation
 
+**Share and check recipients**
+
+Ask “Who can open this?” or use `choose_canvas` with `id` and `intent: share`. Owners and editors can check existing grants, preview the signed-out experience, invite a person or team and review removals. **Manage teams** affects membership across projects. An invitation can send email. A file link still grants the whole canvas. For passwords and advanced settings follow **All sharing settings**.
+
 **Navigate from a selected project**
 
 Choose **Project** from the file list to return to its actions. **Copy link** selects the URL when the client blocks clipboard access. When controls are unavailable, open the signed-in destination in the result. A viewer receives only the accessible link. An exact choice survives hosts that forward just the JSON text.

@@ -3,3 +3,7 @@
 ## Navigate from a selected project
 
 Put navigation in the text and structured result. Reserve metadata for optional presentation. Keep old resource addresses readable during client catalog refresh. A sandbox can deny forms and clipboard calls independently of server tools. Test keyboard activation and selectable links.
+
+## Share and check recipients
+
+Check visible grants through explain_access. Distinguish pending sign-ins, private memberships, off-line content and surviving editor access. Always reread after a change. Selecting a file changes the destination of an invitation, never its scope.

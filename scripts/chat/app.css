@@ -56,3 +56,4 @@ button:disabled{opacity:.55;cursor:default}
 .actions button{flex:1 0 auto;max-width:100%}
 select,option{background:var(--bg);color:var(--ink)}
 @media(pointer:coarse){button,select,input,.crumbs button,.quiet{min-height:44px}input,select{font-size:16px}}
+.invite .grow{flex:1 1 152px}.invite select{max-width:100%}.stack>details>button{margin:5px 5px 0 0}.view-output p{font-size:13px}.view-output .bar{justify-content:flex-end}.result select{max-width:47%}

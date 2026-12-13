@@ -155,6 +155,7 @@ export async function explainAccess(
     paths,
     hidden,
     afterRemoval: owner ? null : after.access,
+    afterRole: !owner && after.access === "allowed" ? after.role : null,
     afterPassword: !owner && after.password,
   };
 }
