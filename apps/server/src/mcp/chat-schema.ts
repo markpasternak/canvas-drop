@@ -8,7 +8,7 @@ export const chatMeta = {
   "openai/outputTemplate": CHAT_URI,
 };
 export const CHAT_MIME = "text/html;profile=mcp-app";
-const intent = z.enum(["inspect", "update", "share", "assets", "review"]);
+const intent = z.enum(["inspect", "update", "share", "assets", "preview", "review"]);
 export const chooserInput = z.object({
   q: z.string().trim().max(512).optional(),
   ref: z.string().min(1).max(4096).optional(),

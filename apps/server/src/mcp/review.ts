@@ -8,6 +8,7 @@ import { liveManifest, manifestFile, rootEntry } from "../canvas/manifest.js";
 import { blobKey } from "../canvas/storage-keys.js";
 import { canvasUrl } from "../canvas/url.js";
 import { DeployError, DraftConflictError } from "../deploy/errors.js";
+import { devices, inspectSite, renderSite } from "../screenshots/workspace.js";
 import { compareFiles } from "./compare.js";
 import type { confirmInput, reviewInput } from "./review-schema.js";
 import type { McpCaller, McpToolDeps, RequireRole } from "./server.js";
@@ -124,6 +125,65 @@ export function registerReview(
     if (c.status !== "active") return fail("NOT_ACTIVE: Open an active project.");
     try {
       const s = await snapshot(c, input, Date.now() + ttl);
+      if (input.preview) {
+        if (path || uploadId)
+          return fail("Preview a whole draft or live site without a file selection.");
+        const options = input.preview;
+        const manifest = options.source === "draft" ? s.pending : s.live?.manifest;
+        if (!manifest) return fail("Publish a version before checking live.");
+        const revision = digest([s.view.review, c.publicationToken]);
+        const checks = await inspectSite(
+          deps.storage,
+          id,
+          manifest,
+          deps.config.urlMode === "path",
+        );
+        const allowed = c.previewMode === "auto" && (await deps.screenshotsEnabled?.());
+        const frame =
+          allowed && checks.site
+            ? await renderSite(deps.storage, id, manifest, options, {
+                sandbox: deps.config.screenshots.chromiumSandbox,
+                timeoutMs: deps.config.screenshots.timeoutMs,
+              })
+            : {
+                image: undefined,
+                reason: checks.site
+                  ? "Automatic capture is unavailable or turned off."
+                  : "Choose a file in Assets.",
+              };
+        const current = await requireRole("review_canvas", id);
+        if ("error" in current) return current.error;
+        if (
+          current.canvas.status !== "active" ||
+          current.canvas.updatedAt !== c.updatedAt ||
+          current.canvas.previewMode !== c.previewMode ||
+          current.canvas.publicationToken !== c.publicationToken ||
+          (allowed && !(await deps.screenshotsEnabled?.()))
+        )
+          return conflict();
+        const latest = await snapshot(current.canvas, input, Date.now() + ttl);
+        if (digest([latest.view.review, current.canvas.publicationToken]) !== revision)
+          return conflict();
+        const { image, ...diagnostics } = frame;
+        return result(
+          {
+            view: "viewport",
+            id,
+            title: c.title,
+            version: s.live?.number ?? null,
+            versionId: c.currentVersionId,
+            options,
+            checks,
+            revision,
+            audience: latest.audience,
+            ...devices[options.device],
+            ...diagnostics,
+            editor: new URL(`/canvases/${encodeURIComponent(id)}/editor`, deps.config.baseUrl).href,
+            url: s.live && rootEntry(s.live.manifest).path ? canvasUrl(deps.config, c.slug) : null,
+          },
+          { image },
+        );
+      }
       const comparison = path
         ? await compareFiles(
             deps.storage,
@@ -138,6 +198,7 @@ export function registerReview(
       return result(
         {
           view: "review",
+          revision: digest([s.view.review, c.publicationToken]),
           id,
           title: c.title,
           slug: c.slug,

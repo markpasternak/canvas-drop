@@ -1,5 +1,6 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 import { assets } from "./assets.mjs";
+import { preview, viewport } from "./preview.mjs";
 import { review } from "./review.mjs";
 import { share } from "./share.mjs";
 import { renderView } from "./views.mjs";
@@ -55,7 +56,11 @@ export async function freshCanvas(c) {
     throw Error("Access or publication changed. Reopen this canvas.");
   return next;
 }
-const panels = { assets: ["Assets", assets], share: ["Share", share] };
+const panels = {
+  preview: ["Preview", preview],
+  assets: ["Assets", assets],
+  share: ["Share", share],
+};
 export async function openPanel(c, key, file) {
   if (!Object.hasOwn(panels, key) || !c.manage) throw Error(incomplete);
   await panels[key][1](await freshCanvas(c), file);
@@ -113,7 +118,7 @@ export async function call(name, args) {
   const data = dataOf(r);
   if (
     name === "review_canvas" &&
-    (data.view !== "review" ||
+    (data.view !== (args.preview ? "viewport" : "review") ||
       data.id !== args.id ||
       data.path !== args.path ||
       data.uploadId !== args.uploadId)
@@ -352,6 +357,7 @@ export function show(result) {
   try {
     const data = dataOf(result);
     if (["calculator", "report"].includes(data.view)) renderView(data);
+    else if (data.view === "viewport") viewport(data, result._meta);
     else if (data.view === "review") review(data, result._meta);
     else if (data.view === "choose") picker(data, result._meta);
     else throw Error(incomplete);

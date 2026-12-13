@@ -11,3 +11,7 @@ Check visible grants through explain_access. Distinguish pending sign-ins, priva
 ## Browse and replace files
 
 Sample media only when requested. Put converted bytes in metadata with a page budget and verify the live pointer after decoding. Do not select by path alone. Reload each hash and publication identity before handing off file references.
+
+## Preview a page before publishing
+
+Use a separate, deadline-bound Chromium process for interactive checks. Resolve only manifest entries from a budgeted offline context. Revalidate access and revision after capture. Keep preview bytes out of the model transcript and the cover store. Generate the QR locally.

@@ -19,6 +19,32 @@ import { launchChromiumWithChromeFallback } from "./playwright-browser.js";
 const RUN = process.env.CANVAS_DROP_TEST_SCREENSHOTS === "1";
 
 describe.skipIf(!RUN)("captureCanvas — real Chromium (opt-in)", () => {
+  it("renders an isolated phone proof with local assets and bounded height", async () => {
+    const { renderSite } = await import("./workspace.js");
+    const data = Buffer.from('{"height":1320}');
+    const html = Buffer.from(
+      '<!doctype html><style>body{background:#a00}</style><body><script>fetch("./canvas-view.json").then(r=>r.json()).then(d=>document.body.style.height=d.height+"px");addEventListener("scroll",()=>{if(scrollY>0)document.body.style.height="1800px"})</script><img src="https://outside.invalid/a.png">',
+    );
+    const frame = await renderSite(
+      { get: async (key) => (key.endsWith("data") ? data : html) },
+      "isolated",
+      {
+        "index.html": { size: html.length, hash: "test", mime: "text/html" },
+        "canvas-view.json": { size: data.length, hash: "data", mime: "application/json" },
+      },
+      { source: "draft", theme: "dark", device: "phone", full: true },
+      { sandbox: false, timeoutMs: 12000 },
+    );
+    expect(frame).toMatchObject({
+      image: expect.stringMatching(/^data:image\/webp/),
+      height: expect.any(Number),
+    });
+    if (!frame.image) throw Error(frame.reason);
+    const meta = await sharp(Buffer.from(frame.image.split(",")[1] ?? "", "base64")).metadata();
+    expect(meta.width).toBe(390);
+    expect(meta.height).toBeGreaterThanOrEqual(1800);
+    expect(meta.height).toBeLessThanOrEqual(4096);
+  }, 20000);
   let server: Server;
   let origin: string;
   // biome-ignore lint/suspicious/noExplicitAny: Playwright Browser, loaded dynamically when opted in.

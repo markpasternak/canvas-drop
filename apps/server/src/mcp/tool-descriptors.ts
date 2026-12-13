@@ -12,7 +12,7 @@ import { draftImportRequest } from "../upload/draft-import.js";
 import { partOperation } from "../upload/parts.js";
 import { transferInput } from "../upload/transfer.js";
 import { chatMeta, chooserInput, chooserOutput } from "./chat-schema.js";
-import { confirmInput, reviewInput } from "./review-schema.js";
+import { confirmInput, visualInput } from "./review-schema.js";
 import type { ToolName } from "./tool-roles.js";
 export const MCP_INSTRUCTIONS = [
   "Start with search_canvases for visible projects, list_canvases view=brief for editable projects or list_pins for favorites. Resolve a slug or local link via get_canvas ref. Use ids for edits.",
@@ -71,8 +71,8 @@ const descriptors = {
   review_canvas: {
     annotations: add,
     description:
-      "Show draft changes or compare one path with live. Optionally compare a single staged import by uploadId before attaching. Initializes the draft if needed. No publication.",
-    inputSchema: reviewInput,
+      "Show draft changes or compare one path with live. Optionally compare a single staged import by uploadId before attaching. Initializes the draft if needed. For a site check omit path and pass preview with source, device, theme and full. No publication.",
+    inputSchema: visualInput,
     _meta: chatMeta,
   },
   confirm_publication: {
@@ -106,7 +106,7 @@ const descriptors = {
   choose_canvas: {
     annotations: read,
     description:
-      "Show an interactive picker when a person needs to choose a project or live file. Use search_canvases for background lookups. Exact ref or id opens one. Use intent=assets to browse and replace media. For people, team invitations, recipient preview or access settings choose intent=share. Selection grants no permission. If controls are missing, give the returned fallback link or file URL.",
+      "Show an interactive picker when a person needs to choose a project or live file. Use search_canvases for background lookups. Exact ref or id opens one. For a site check use intent=preview. Use intent=assets to browse and replace media. For people, team invitations, recipient preview or access settings choose intent=share. Selection grants no permission. If controls are missing, give the returned fallback link or file URL.",
     inputSchema: chooserInput,
     outputSchema: chooserOutput,
     _meta: chatMeta,
