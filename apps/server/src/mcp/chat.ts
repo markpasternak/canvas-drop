@@ -5,11 +5,12 @@ import type { z } from "zod";
 import { liveManifest, manifestFile } from "../canvas/manifest.js";
 import { listPins } from "../canvas/pins.js";
 import { searchMatches } from "../canvas/search.js";
-import { screenshotKey } from "../canvas/storage-keys.js";
+import { blobKey, screenshotKey } from "../canvas/storage-keys.js";
 import { canvasUrl } from "../canvas/url.js";
 import type { SharedCanvasScope } from "../db/repositories/canvases.js";
 import { previewVisible, resolvePreviewIds } from "../screenshots/preview-ids.js";
 import { CHAT_MIME, CHAT_URI, type chooserOutput } from "./chat-schema.js";
+import { sample } from "./compare.js";
 import { html } from "./generated-app.js";
 import type { McpToolDeps, RequireRole } from "./server.js";
 import { tool } from "./tool-descriptors.js";
@@ -43,7 +44,7 @@ export function registerChat(
   }
   server.registerTool(
     ...tool("choose_canvas"),
-    async ({ id, ref, q, pinned, offset, files, path, intent }) => {
+    async ({ id, ref, q, pinned, offset, files, path, filter, intent }) => {
       if (path && offset) return fail("An exact path cannot be paginated.");
       const single = id || ref;
       const fileMode = !!(files || path);
@@ -70,6 +71,7 @@ export function registerChat(
         items.filter((i) => i.card.manage).map((i) => i.card.id),
       );
       const covers: Record<string, string> = {};
+      const samples: Record<string, string> = {};
       const canvases = await Promise.all(
         items.map(async ({ card, canvas: c }) => {
           const org =
@@ -102,7 +104,13 @@ export function registerChat(
                   orgId: c.orgId,
                   fallback:
                     dashboard +
-                    { share: "/share", update: "/editor", review: "/editor", inspect: "" }[intent] +
+                    {
+                      share: "/share",
+                      update: "/editor",
+                      review: "/editor",
+                      assets: "/editor",
+                      inspect: "",
+                    }[intent] +
                     (path && intent !== "inspect" ? `?file=${encodeURIComponent(path)}` : ""),
                   editor: new URL(
                     `/canvases/${encodeURIComponent(c.id)}/editor`,
@@ -131,7 +139,12 @@ export function registerChat(
         const live = await liveManifest(deps.versions, c.currentVersionId);
         const manifest = live?.manifest ?? {};
         if (path && !Object.hasOwn(manifest, path)) return fail("file not found");
-        const paths = path ? [path] : Object.keys(manifest).sort();
+        const paths = path
+          ? [path]
+          : Object.keys(manifest)
+              .filter((p) => !filter || p.toLowerCase().includes(filter.toLowerCase()))
+              .sort();
+        data.filter = filter;
         data.fileTotal = paths.length;
         data.version = live?.number;
         data.files = paths.slice(offset, offset + page).map((p) => {
@@ -140,11 +153,46 @@ export function registerChat(
           if (!entry) throw Error("Missing file in manifest");
           return { path: p, mime, url, size: entry.size, hash: entry.hash };
         });
+        if (intent === "assets") {
+          let budget = 1800000,
+            readBudget = 24 * 1024 * 1024;
+          for (const f of data.files) {
+            const entry = manifest[f.path];
+            if (
+              !entry ||
+              entry.size > readBudget ||
+              (!path && !f.mime.startsWith("image/")) ||
+              !/^(image|video|audio)\//.test(f.mime)
+            )
+              continue;
+            readBudget -= entry.size;
+            const item = await sample(
+              deps.storage,
+              f.path,
+              { entry, key: blobKey(c.id, entry.hash) },
+              !path,
+            ).catch(() => null);
+            if (!item) continue;
+            if (item.width && item.height) {
+              f.width = item.width;
+              f.height = item.height;
+            }
+            const src = item.image || item.media;
+            if (src && src.length <= budget) {
+              samples[f.hash] = src;
+              budget -= src.length;
+            }
+          }
+          const check = await requireRole("get_canvas_file", target);
+          if ("error" in check) return check.error;
+          if (check.canvas.currentVersionId !== c.currentVersionId)
+            return fail("Publication changed. Reopen Assets.");
+        }
       }
       return {
         ...ok(data),
         structuredContent: data,
-        _meta: { covers, exact: !!(target && (!files || path)), query: { q, pinned } },
+        _meta: { covers, samples, exact: !!(target && (!files || path)), query: { q, pinned } },
       };
     },
   );

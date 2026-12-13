@@ -112,6 +112,7 @@ export function serveCanvas(deps: ServeDeps) {
       headers.set("Content-Disposition", "attachment");
     }
     if (
+      c.req.query("download") === "1" ||
       contentType === "application/zip" ||
       (assetPath === "" && contentType.startsWith("font/")) ||
       contentType.startsWith("text/csv") ||

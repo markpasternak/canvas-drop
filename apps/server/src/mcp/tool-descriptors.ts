@@ -106,7 +106,7 @@ const descriptors = {
   choose_canvas: {
     annotations: read,
     description:
-      "Show an interactive picker when a person needs to choose a project or live file. Use search_canvases for background lookups. Exact ref or id opens one. For people, team invitations, recipient preview or access settings choose intent=share. Selection grants no permission. If controls are missing, give the returned fallback link or file URL.",
+      "Show an interactive picker when a person needs to choose a project or live file. Use search_canvases for background lookups. Exact ref or id opens one. Use intent=assets to browse and replace media. For people, team invitations, recipient preview or access settings choose intent=share. Selection grants no permission. If controls are missing, give the returned fallback link or file URL.",
     inputSchema: chooserInput,
     outputSchema: chooserOutput,
     _meta: chatMeta,

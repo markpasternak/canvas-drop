@@ -18,7 +18,12 @@ type Sample = {
 };
 // Never execute an uploaded document or embed a canvas in the app. Server-render
 // stills and limit text, compressed bytes, decoded pixels and compared lines.
-async function sample(storage: StorageDriver, path: string, f?: File): Promise<Sample | null> {
+export async function sample(
+  storage: StorageDriver,
+  path: string,
+  f?: File,
+  thumbnail = false,
+): Promise<Sample | null> {
   if (!f) return null;
   const { size, hash } = f.entry;
   const mime = mimeFor(path).contentType.split(";")[0] ?? "";
@@ -44,7 +49,12 @@ async function sample(storage: StorageDriver, path: string, f?: File): Promise<S
       if (!["jpeg", "png", "webp", "heif", "gif"].includes(meta.format ?? "")) return base;
       const bytes = await source
         .autoOrient()
-        .resize({ width: 840, height: 600, fit: "inside", withoutEnlargement: true })
+        .resize({
+          width: thumbnail ? 260 : 840,
+          height: thumbnail ? 180 : 600,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
         .webp({ quality: 76 })
         .toBuffer();
       return {

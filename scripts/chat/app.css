@@ -57,3 +57,9 @@ button:disabled{opacity:.55;cursor:default}
 select,option{background:var(--bg);color:var(--ink)}
 @media(pointer:coarse){button,select,input,.crumbs button,.quiet{min-height:44px}input,select{font-size:16px}}
 .invite .grow{flex:1 1 152px}.invite select{max-width:100%}.stack>details>button{margin:5px 5px 0 0}.view-output p{font-size:13px}.view-output .bar{justify-content:flex-end}.result select{max-width:47%}
+.asset-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px}
+.asset{position:relative;display:grid}.asset button{text-align:left;padding:6px;max-width:100%}.asset .pick{position:absolute;top:8px;right:8px;width:22px;height:22px;min-height:0;margin:0;cursor:pointer}
+.asset-img{display:block;width:100%;max-height:360px;object-fit:contain;background:var(--hover);border-radius:8px}
+.asset .asset-img,.asset-kind{height:104px}
+.asset-kind{display:grid;place-items:center;letter-spacing:.04em;font-weight:620;background:var(--hover);color:var(--accent);border-radius:7px}
+.asset:has(:checked) button{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}

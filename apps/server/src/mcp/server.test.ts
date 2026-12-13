@@ -4305,6 +4305,18 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
         files: [{ path: "media/chart #1.txt" }],
       });
     }
+    const assets = await call("choose_canvas", {
+      id,
+      intent: "assets",
+      files: true,
+      filter: "CHART",
+    });
+    expect(payload(assets)).toMatchObject({
+      fileTotal: 2,
+      filter: "CHART",
+      files: [{ path: "media/chart #1.txt" }, { path: "media/chart #2.png" }],
+    });
+    expect(JSON.stringify(payload(assets))).not.toContain("base64");
     const fileChoice = payload(
       await call("choose_canvas", { id, intent: "share", path: "media/chart #1.txt" }),
     );
