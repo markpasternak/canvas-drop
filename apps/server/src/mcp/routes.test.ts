@@ -135,6 +135,25 @@ describe("MCP routes (config-gated mount)", () => {
     );
   });
 
+  it("explains the endpoint to browsers while preserving the original OAuth challenge for MCP clients", async () => {
+    client = await makeTestDb("sqlite");
+    const a = app(client, onConfig);
+    const html = await a.request("/mcp", {
+      headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
+    });
+    expect(html.status).toBe(401);
+    const page = await html.text();
+    expect(page).toContain("Connect Canvas Drop to your assistant");
+    expect(page).toContain("http://localhost:3000/mcp");
+    expect(page).toContain("/docs/agents/mcp#connect");
+    const program = await a.request("/mcp", {
+      headers: { accept: "application/json, text/event-stream" },
+    });
+    expect(program.status).toBe(401);
+    expect(await program.json()).toEqual({ error: "unauthorized" });
+    expect(html.headers.get("www-authenticate")).toBe(program.headers.get("www-authenticate"));
+    expect(html.headers.get("www-authenticate")).toContain("resource_metadata");
+  });
   it("advertises public PKCE clients (`none`) for the token and revocation endpoints", async () => {
     client = await makeTestDb("sqlite");
     const a = app(client, onConfig);

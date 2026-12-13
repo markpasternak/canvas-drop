@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "kind": "comparison",
+  "title": "Choose a venue",
+  "features": ["Capacity", "Day rate (USD)", "Step-free access", "District"],
+  "options": [
+    {
+      "name": "The Atrium",
+      "values": [120, 2400, true, "West End"]
+    },
+    {
+      "name": "Studio 12",
+      "values": [80, 1600, true, "Harbor"]
+    },
+    {
+      "name": "The Loft",
+      "values": [70, 1200, false, "East Side"]
+    }
+  ]
+}

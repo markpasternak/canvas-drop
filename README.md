@@ -84,11 +84,13 @@ Run `docker compose down` to stop the demo while keeping its data.
 
 ## Bring a canvas into chat
 
-Ask “What would 24 Studio seats cost?” A teammate can change the plan and use the new estimate in a reply. Or publish a monthly report and let them pick which figures to discuss. Both views use a small `canvas-view.json` file alongside the site. Access follows the published canvas.
+Ask “What would 24 Studio seats cost?” A teammate can change the plan and use the new estimate in a reply. Or publish a monthly report and let them pick which figures to discuss. You can also publish a table, dashboard, venue comparison, break-even scenario or image gallery. All seven use a small `canvas-view.json` file alongside the site. Access follows the published canvas.
 
 [Publish a chat view](docs/site/agents/views.md) · [Calculator project](examples/chat-calculator/) · [Monthly report](examples/chat-report/)
 
 ![A published calculator showing a $456 monthly estimate for 24 seats](docs/site/assets/chat-calculator.webp)
+
+With a compatible MCP Apps host, [resume a draft](docs/site/agents/mcp.md#work-inside-a-conversation), browse assets, check sharing, preview a phone layout, mark an area for feedback, compare releases or inspect aggregate usage. Tools-only clients can use the same endpoint and the returned links.
 
 ## Publish from your agent or workflow
 

@@ -116,6 +116,8 @@ h1 .accent { font-style: italic; color: var(--accent); }
 .s-head { font-family: var(--font-sans); font-weight: 600; font-size: clamp(1.7rem, 3.2vw, 2.5rem); letter-spacing: -.025em; line-height: 1.1; max-width: 26ch; margin: 0; text-wrap: balance; }
 .s-sub { color: var(--muted); max-width: 65ch; margin: 1.25rem 0 0; font-size: .95rem; }
 .chat-story { align-items: center; }
+.feedback-story .chat-example { width: min(100%, 28rem); justify-self: center; }
+@media (max-width:760px){.feedback-story .chat-example { order: 2; }}
 .chat-example { margin: 0; min-width: 0; }
 .chat-example img { display: block; width: 100%; height: auto; border-radius: 1rem; border: 1px solid var(--border); box-shadow: 0 12px 32px rgb(34 30 25 / .07); }
 .chat-example figcaption { margin-top: .8rem; color: var(--muted); font-size: .75rem; }

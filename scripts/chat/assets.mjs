@@ -233,7 +233,11 @@ export async function assets(c, initial, first) {
       c,
       "Assets",
       el("div", "bar", search, find),
-      el("small", "", `${d.fileTotal} live files${d.version ? ` · v${d.version}` : ""}`),
+      el(
+        "small",
+        "",
+        `${d.fileTotal} live ${d.fileTotal === 1 ? "file" : "files"}${d.version ? ` · v${d.version}` : ""}`,
+      ),
       cards,
       pages,
       el(

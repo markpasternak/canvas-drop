@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "kind": "scenario",
+  "title": "Event break-even",
+  "currency": "USD",
+  "defaultUnits": 100,
+  "scenarios": [
+    {
+      "name": "Studio 12",
+      "priceCents": 4500,
+      "unitCostCents": 1500,
+      "fixedCents": 160000
+    },
+    {
+      "name": "The Atrium",
+      "priceCents": 5000,
+      "unitCostCents": 1800,
+      "fixedCents": 240000
+    }
+  ]
+}

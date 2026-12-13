@@ -84,6 +84,20 @@ export function ViewSettings({ id }: { id: string }) {
           <Button variant="secondary" disabled={busy} onClick={() => save(sampleViews.report)}>
             Add monthly report
           </Button>
+          {(["table", "dashboard", "comparison", "scenario", "gallery"] as const).map((kind) => (
+            <Button
+              variant="secondary"
+              key={kind}
+              disabled={busy}
+              onClick={() => save(sampleViews[kind])}
+            >
+              Add {kind}
+            </Button>
+          ))}
+          <p className="w-full text-muted">
+            Each template adds example data to the shared draft. Edit the values and image paths
+            before publishing.
+          </p>
         </div>
       ) : (
         <div className="space-y-3 rounded-xl border border-border p-4">
@@ -95,7 +109,17 @@ export function ViewSettings({ id }: { id: string }) {
               <p className="text-muted">
                 {view.kind === "calculator"
                   ? `${view.plans.length} plans · ${view.currency} per seat · ${view.defaultSeats} seats by default`
-                  : `${view.months.length} months · ${view.months[0]?.metrics.map((m) => m.label).join(", ")}`}
+                  : view.kind === "report"
+                    ? `${view.months.length} months · ${view.months[0]?.metrics.map((m) => m.label).join(", ")}`
+                    : view.kind === "gallery"
+                      ? `${view.items.length} images · Check that each path exists in the project.`
+                      : view.kind === "comparison"
+                        ? `${view.options.length} options · ${view.features.length} features`
+                        : view.kind === "dashboard"
+                          ? `${view.periods.length} periods · Newest first`
+                          : view.kind === "table"
+                            ? `${view.rows.length} rows · ${view.columns.length} columns`
+                            : `${view.scenarios.length} scenarios · ${view.currency}`}
               </p>
             </>
           ) : parseError ? (

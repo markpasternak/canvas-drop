@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "kind": "dashboard",
+  "title": "Store dashboard",
+  "periods": [
+    {
+      "period": "November",
+      "metrics": [
+        {
+          "label": "Revenue",
+          "value": 68400,
+          "unit": "USD"
+        },
+        {
+          "label": "Orders",
+          "value": 912,
+          "unit": "count"
+        },
+        {
+          "label": "Return rate",
+          "value": 2.1,
+          "unit": "%"
+        }
+      ]
+    },
+    {
+      "period": "October",
+      "metrics": [
+        {
+          "label": "Revenue",
+          "value": 57525,
+          "unit": "USD"
+        },
+        {
+          "label": "Orders",
+          "value": 767,
+          "unit": "count"
+        },
+        {
+          "label": "Return rate",
+          "value": 2.4,
+          "unit": "%"
+        }
+      ]
+    },
+    {
+      "period": "September",
+      "metrics": [
+        {
+          "label": "Revenue",
+          "value": 51150,
+          "unit": "USD"
+        },
+        {
+          "label": "Orders",
+          "value": 682,
+          "unit": "count"
+        },
+        {
+          "label": "Return rate",
+          "value": 2.8,
+          "unit": "%"
+        }
+      ]
+    }
+  ]
+}

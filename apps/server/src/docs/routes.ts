@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { readdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -201,6 +202,9 @@ export function docsRoutes(
       {
         "canvas-view.json": new TextEncoder().encode(sample.definition),
         "index.html": new TextEncoder().encode(sample.html),
+        ...Object.fromEntries(
+          sample.images.map((img) => [img.name, new Uint8Array(Buffer.from(img.bytes, "base64"))]),
+        ),
       },
       { mtime: new Date("2000-01-01T00:00:00Z") },
     );

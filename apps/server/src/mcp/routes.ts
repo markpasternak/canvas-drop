@@ -28,6 +28,7 @@ import { loadManagementGrant } from "../canvas/role.js";
 import { VersionHistoryError } from "../canvas/version-history.js";
 import type { AllowedEmailsRepository } from "../db/repositories/allowed-emails.js";
 import type { OauthRepository } from "../db/repositories/oauth.js";
+import { errorResponse, wantsHtmlError } from "../http/error-pages.js";
 import { HOUR_MS, type RateLimitStore, takeToken } from "../http/rate-limit.js";
 import { smallFormLimit } from "../http/small-form.js";
 import type { AppEnv } from "../http/types.js";
@@ -127,6 +128,32 @@ export function mcpRoutes(deps: McpRoutesDeps): Hono<AppEnv> {
   const bearerGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
     const challenge = `Bearer error="Unauthorized", resource_metadata="${resourceMetadataUrl}"`;
     const deny = () => {
+      // Browsers often open a copied server URL as a document. Keep OAuth
+      // discovery and every programmatic response unchanged.
+      if (
+        c.req.method === "GET" &&
+        c.req.path === "/mcp" &&
+        !c.req.header("authorization") &&
+        wantsHtmlError(c.req.header("accept"))
+      ) {
+        const endpoint = new URL("/mcp", deps.config.baseUrl).href;
+        return errorResponse(
+          c,
+          {
+            status: 401,
+            code: "mcp_sign_in_required",
+            title: "Connect Canvas Drop to your assistant",
+            message: `Copy ${endpoint} into your assistant’s MCP settings. Choose Connect and sign in to Canvas Drop.`,
+            hint: "This address expects an MCP access token. Opening it in a browser returns 401 even when you are signed in to the dashboard.",
+            requestPath: "/mcp",
+            actionHref: "/docs/agents/mcp#connect",
+            actionLabel: "See connection instructions",
+            hideIdentity: true,
+          },
+          { error: "unauthorized" },
+          { "WWW-Authenticate": challenge, "Cache-Control": "no-store" },
+        );
+      }
       c.header("WWW-Authenticate", challenge);
       return c.json({ error: "unauthorized" }, 401);
     };

@@ -81,7 +81,16 @@ async function mount(width, initial, context = true, responses = {}) {
                 ...(context !== null ? { serverTools: {} } : {}),
                 ...(context
                   ? {
-                      ...(["calculator", "report"].includes(initial.structuredContent?.view)
+                      ...([
+                        "calculator",
+                        "report",
+                        "dashboard",
+                        "scenario",
+                        "comparison",
+                        "gallery",
+                        "table",
+                        "viewport",
+                      ].includes(initial.structuredContent?.view)
                         ? { openLinks: {} }
                         : {}),
                       updateModelContext: { text: {} },
@@ -119,6 +128,12 @@ async function mount(width, initial, context = true, responses = {}) {
       assert.ok(await main.evaluate((e) => e.scrollWidth <= e.clientWidth));
       if (process.env.CHAT_REFRESH) {
         const { default: sharp } = await import("sharp");
+        const height = Math.ceil(await main.evaluate((e) => e.getBoundingClientRect().height)) + 20;
+        await page.setViewportSize({ width, height: Math.max(height + 40, 720) });
+        await page.locator("iframe").evaluate((e, h) => {
+          e.style.height = `${h}px`;
+        }, height);
+        await main.evaluate(() => window.scrollTo(0, 0));
         const filename = name.startsWith("chat-") ? name : `chat-${name}`;
         await sharp(await main.screenshot())
           .webp({ quality: 92, smartSubsample: true })
@@ -260,7 +275,11 @@ try {
     });
     const { page, frame, click, capture } = await mount(364, entry, true, {
       fresh: files,
-      choose_canvas: files,
+      choose_canvas: result(files.structuredContent, {
+        samples: {
+          [file.hash]: `data:image/webp;base64,${await readFile("examples/chat-gallery/morning.webp", "base64")}`,
+        },
+      }),
       review_canvas: result({
         view: "review",
         id: canvas.id,
@@ -400,9 +419,9 @@ try {
       await frame.getByText(/Keep the selection/).waitFor();
       for (const [field, n] of [
         ["Left", 8],
-        ["Top", 39],
+        ["Top", 53],
         ["Width", 82],
-        ["Height", 11],
+        ["Height", 14],
       ])
         await frame.getByLabel(`${field} %`).fill(String(n));
       await frame.getByLabel("Feedback").fill("Show last month’s revenue alongside this figure.");
@@ -425,7 +444,7 @@ try {
           window.calls.find((c) => c.method === "ui/update-model-context"),
         );
         const value = JSON.parse(call.params.content[0].text).canvasDropSelection;
-        assert.deepEqual(value.regionPercent, [8, 39, 82, 11]);
+        assert.deepEqual(value.regionPercent, [8, 53, 82, 14]);
         assert.equal(value.revision, v.revision);
         assert.equal(value.preview.device, "tablet");
       } else await frame.getByText(/Include this reference/).waitFor();
@@ -597,6 +616,7 @@ try {
         count: i === 30 || i === 0 ? 999 : (i * 11) % 23,
       })),
       totalViews: 2360,
+      lastViewedAt: start + 30 * 86400000 + 13000000,
       uniqueViewers: 156,
       kvOps: 124,
       fileOps: 6,
@@ -658,6 +678,124 @@ try {
       "cover.webp",
     );
     await page.close();
+  }
+  {
+    const { default: sharp } = await import("sharp");
+    const image = `data:image/webp;base64,${(await sharp("examples/chat-gallery/morning.webp").resize(260).webp().toBuffer()).toString("base64")}`;
+    const dark = `data:image/webp;base64,${(await sharp("examples/chat-gallery/dusk.webp").resize(260).webp().toBuffer()).toString("base64")}`;
+    const examples = await Promise.all(
+      ["table", "comparison", "dashboard", "scenario", "gallery"].map(async (kind) =>
+        JSON.parse(await readFile(`examples/chat-${kind}/canvas-view.json`, "utf8")),
+      ),
+    );
+    const [table, comparison, dashboard, scenario, gallery] = examples;
+    const models = [
+      {
+        view: "table",
+        title: table.title,
+        selection: {
+          sortBy: "Name",
+          descending: false,
+          filter: "",
+          offset: 0,
+          picks: ["Product page"],
+        },
+        result: { columns: ["Name", ...table.columns], rows: table.rows.slice(0, 1) },
+        rows: table.rows,
+        total: 3,
+      },
+      {
+        view: "comparison",
+        title: comparison.title,
+        selection: {
+          picks: comparison.options
+            .slice(0, 2)
+            .reverse()
+            .map((x) => x.name),
+        },
+        names: comparison.options.map((x) => x.name),
+        result: {
+          features: comparison.features,
+          options: comparison.options.slice(0, 2).reverse(),
+        },
+      },
+      {
+        view: "dashboard",
+        title: dashboard.title,
+        selection: { period: "November" },
+        periods: dashboard.periods.map((p) => p.period),
+        result: {
+          metrics: dashboard.periods[0].metrics,
+          previous: dashboard.periods[1],
+          trend: dashboard.periods.map((p) => p.metrics.map((m) => m.value)).reverse(),
+        },
+      },
+      {
+        view: "scenario",
+        title: scenario.title,
+        selection: { units: 100, scenario: "Studio 12" },
+        scenarios: scenario.scenarios.map((s) => s.name),
+        result: {
+          ...scenario.scenarios[0],
+          currency: "USD",
+          profitCents: 140000,
+          revenueCents: 450000,
+          costCents: 310000,
+          breakEvenUnits: 54,
+        },
+      },
+      {
+        view: "gallery",
+        title: gallery.title,
+        selection: { picks: ["Morning"] },
+        items: gallery.items,
+        result: { items: [gallery.items[0]] },
+      },
+    ];
+    for (const model of models) {
+      const d = {
+        id: "view-id",
+        version: 2,
+        versionId: "v2",
+        slug: "launch",
+        url: "https://site.test/launch/",
+        ...model,
+      };
+      const initial = result(d, { images: [image, dark] });
+      for (const [width, context] of [
+        [354, false],
+        [562, true],
+        [340, null],
+      ]) {
+        const { page, frame, capture, click } = await mount(width, initial, context, {
+          open_canvas_view: [initial, result({ ...d, versionId: "wrong" })],
+        });
+        await frame.getByRole("heading", { name: model.title }).waitFor();
+        if (context !== null) {
+          if (model.view === "comparison") await frame.getByText("Only differences").click();
+          await capture(model.view + width);
+          await click("Use selection in chat");
+          await frame
+            .getByText(context ? /Selected for your next message/ : /Include this reference/)
+            .waitFor();
+          if (context)
+            assert.equal(
+              await page.evaluate(
+                () => window.calls.filter((c) => c.method === "ui/update-model-context").length,
+              ),
+              1,
+            );
+          await click("Use selection in chat");
+          await frame.getByRole("heading", { name: "Reopen this view in chat" }).waitFor();
+        } else {
+          assert.equal(await frame.getByText("Use selection in chat").count(), 0);
+          if (model.view === "table") assert.equal(await frame.locator("tbody tr").count(), 1);
+          if (model.view === "gallery") assert.equal(await frame.getByText("Dusk").count(), 0);
+          await capture(`${model.view}-read`);
+        }
+        await page.close();
+      }
+    }
   }
   for (const [w, context] of [
     [396, true],

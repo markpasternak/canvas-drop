@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "kind": "table",
+  "title": "Launch schedule",
+  "columns": ["Owner", "Week", "Approved"],
+  "rows": [
+    {
+      "name": "Product page",
+      "values": ["Maya", 12, true]
+    },
+    {
+      "name": "Press images",
+      "values": ["Alex", 10, false]
+    },
+    {
+      "name": "Campaign",
+      "values": ["Maya", 14, false]
+    }
+  ]
+}

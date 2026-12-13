@@ -4290,6 +4290,87 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
       true,
     );
   });
+  it("supports bounded data views with version checks and metadata-only gallery images", async () => {
+    const { id, call, run, repo, storage } = await setup();
+    const readerId = await seedUser(client, "outsider-data@example.com");
+    const other = await connect(client, { userId: readerId }, false, config, storage);
+    const open = async (args = {}) => payload(await run("open_canvas_view", args));
+    const publish = async (
+      definition: unknown,
+      assets: Array<{ path: string; content: string; encoding: "base64" }> = [],
+    ) =>
+      payload(
+        await run("deploy_canvas", {
+          files: [
+            { path: "index.html", content: "Data" },
+            { path: VIEW_PATH, content: JSON.stringify(definition) },
+            ...assets,
+          ],
+        }),
+      );
+    const first = await publish(sampleViews.table);
+    expect((await open({ filter: "No" })).result.rows.map((r: { name: string }) => r.name)).toEqual(
+      ["Campaign", "Press images"],
+    );
+    expect(
+      await open({ sortBy: "Week", filter: "Maya", descending: true, picks: ["Campaign"] }),
+    ).toMatchObject({ view: "table", total: 2, result: { rows: [{ name: "Campaign" }] } });
+    for (const input of [
+      { sortBy: "missing" },
+      { offset: 4 },
+      { filter: "Alex", picks: ["Campaign"] },
+      { period: "November" },
+    ])
+      expect(isError(await run("open_canvas_view", input))).toBe(true);
+    await publish(sampleViews.dashboard);
+    expect(isError(await run("open_canvas_view", { versionId: first.versionId }))).toBe(true);
+    expect((await open({ period: "October" })).result.previous.period).toBe("September");
+    expect(isError(await run("open_canvas_view", { units: 4 }))).toBe(true);
+    await publish(sampleViews.scenario);
+    expect((await open({ scenario: "The Atrium", units: 100 })).result).toMatchObject({
+      profitCents: 80000,
+      breakEvenUnits: 75,
+    });
+    expect(isError(await run("open_canvas_view", { units: 2.5 }))).toBe(true);
+    await publish({
+      ...sampleViews.scenario,
+      scenarios: [{ name: "Loss", unitCostCents: 5, priceCents: 3, fixedCents: 10 }],
+    });
+    expect((await open()).result.breakEvenUnits).toBeNull();
+    await publish(sampleViews.comparison);
+    expect(
+      (await open({ picks: ["Studio 12", "The Loft"] })).result.options.map(
+        (x: { name: string }) => x.name,
+      ),
+    ).toEqual(["Studio 12", "The Loft"]);
+    expect(isError(await run("open_canvas_view", { picks: ["Studio 12", "Studio 12"] }))).toBe(
+      true,
+    );
+    const { default: sharp } = await import("sharp");
+    const content = (
+      await sharp({ create: { width: 12, height: 10, channels: 3, background: "#ace" } })
+        .webp()
+        .toBuffer()
+    ).toString("base64");
+    await publish(sampleViews.gallery, [{ path: "morning.webp", content, encoding: "base64" }]);
+    const gallery = await call("open_canvas_view", { id, picks: ["Morning"] });
+    expect(payload(gallery).result.items).toHaveLength(1);
+    expect(JSON.stringify(gallery.structuredContent)).not.toContain("base64");
+    expect(gallery._meta).toMatchObject({
+      images: [expect.stringContaining("data:image/webp"), null],
+    });
+    expect(isError(await other.callTool({ name: "open_canvas_view", arguments: { id } }))).toBe(
+      true,
+    );
+    await repo.addAllowlistEntry({ canvasId: id, principalKind: "member", userId: readerId });
+    const readGallery = () => other.callTool({ name: "open_canvas_view", arguments: { id } });
+    expect((await readGallery())._meta).toMatchObject({
+      images: [expect.stringContaining("data:image/webp"), null],
+    });
+    await publish({ ...sampleViews.gallery, enabled: false });
+    expect(isError(await readGallery())).toBe(true);
+    expect(isError(await run("open_canvas_view"))).toBe(true);
+  });
   it("only exposes live opt-in views and rechecks every read after revocation, publication and withdrawal", async () => {
     const { run, id, repo, storage, call } = await setup();
     const viewer = await seedUser(client, "reader@example.com");

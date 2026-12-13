@@ -14,7 +14,9 @@ Add the instance's endpoint to your MCP client:
 {base}/mcp
 ```
 
-The transport is Streamable HTTP and stateless: every request is authenticated on its
+**Seeing 401 Unauthorized?** Paste the address into your MCP client, choose Connect and finish the Canvas Drop sign-in. Opening the address in a browser without an MCP token returns 401, even if the dashboard is open. If a connected client keeps returning 401, reconnect the account in that client and ask it to run `whoami`.
+
+The transport is Streamable HTTP and stateless. Every request is authenticated on its
 own, and there is no session to keep alive. The server identifies itself as
 `canvas-drop`, version `1`.
 
@@ -38,6 +40,10 @@ Modern clients can use `server/discover` with the 2026-07-28 request headers and
 
 ## Work inside a conversation
 
+Open `choose_canvas` on its own for a picker. Pass a known `id` and `intent` to jump straight to `share`, `assets`, `preview`, `versions`, `workspace` or `usage`. The controls below require an MCP Apps host with tool calls. Other clients can use the tool responses and dashboard links.
+
+[Check sharing](/docs/assets/chat-share.webp) · [Browse files](/docs/assets/chat-assets.webp) · [Mark a change](/docs/assets/chat-feedback630.webp) · [Inspect usage](/docs/assets/chat-usage.webp)
+
 **Resume work and check usage**
 
 Ask to resume work or open `choose_canvas` with `intent: workspace`. Check your private pins and recently updated projects. For projects you manage, open up to five recent changes in the shared draft or review all files. **Usage** compares the last 7 or 14 complete UTC days with the preceding period. Select a day to see views and version creation dates. Counts cover recorded HTML views. Repeat requests are grouped, all anonymous readers share one identity, and direct media requests and file downloads are excluded. No viewer names are included.
@@ -52,7 +58,7 @@ In a preview, choose **Point to a change**, click or drag on the image and descr
 
 **Preview a page before publishing**
 
-Choose **Preview** to check a draft or live page at phone, tablet or desktop width. Switch between light and dark, inspect the first screen or up to 4,096 pixels, and compare the draft with live. **Readiness** checks local references in up to 12 HTML and CSS files of 256 KiB each. Remote content, API data and sign-in are unavailable in this offline capture. Custom covers and disabled automatic capture leave the static checks available. A QR code always points to the live URL and keeps its access rules.
+Choose **Preview** to check a draft or live page at phone, tablet or desktop width. Switch between light and dark, inspect the first screen or up to 4,096 pixels, and compare the draft with live. **Readiness** checks local references in up to 12 HTML and CSS files of 256 KiB each. Remote content, API data and sign-in are unavailable in this offline capture. Custom covers and disabled automatic capture leave the static checks available. A QR code always points to the live URL and keeps its access rules. [See the checks](/docs/assets/chat-preview-checks.webp) or [mark a region on a phone](/docs/assets/chat-feedback357.webp).
 
 For a direct check, call `review_canvas` with `id` and `preview: { source: "draft", device: "phone", theme: "dark", full: true }`. Omit `path` and `uploadId`.
 
@@ -68,7 +74,7 @@ Ask “Who can open this?” or use `choose_canvas` with `id` and `intent: share
 
 Choose **Project** from the file list to return to its actions. **Copy link** selects the URL when the client blocks clipboard access. When controls are unavailable, open the signed-in destination in the result. A viewer receives only the accessible link. An exact choice survives hosts that forward just the JSON text.
 
-If a client displays a tool call and text without interactive controls, you can still select a project by link, ask for a file comparison or [change a calculator or report selection in words](/docs/agents/views#if-you-only-see-a-text-answer). A successful tool call confirms the data arrived. Check the client screen to see which controls it displayed.
+If a client displays a tool call and text without interactive controls, you can still select a project by link, ask for a file comparison or [change a selection in words](/docs/agents/views#if-you-only-see-a-text-answer). A successful tool call confirms the data arrived. Check the client screen to see which controls it displayed.
 
 Ask “Show me my pinned canvases and let me pick a file.” In a compatible MCP Apps host the picker shows authorized matches. Choose one and, when supported, the host can include its reference in your next message. This is a selection for that conversation. It grants no additional access. With a known link, give it directly and skip the picker.
 
@@ -84,7 +90,7 @@ Choose **Save to draft** for private work, **Publish this file** for the selecte
 
 For tools-only hosts, pass the matching object in `actions` unchanged to `confirm_publication` after the user approves that scope. If a client has an older catalog, refresh its tools or use the dashboard. Never publish an entire draft to work around a missing action.
 
-A published project can also offer a [calculator or report](/docs/agents/views) that teammates use in chat. The [four workflow skills](/docs/agents/skill) help clients choose the appropriate tools. Support for inline controls, attachments, skills and carrying a selection to the next turn varies by client.
+A published project can also offer a [calculator, report, dashboard, table, comparison, scenario or image gallery](/docs/agents/views) that teammates use in chat. The [four workflow skills](/docs/agents/skill) help clients choose the appropriate tools. Support for inline controls, attachments, skills and carrying a selection to the next turn varies by client.
 
 ## Short workflows in Claude and ChatGPT
 
@@ -320,7 +326,7 @@ Available to any signed-in account.
 | `confirm_publication` | One unchanged object from `actions` in a fresh review | Only after an explicit choice, pass `save`, `file` or `draft` arguments for a draft save, one live path or the entire draft. Choices expire in ten minutes. On a conflict or lost response, check the live hash and review again. |
 | `transfer_file` | `id`, `path` or `mode=site`, optional attachment. Use `action=status` or `cancel` with `reference` | Stage an attachment or open a signed-in, resumable upload. Save and publish are separate decisions. |
 | `list_canvas_views` | Optional project search `q` and `offset` | Find enabled published views on accessible canvases. Use `nextOffset` even after an empty page. |
-| `open_canvas_view` | `id`, optional `versionId`, `plan` and `seats`, or `month` | Open a calculator or the selected month of a report. Include the observed version ID on follow-up reads. The result is read-only. |
+| `open_canvas_view` | `id`, optional `versionId` and [kind-specific controls](/docs/agents/views) | Filter and sort a table, select images or comparison options with `picks`, set a `period`, change `scenario` and `units`, choose a `month` or set `plan` and `seats`. Include the observed version ID on follow-up reads. The result is read-only. |
 | `choose_canvas` | Optional `q`, `ref` (slug or local link), `id`, `pinned`, `offset`, `intent`, `files`, `path` | Show a chooser in MCP Apps hosts. Choose a project or, with management access, a live file. A supported host can include your choice on the next turn. Otherwise reply with the reference. Recheck access and version before acting. |
 | `search_canvases` | `q?` (up to 512 characters), `limit?` (1–100, default 24), `offset?` (default 0) | Matches title, slug, description and tags across Your canvases, Shared and Gallery. Each ID appears once, with `relationship`, `manage`, `canClone`, `requiresPassword` and `url`. Use the live URL for viewers. If `url` is null, ask for a specific file link. |
 | `list_pins` | No arguments | Returns `canvases` in your private order. Entries you can no longer access stay hidden. |

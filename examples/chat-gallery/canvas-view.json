@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "kind": "gallery",
+  "title": "Select a cover",
+  "items": [
+    {
+      "name": "Morning",
+      "path": "morning.webp",
+      "caption": "Light background"
+    },
+    {
+      "name": "Dusk",
+      "path": "dusk.webp",
+      "caption": "Dark background"
+    }
+  ]
+}
