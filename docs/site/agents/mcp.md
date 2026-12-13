@@ -38,6 +38,8 @@ Modern clients can use `server/discover` with the 2026-07-28 request headers and
 
 ## Work inside a conversation
 
+If a client displays a tool call and text without interactive controls, you can still select a project by link, ask for a file comparison or [change a calculator or report selection in words](/docs/agents/views#if-you-only-see-a-text-answer). A successful tool call confirms the data arrived. Check the client screen to see which controls it displayed.
+
 Ask “Show me my pinned canvases and let me pick a file.” In a compatible MCP Apps host the picker shows authorized matches. Choose one and, when supported, the host can include its reference in your next message. This is a selection for that conversation. It grants no additional access. With a known link, give it directly and skip the picker.
 
 ![Two matching summer lookbooks with different workspaces and roles](/docs/assets/chat-chooser640.webp)

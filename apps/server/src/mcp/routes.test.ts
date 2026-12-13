@@ -402,14 +402,20 @@ describe("MCP routes (config-gated mount)", () => {
     const { resources } = await rpc("resources/list");
     const uri = resources[0].uri;
     const tools = await rpc("tools/list");
-    expect(tools.tools).toContainEqual(
-      expect.objectContaining({
-        name: "choose_canvas",
-        _meta: expect.objectContaining({ ui: { resourceUri: uri } }),
-      }),
-    );
+    for (const name of ["choose_canvas", "review_canvas", "open_canvas_view"]) {
+      expect(tools.tools).toContainEqual(
+        expect.objectContaining({
+          name,
+          _meta: expect.objectContaining({ ui: { resourceUri: uri }, "ui/resourceUri": uri }),
+        }),
+      );
+    }
     const r = await rpc("resources/read", { uri });
     expect(r.contents[0].text).toContain("<!doctype html>");
+    const previous = "ui://canvas-drop/workspace-v3.html";
+    expect(uri).not.toEqual(previous);
+    const cached = await rpc("resources/read", { uri: previous });
+    expect(cached.contents[0]).toEqual({ ...r.contents[0], uri: previous });
     const chosen = await rpc("tools/call", { name: "choose_canvas", arguments: {} });
     expect(chosen.structuredContent).toEqual(JSON.parse(chosen.content[0].text));
     expect(chosen.structuredContent.canvases).toEqual([]);
