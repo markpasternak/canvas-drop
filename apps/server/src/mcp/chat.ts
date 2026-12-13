@@ -99,6 +99,7 @@ export function registerChat(
               ? {
                   access: accessModeOf(c.access),
                   dashboard,
+                  orgId: c.orgId,
                   fallback:
                     dashboard +
                     { share: "/share", update: "/editor", review: "/editor", inspect: "" }[intent] +

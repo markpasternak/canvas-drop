@@ -97,7 +97,11 @@ async function mount(width, initial, context = true, responses = {}) {
           send({
             id,
             result:
-              params.arguments.path && responses.fresh ? responses.fresh : responses[params.name],
+              params.arguments.path && responses.fresh
+                ? responses.fresh
+                : Array.isArray(responses[params.name])
+                  ? responses[params.name].shift()
+                  : responses[params.name],
           });
         else if (id != null) send({ id, result: {} });
       });
@@ -167,6 +171,84 @@ try {
     );
     await frame.getByText(file.path).first().click();
     await frame.getByText("Selected for your next message.").waitFor();
+    await page.close();
+  }
+  {
+    const exact = result({
+      ...choices.structuredContent,
+      exact: true,
+      intent: "share",
+      canvases: [{ ...canvas, dashboard: "https://site.test/canvases/coast" }],
+    });
+    const { page, frame, click, capture } = await mount(390, exact, true, {
+      list_access: result({
+        entries: [
+          { id: "owner", kind: "owner", role: "owner", name: "Jordan Lee" },
+          {
+            id: "member:maya",
+            kind: "member",
+            role: "editor",
+            name: "Maya Chen",
+            email: "maya@example.com",
+          },
+          { id: "team:d", kind: "team", role: "viewer", teamId: "d", name: "Design team" },
+        ],
+      }),
+      get_link_card: [
+        result({ versionId: "v3", status: "active", source: "generic", hasPassword: true }),
+        result({ versionId: "v3", status: "active", source: "generic", hasPassword: true }),
+        result({ versionId: "v3", status: "active", source: "generic", hasPassword: false }),
+      ],
+      list_teams: result({ teams: [{ id: "d", name: "Design team", mine: true }] }),
+      list_team_members: result({
+        members: [{ userId: "m", email: "maya@example.com", name: "Maya Chen" }],
+        pending: [],
+      }),
+      explain_access: [
+        result({
+          access: "allowed",
+          role: "editor",
+          paths: ["Direct grant", "Team · Design team"],
+          afterRemoval: "allowed",
+          afterRole: "viewer",
+        }),
+        result({
+          access: "allowed",
+          role: "editor",
+          paths: ["Direct grant"],
+          afterRemoval: "denied",
+        }),
+        result({
+          access: "allowed",
+          role: "viewer",
+          paths: ["Team · Design team"],
+          afterRemoval: "denied",
+        }),
+      ],
+    });
+    await frame.getByText("Recipient preview").waitFor();
+    await click("Recipient preview");
+    await frame.getByText(/Sign-in required/).waitFor();
+    await frame.getByLabel("Maya Chen role").selectOption("remove");
+    await frame.getByText(/After removal — allowed · viewer/).waitFor();
+    await capture("share");
+    await click("Remove access");
+    await frame.getByText(/Sharing changed/).waitFor();
+    await frame.getByLabel("General access").selectOption("public_link");
+    await frame.getByText("Make public?").waitFor();
+    await click("Make public");
+    await frame.getByText(/Sharing changed/).waitFor();
+    await click("Members");
+    await click("Check access");
+    await frame.getByText(/Team · Design team/).waitFor();
+    assert.equal(
+      await page.evaluate(() =>
+        window.calls.some((c) =>
+          ["revoke_access", "update_canvas", "grant_access"].includes(c.params?.name),
+        ),
+      ),
+      false,
+    );
     await page.close();
   }
   for (const [w, context] of [

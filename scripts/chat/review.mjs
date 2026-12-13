@@ -1,4 +1,5 @@
 import { app, button, call, context, el, link, main, show, status } from "./app.mjs";
+import { share } from "./share.mjs";
 
 const inspect = (input) => async () => show(await call("review_canvas", input));
 const digest = (hash) => typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash);
@@ -180,6 +181,20 @@ function confirmButton(label, args, d) {
             );
             if (receipt.url && app.getHostCapabilities()?.openLinks)
               main.append(link("Open", receipt.url));
+            main.append(
+              button("Share", async () => {
+                const selected = (
+                  await call("choose_canvas", {
+                    id: d.id,
+                    ...(receipt.path ? { path: receipt.path } : {}),
+                  })
+                ).structuredContent;
+                const item = selected.canvases[0];
+                if (!item.manage || item.versionId !== receipt.versionId)
+                  throw Error("Check the latest publication before sharing.");
+                await share(item, selected.files?.[0]);
+              }),
+            );
             if (receipt.remaining?.length)
               main.append(
                 el(

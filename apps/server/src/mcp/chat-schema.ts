@@ -41,6 +41,7 @@ export const chooserOutput = z.object({
       access: z.string().optional(),
       editor: z.string().optional(),
       dashboard: z.string().optional(),
+      orgId: z.string().nullable().optional(),
       fallback: z.string().optional(),
     }),
   ),

@@ -1,5 +1,6 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 import { review } from "./review.mjs";
+import { share } from "./share.mjs";
 import { renderView } from "./views.mjs";
 
 export const app = new App({ name: "Canvas Drop", version: "1.0.0" }, {});
@@ -53,10 +54,10 @@ export async function freshCanvas(c) {
     throw Error("Access or publication changed. Reopen this canvas.");
   return next;
 }
-const panels = {};
-export async function openPanel(c, key) {
+const panels = { share: ["Share", share] };
+export async function openPanel(c, key, file) {
   if (!Object.hasOwn(panels, key) || !c.manage) throw Error(incomplete);
-  await panels[key][1](await freshCanvas(c));
+  await panels[key][1](await freshCanvas(c), file);
 }
 let busy = false;
 export async function run(action) {
@@ -180,6 +181,7 @@ async function select(c, intent, file) {
     show({ ...r, structuredContent: { ...data, exact: false } });
     throw Error("Version or access changed. Check this selection again.");
   }
+  if (fresh.manage && Object.hasOwn(panels, intent)) return panels[intent][1](fresh, current);
   return selected(fresh, intent, current);
 }
 async function selected(fresh, intent, current) {
@@ -203,7 +205,7 @@ async function selected(fresh, intent, current) {
   actions.setAttribute("aria-label", "Canvas actions");
   if (fresh.manage) {
     for (const [key, [label]] of Object.entries(panels))
-      actions.append(button(label, () => openPanel(fresh, key)));
+      actions.append(button(label, () => openPanel(fresh, key, current)));
     if (fresh.fallback) actions.append(link("Open dashboard", fresh.fallback));
   }
   if (current?.url || fresh.url) actions.append(copy("Copy link", current?.url || fresh.url));
@@ -238,6 +240,13 @@ function picker(data, meta) {
     return;
   }
   if ((data.exact ?? meta?.exact) && c && canvases.length === 1) {
+    if (c.manage && Object.hasOwn(panels, intent)) {
+      panels[intent][1](c, files?.[0]).catch((e) => {
+        status(e.message);
+        if (c.fallback) main.append(link("Open dashboard", c.fallback));
+      });
+      return;
+    }
     selected(c, intent, files?.[0]);
     return;
   }
