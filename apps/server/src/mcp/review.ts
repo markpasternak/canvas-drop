@@ -125,6 +125,13 @@ export function registerReview(
     if (c.status !== "active") return fail("NOT_ACTIVE: Open an active project.");
     try {
       const s = await snapshot(c, input, Date.now() + ttl);
+      if (input.verifyPreview) {
+        if (path || uploadId || input.preview)
+          return fail("Verify a preview using only its project and revision.");
+        const revision = digest([s.view.review, c.publicationToken]);
+        if (revision !== input.verifyPreview) return conflict();
+        return result({ view: "verified", revision, versionId: c.currentVersionId, id });
+      }
       if (input.preview) {
         if (path || uploadId)
           return fail("Preview a whole draft or live site without a file selection.");

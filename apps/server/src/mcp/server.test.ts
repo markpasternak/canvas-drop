@@ -4328,6 +4328,14 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
       reason: expect.any(String),
     });
     expect(preview).not.toHaveProperty("actions");
+    const verifyPreview = preview.revision;
+    expect(payload(await call("review_canvas", { id, verifyPreview }))).toMatchObject({
+      view: "verified",
+      revision: verifyPreview,
+      id,
+    });
+    expect(isError(await call("review_canvas", { id, verifyPreview: "d".repeat(64) }))).toBe(true);
+    expect(isError(await call("review_canvas", { id, verifyPreview, preview: {} }))).toBe(true);
     expect(isError(await call("review_canvas", { id, preview: {}, path: "index.html" }))).toBe(
       true,
     );
