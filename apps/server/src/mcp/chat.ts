@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { accessModeOf } from "@canvas-drop/shared";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import type { z } from "zod";
 import { liveManifest, manifestFile } from "../canvas/manifest.js";
 import { listPins } from "../canvas/pins.js";

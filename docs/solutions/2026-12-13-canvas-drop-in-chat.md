@@ -9,3 +9,9 @@ The HTTP server is stateless across requests. Refresh the selection through the 
 Stage a single replacement with `import_draft` and `stageOnly: true`, or finish the resumable bytes without committing. A review names the path, actor, observed audience, file digest, draft revision, live token, expiry and choice. The confirmation stamp detects drift. Authority still comes exclusively from the connected caller and a fresh role check. A conditional version activation checks the draft and live revisions again. Repeating a used choice is a conflict. Read the current file hash and version to reconcile a lost response.
 
 The draft service builds a one-file release on the live manifest. A staged replacement of an independently edited path is blocked. Other pending edits stay in the shared draft, which is marked stale. For a table the row count and changed headers are bounded by the same preview window as the editor. Only raster derivatives, bounded text and small media samples enter the view.
+
+## Discovery and skill delivery
+
+The v2 server SDK exposes both a legacy HTTP transport and a handler that understands both protocol generations. Use the handler with a fresh actor-bound factory and the application body limit. A newer protocol header on the legacy transport alone does not enable discovery. Exercise both on the HTTP wire, including mismatched metadata and a body above the SDK default.
+
+Run `pnpm docs:build` after changing the allowlisted workflows or the original guide. Only trusted release files can become instructions. Keep mutable project data out of skill descriptions, manifests and public cache entries.

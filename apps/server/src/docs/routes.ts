@@ -8,6 +8,7 @@ import { Hono } from "hono";
 import { errorResponse } from "../http/error-pages.js";
 import { baseSecurityHeaders } from "../http/security-headers.js";
 import type { AppEnv } from "../http/types.js";
+import { pluginZip, skillFiles } from "../mcp/skills.js";
 import { LLMS_TXT, SEARCH_INDEX } from "./generated-content.js";
 import { NAV_CLIENT_JS } from "./nav.client.js";
 import { renderDocPage } from "./render.js";
@@ -58,7 +59,7 @@ export function buildSkillZip(): Uint8Array | null {
     return null; // SKILL.md is required; without it there is no skill to serve.
   }
 
-  const files: Record<string, Uint8Array> = { "canvas-drop/SKILL.md": skillMd };
+  const files: Record<string, Uint8Array> = { "canvas-drop/SKILL.md": skillMd, ...skillFiles("") };
   // Examples are best-effort: a missing examples/ dir still yields a valid zip
   // with SKILL.md alone. Allowlist: only markdown files (never a recursive glob).
   try {
@@ -211,6 +212,14 @@ export function docsRoutes(
     }
   });
 
+  app.get("/canvas-drop-plugin.zip", () => {
+    const h = new Headers();
+    baseSecurityHeaders(h);
+    h.set("Content-Type", "application/zip");
+    h.set("Content-Disposition", 'attachment; filename="canvas-drop-plugin.zip"');
+    h.set("Cache-Control", "public, max-age=300");
+    return new Response(pluginZip(), { headers: h });
+  });
   // Installable agent skill (U9), zipped in-process from an allowlist. Public.
   app.get("/skill.zip", (c) => {
     const zip = buildSkillZip();

@@ -1,4 +1,3 @@
-import { StreamableHTTPTransport } from "@hono/mcp";
 import {
   authenticateClient,
   authorizeHandler,
@@ -16,10 +15,10 @@ import {
   type OAuthClientInformationFull,
   OAuthTokenRevocationRequestSchema,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
+import { createMcpHandler } from "@modelcontextprotocol/server";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
-import { HTTPException } from "hono/http-exception";
 import { makeOrgMembershipResolver } from "../auth/org-membership.js";
 import type { AuthStrategy } from "../auth/strategy.js";
 import { bearerToken } from "../canvas/api-key.js";
@@ -230,24 +229,17 @@ export function mcpRoutes(deps: McpRoutesDeps): Hono<AppEnv> {
       // Fresh transport + server per request (stateless), bound to the verified caller.
       // `McpRoutesDeps extends McpToolDeps`, so structural subtyping lets us pass the
       // deps straight through — no field-by-field reconstruction to drift out of sync.
-      const transport = new StreamableHTTPTransport();
-      const server = buildMcpServer(deps, {
-        userId: auth.userId,
-        isAdmin: user?.isAdmin ?? false,
-        orgIds,
-        tenancyActive: !!deps.config.org.name,
-      });
-      await server.connect(transport);
-      try {
-        return await transport.handleRequest(c);
-      } catch (e) {
-        // The transport throws an HTTPException carrying a spec-compliant JSON-RPC
-        // error for protocol faults (wrong Accept/Content-Type, unparseable body).
-        // Return that response directly — the app's onError would otherwise flatten
-        // it into an opaque 500.
-        if (e instanceof HTTPException) return e.getResponse();
-        throw e;
-      }
+      const handler = createMcpHandler(
+        () =>
+          buildMcpServer(deps, {
+            userId: auth.userId,
+            isAdmin: user?.isAdmin ?? false,
+            orgIds,
+            tenancyActive: !!deps.config.org.name,
+          }),
+        { legacy: "stateless", maxRequestBodySize: mcpBodySize(deps.config.deployLimits) },
+      );
+      return handler.fetch(c.req.raw);
     },
   );
 
