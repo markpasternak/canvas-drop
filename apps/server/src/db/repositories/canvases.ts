@@ -702,9 +702,25 @@ export function canvasesRepository(client: DbClient) {
       expectedToken?: string;
       expectedDraftUpdatedAt?: number;
       expectedCanvasUpdatedAt?: number;
+      grants?: { people: string[]; teams: string[] };
       check?: { actor: string; scope: EditorScope };
     },
   ): Promise<string | null> {
+    // These grant tables change independently of canvases.updatedAt. Check both
+    // set membership and cardinality inside the live-pointer write.
+    const audience = opts.grants;
+    const grantsMatch = audience
+      ? and(
+          sql`(select count(*) from ${allowlistT} where ${allowlistT.canvasId} = ${id}) = ${audience.people.length}`,
+          audience.people.length
+            ? sql`not exists (select 1 from ${allowlistT} where ${allowlistT.canvasId} = ${id} and ${notInArray(sql<string>`${allowlistT.id} || ':' || ${allowlistT.role}`, audience.people)})`
+            : undefined,
+          sql`(select count(*) from ${canvasTeamsT} where ${canvasTeamsT.canvasId} = ${id}) = ${audience.teams.length}`,
+          audience.teams.length
+            ? sql`not exists (select 1 from ${canvasTeamsT} where ${canvasTeamsT.canvasId} = ${id} and ${notInArray(sql<string>`${canvasTeamsT.teamId} || ':' || ${canvasTeamsT.role}`, audience.teams)})`
+            : undefined,
+        )
+      : undefined;
     const writable = opts.check ? await writableFor({ ...opts.check, canvasId: id }) : undefined;
     if (opts.check && !writable) return null;
     const rows = (await db
@@ -722,6 +738,7 @@ export function canvasesRepository(client: DbClient) {
           isNull(t.purgeStartedAt),
           writable ?? undefined,
           opts.check ? eq(t.status, "active") : undefined,
+          grantsMatch,
           opts.expectedCanvasUpdatedAt === undefined
             ? undefined
             : eq(t.updatedAt, opts.expectedCanvasUpdatedAt),

@@ -152,6 +152,69 @@ try {
     await frame.getByText(file.url).waitFor();
     await page.close();
   }
+  {
+    const audience = { access: "restricted" };
+    const choice = { scope: "file", path: "pricing.csv", id: canvas.id };
+    const review = result({
+      ...canvas,
+      view: "review",
+      audience,
+      version: 3,
+      path: choice.path,
+      actions: { file: choice },
+      changes: [{ path: "notes.md", kind: "modified" }],
+      editor: "https://site.test/editor",
+      comparison: {
+        before: { size: 123 },
+        after: { size: 151 },
+        lines: [
+          { value: "Oslo,30", symbol: "-", number: 2 },
+          { value: "Oslo,45", symbol: "+", number: 2 },
+        ],
+        table: {
+          before: { rows: 1 },
+          after: {
+            rows: 1,
+            sample: [
+              ["City", "Price"],
+              ["Oslo", "45"],
+            ],
+          },
+          changed: ["Price"],
+        },
+      },
+    });
+    const { page, frame, click, capture } = await mount(390, review, true, {
+      confirm_publication: result({
+        ...choice,
+        view: "published",
+        version: 4,
+        audience,
+        remaining: ["notes.md"],
+        url: "https://site.test/pricing.csv",
+      }),
+    });
+    await frame.getByText("Oslo,45", { exact: false }).waitFor();
+    await capture("file-review");
+    await click("Publish this file");
+    await click("Cancel");
+    assert.equal(
+      (await page.evaluate(() => window.calls)).filter((c) => c.method === "tools/call").length,
+      0,
+    );
+    await click("Publish this file");
+    await click("Confirm");
+    await frame.getByText("Published v4").waitFor();
+    await frame.getByText(/notes.md/).waitFor();
+    const writes = (await page.evaluate(() => window.calls)).filter(
+      (c) => c.method === "tools/call",
+    );
+    assert.deepEqual(
+      writes.map((r) => r.params.arguments),
+      [choice],
+    );
+    await page.close();
+  }
   console.log("Sandboxed chat views passed");
 } finally {
   await browser.close();

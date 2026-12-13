@@ -1,4 +1,5 @@
 import { App } from "@modelcontextprotocol/ext-apps";
+import { review } from "./review.mjs";
 
 export const app = new App({ name: "Canvas Drop", version: "1.0.0" }, {});
 export const main = document.querySelector("main");
@@ -109,6 +110,12 @@ async function selected(fresh, intent, current) {
     info.append(button("Files", choose({ id: fresh.id, files: true, intent })));
   if (fresh.url || current) info.append(link("Open", current?.url || fresh.url));
   if (!fresh.url && fresh.editor) info.append(link("Open editor", fresh.editor));
+  if (fresh.manage)
+    info.append(
+      button("Review", async () =>
+        show(await call("review_canvas", { id: fresh.id, path: current?.path })),
+      ),
+    );
   info.append(button("Change", choose({ intent })));
   main.replaceChildren(
     info,
@@ -224,6 +231,8 @@ export function show(result) {
     status(result.content?.[0]?.text || "Reopen this view in chat.");
     return;
   }
+  if (result.structuredContent.view === "review")
+    return review(result.structuredContent, result._meta);
   picker(result.structuredContent, result._meta);
 }
 function theme({ theme }) {

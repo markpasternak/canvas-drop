@@ -21,3 +21,19 @@ small,#status{display:block;color:var(--muted);font-size:12px;font-weight:430;fo
 @media(max-width:400px){body{padding:10px}.cover{width:44px;height:44px}.item{gap:7px}button,input{padding:8px;font-size:13px}}
 
 .reference{user-select:all;flex-basis:100%}input::placeholder{color:var(--muted);opacity:1}
+.images{display:grid;position:relative;overflow:hidden;border-radius:10px;background:var(--hover);max-height:340px}
+.images img{grid-area:1/1;width:100%;height:100%;max-height:340px;object-fit:contain}
+.images.compare .after{clip-path:inset(0 calc(100% - var(--split,50%)) 0 0);background:var(--hover)}
+.images.compare::after{content:"";position:absolute;inset:0 auto 0 var(--split,50%);width:2px;background:white;box-shadow:1px 0 4px #0006}
+.slider,video,audio{width:100%;max-height:320px}
+.scroll,.diff,details{max-height:220px;overflow:auto;scrollbar-color:var(--stroke) transparent}
+.diff{margin:0;white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace}
+.diff div{padding:3px 8px}
+.added{background:#dff5e7;color:#125c38}
+.removed{background:#fbe8e8;color:#8d1a26}
+.audience{color:var(--muted)}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%}
+th,td{text-align:left;padding:6px;border-bottom:1px solid var(--stroke);min-width:60px}
+summary{cursor:pointer;font-weight:600}
+.stack{display:grid;gap:8px}
+.decision{padding:10px;border-top:1px solid var(--stroke);position:sticky;bottom:0;background:var(--bg)}

@@ -1,5 +1,5 @@
 import { z } from "zod";
-export const CHAT_URI = "ui://canvas-drop/workspace-v1.html";
+export const CHAT_URI = "ui://canvas-drop/workspace-v2.html";
 export const CHAT_MIME = "text/html;profile=mcp-app";
 const intent = z.enum(["inspect", "update", "share", "review"]);
 export const chooserInput = z.object({

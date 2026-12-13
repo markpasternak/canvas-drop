@@ -66,6 +66,8 @@ export const TOOL_MIN_ROLE = {
   revoke_access: "editor",
   set_access_role: "editor",
   import_draft: "editor",
+  review_canvas: "editor",
+  confirm_publication: "editor",
   get_draft: "editor",
   read_draft_file: "editor",
   write_draft_file: "editor",

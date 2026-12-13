@@ -545,6 +545,8 @@ export function draftService(deps: DraftServiceDeps) {
       actorId: string,
       review?: z.infer<typeof publishReview>,
       orgIds: Set<string> = new Set(),
+      selected?: { path: string; entry: ManifestEntry },
+      grants?: { people: string[]; teams: string[]; validate: () => Promise<boolean> },
     ): Promise<PublishResult> {
       const draft = await service.getOrCreate(canvas);
       if (
@@ -555,7 +557,43 @@ export function draftService(deps: DraftServiceDeps) {
       )
         throw reviewChanged();
       // A version is content, not authorship: the frozen manifest drops writer stamps.
-      const manifest = stripEntryMeta(draft.manifest as Manifest);
+      let manifest = stripEntryMeta(draft.manifest as Manifest);
+      if (selected) {
+        if (!review || !canvas.currentVersionId) throw reviewChanged();
+        const live = await deps.versions.findById(canvas.currentVersionId);
+        if (!live?.manifest || live.status !== "ready" || live.canvasId !== canvas.id)
+          throw reviewChanged();
+        manifest = stripEntryMeta({
+          ...(live.manifest as Manifest),
+          [selected.path]: selected.entry,
+        });
+        const proposed = manifestStats({
+          ...(draft.manifest as Manifest),
+          [selected.path]: selected.entry,
+        });
+        if (proposed.fileCount > deps.config.deployLimits.maxFiles)
+          throw new DeployError(
+            "TOO_MANY_FILES",
+            "The retained draft would exceed the file limit.",
+          );
+        if (proposed.totalBytes > deps.config.deployLimits.maxCanvasBytes)
+          throw new DeployError(
+            "CANVAS_TOO_LARGE",
+            "The retained draft would exceed the size limit.",
+          );
+        const stats = manifestStats(manifest);
+        if (stats.fileCount > deps.config.deployLimits.maxFiles)
+          throw new DeployError("TOO_MANY_FILES", "The live project would exceed the file limit.");
+        if (stats.totalBytes > deps.config.deployLimits.maxCanvasBytes)
+          throw new DeployError(
+            "CANVAS_TOO_LARGE",
+            "The live project would exceed the size limit.",
+          );
+        if (
+          (await deps.storage.size(blobKey(canvas.id, selected.entry.hash))) !== selected.entry.size
+        )
+          throw new DeployError("UPLOAD_MISSING_BLOB", "Selected file unavailable. Review again.");
+      }
       const { fileCount, totalBytes } = manifestStats(manifest);
       if (fileCount === 0) {
         throw new DeployError("EMPTY_DEPLOY", "nothing to publish — the draft is empty");
@@ -567,15 +605,19 @@ export function draftService(deps: DraftServiceDeps) {
       });
       // Recheck the reviewed snapshot in the *same* statement that moves
       // the live pointer. A concurrent save must leave no publish side effects.
-      const activated = await deps.canvases.activateVersion(canvas.id, version.id, {
-        check: {
-          actor: actorId,
-          scope: { tenancyActive: !!deps.config.org.name, viewerOrgIds: orgIds },
-        },
-        expectedCanvasUpdatedAt: review?.expectedCanvasUpdatedAt,
-        expectedToken: review?.expectedPublicationToken,
-        expectedDraftUpdatedAt: review?.expectedDraftUpdatedAt,
-      });
+      const activated =
+        grants && !(await grants.validate().catch(() => false))
+          ? null
+          : await deps.canvases.activateVersion(canvas.id, version.id, {
+              grants,
+              check: {
+                actor: actorId,
+                scope: { tenancyActive: !!deps.config.org.name, viewerOrgIds: orgIds },
+              },
+              expectedCanvasUpdatedAt: review?.expectedCanvasUpdatedAt,
+              expectedToken: review?.expectedPublicationToken,
+              expectedDraftUpdatedAt: review?.expectedDraftUpdatedAt,
+            });
       if (!activated) {
         await deps.versions.deleteReadyNonCurrentById(canvas.id, version.id);
         throw reviewChanged();
@@ -594,8 +636,32 @@ export function draftService(deps: DraftServiceDeps) {
       // Compare-and-swap against the snapshot we published (review #4): a save that
       // landed after the snapshot is real unpublished work — leave the draft alone so it
       // shows as dirty against the new version instead of being erased.
-      await deps.drafts
-        .resetToBase(canvas.id, manifest, version.id, draft.updatedAt)
+      async function reconcile(file: { path: string; entry: ManifestEntry }) {
+        let row: Draft | null = draft;
+        const original = (draft.manifest as Manifest)[file.path]?.hash;
+        for (let i = 0; i < MAX_COMMIT_ATTEMPTS && row; i++) {
+          const next = { ...(row.manifest as Manifest) };
+          // A later save to the exact path is real unpublished work too.
+          if (next[file.path]?.hash === original) next[file.path] = file.entry;
+          const stats = manifestStats(next);
+          if (
+            stats.totalBytes > deps.config.deployLimits.maxCanvasBytes ||
+            stats.fileCount > deps.config.deployLimits.maxFiles
+          )
+            return false;
+          const dirty = [...new Set([...Object.keys(next), ...Object.keys(manifest)])].some(
+            (p) => next[p]?.hash !== manifest[p]?.hash,
+          );
+          if (await deps.drafts.reconcile(canvas.id, version.id, next, row.updatedAt, dirty))
+            return true;
+          row = await deps.drafts.getByCanvas(canvas.id);
+        }
+        return false;
+      }
+      await (selected
+        ? reconcile(selected)
+        : deps.drafts.resetToBase(canvas.id, manifest, version.id, draft.updatedAt)
+      )
         .then((reset) => {
           if (!reset)
             deps.log.info(
