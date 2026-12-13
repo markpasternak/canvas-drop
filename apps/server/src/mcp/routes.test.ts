@@ -162,6 +162,73 @@ describe("MCP routes (config-gated mount)", () => {
     expect(root.resource).toBe("http://localhost:3000/");
   });
 
+  async function wire() {
+    client = await makeTestDb("sqlite");
+    const a = app(client, onConfig);
+    const user = await usersRepository(client).upsert({
+      providerSub: "wire",
+      email: "wire@example.com",
+      name: "Wire",
+      isAdmin: false,
+    });
+    const reg = await a.request("/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Wire",
+        redirect_uris: ["http://127.0.0.1:2345/callback"],
+        token_endpoint_auth_method: "none",
+      }),
+    });
+    const { client_id } = (await reg.json()) as { client_id: string };
+    await oauthRepository(client).tokens.create({
+      token: "wire-token",
+      kind: "access",
+      clientId: client_id,
+      userId: user.id,
+      scopes: ["canvas-drop"],
+      expiresAt: Date.now() + 60_000,
+    });
+    return async (method: string, params: unknown = {}) => {
+      const response = await a.request("/mcp", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer wire-token",
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      expect(response.status).toBe(200);
+      const raw = await response.text();
+      const body = JSON.parse(
+        raw
+          .split("\n")
+          .findLast((line) => line.startsWith("data:"))
+          ?.slice(5) ?? raw,
+      );
+      expect(body.error).toBeUndefined();
+      return body.result;
+    };
+  }
+  it("discovers and invokes the app over authenticated stateless HTTP", async () => {
+    const rpc = await wire();
+    const { resources } = await rpc("resources/list");
+    const uri = resources[0].uri;
+    const tools = await rpc("tools/list");
+    expect(tools.tools).toContainEqual(
+      expect.objectContaining({
+        name: "choose_canvas",
+        _meta: expect.objectContaining({ ui: { resourceUri: uri } }),
+      }),
+    );
+    const r = await rpc("resources/read", { uri });
+    expect(r.contents[0].text).toContain("<!doctype html>");
+    const chosen = await rpc("tools/call", { name: "choose_canvas", arguments: {} });
+    expect(chosen.structuredContent).toEqual(JSON.parse(chosen.content[0].text));
+    expect(chosen.structuredContent.canvases).toEqual([]);
+  });
+
   it("revokes a public client's token from an RFC 7009 form body, and only its own", async () => {
     client = await makeTestDb("sqlite");
     const a = app(client, onConfig);

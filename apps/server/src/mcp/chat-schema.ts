@@ -1,0 +1,49 @@
+import { z } from "zod";
+export const CHAT_URI = "ui://canvas-drop/workspace-v1.html";
+export const CHAT_MIME = "text/html;profile=mcp-app";
+const intent = z.enum(["inspect", "update", "share", "review"]);
+export const chooserInput = z.object({
+  q: z.string().trim().max(512).optional(),
+  ref: z.string().min(1).max(4096).optional(),
+  id: z.string().min(1).max(128).optional(),
+  pinned: z.boolean().optional(),
+  offset: z.number().int().min(0).max(1_000_000).default(0),
+  files: z.boolean().optional(),
+  path: z.string().min(1).max(4096).optional(),
+  intent: intent.default("inspect"),
+});
+export const chooserOutput = z.object({
+  view: z.literal("choose"),
+  intent,
+  offset: z.number(),
+  total: z.number(),
+  canvases: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      slug: z.string(),
+      url: z.string().nullable(),
+      manage: z.boolean(),
+      role: z.string(),
+      workspace: z.string(),
+      updatedAt: z.number(),
+      pinned: z.boolean(),
+      versionId: z.string().nullable(),
+      access: z.string().optional(),
+      editor: z.string().optional(),
+    }),
+  ),
+  files: z
+    .array(
+      z.object({
+        path: z.string(),
+        mime: z.string(),
+        size: z.number(),
+        hash: z.string(),
+        url: z.string(),
+      }),
+    )
+    .optional(),
+  fileTotal: z.number().optional(),
+  version: z.number().optional(),
+});
