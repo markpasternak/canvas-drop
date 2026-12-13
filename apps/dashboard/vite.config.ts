@@ -81,6 +81,7 @@ export default defineConfig({
       // Hono server serves both the built SPA and these paths.)
       "/docs": { target: API_TARGET, changeOrigin: false },
       "/llms.txt": { target: API_TARGET, changeOrigin: false },
+      "/canvas-drop-plugin.zip": { target: API_TARGET, changeOrigin: false },
       "/skill.zip": { target: API_TARGET, changeOrigin: false },
       // The signed-out landing/marketing page + its OG card are server-rendered by
       // Hono too (not SPA routes), so the sign-out redirect and the "view landing"

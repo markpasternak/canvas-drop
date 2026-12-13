@@ -4406,6 +4406,21 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
       /^REVIEW_EXPIRED/,
     );
   });
+  it("suggests a compatible path without escalating a stale client to whole-draft publication", async () => {
+    const { call, mcp } = await setup();
+    const current = (await mcp.listTools()).tools.map((t) => t.name);
+    const advise = async (availableTools: string[]) =>
+      payload(await call("whoami", { workflow: "update", availableTools })).catalog.next;
+    expect(await advise(current)).toContain("review_canvas");
+    const older = current.filter(
+      (n) => !["choose_canvas", "review_canvas", "confirm_publication"].includes(n),
+    );
+    expect(await advise(older)).toContain("publish_changes");
+    expect(await advise(older.filter((n) => n !== "publish_changes"))).toContain(
+      "Refresh discovery",
+    );
+    expect(await advise(["publish_draft"])).not.toContain("publish_draft");
+  });
   it("advertises action hints, safe instructions and structured publish results", async () => {
     const { mcp, call } = await setup();
     expect(mcp.getInstructions()).toContain("search_canvases");

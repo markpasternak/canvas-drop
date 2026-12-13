@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import type { Draft } from "@canvas-drop/shared/db";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { liveManifest } from "../canvas/manifest.js";
 import { isTextContentType, mimeFor } from "../canvas/mime.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";

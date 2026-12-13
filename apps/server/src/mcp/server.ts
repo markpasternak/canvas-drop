@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { type Config, PolicyConflictError } from "@canvas-drop/shared";
 import type { Canvas } from "@canvas-drop/shared/db";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import type { AuditLog } from "../audit/audit-log.js";
 import type { GuestService } from "../auth/guest.js";
 import { makeOrgMembershipResolver } from "../auth/org-membership.js";
@@ -96,7 +96,8 @@ import { registerChat } from "./chat.js";
 import { registerDraftTools } from "./draft-tools.js";
 import { INLINE_BYTES, publishChanges } from "./inline-upload.js";
 import { registerReview } from "./review.js";
-import { MCP_INSTRUCTIONS, tool } from "./tool-descriptors.js";
+import { publicCatalog, registerSkills, skillExtension, skills } from "./skills.js";
+import { CATALOG_REVISION, MCP_INSTRUCTIONS, tool } from "./tool-descriptors.js";
 import {
   briefCanvas,
   canvasView,
@@ -107,7 +108,7 @@ import {
   slugFailure,
   type ToolResult,
 } from "./tool-kit.js";
-import { type CanvasToolName, minRoleOf } from "./tool-roles.js";
+import { type CanvasToolName, minRoleOf, TOOL_MIN_ROLE } from "./tool-roles.js";
 
 /** Preview hint (plan 004) — agent-native parity with the dashboard. Optional via
  *  PreviewHintDeps; omitted → `hasPreview` false / no `previewUrl`, like pipeline-off. */
@@ -205,7 +206,16 @@ export type RequireMutable = RequireRole;
 export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer {
   const server = new McpServer(
     { name: "canvas-drop", version: "1" },
-    { instructions: MCP_INSTRUCTIONS },
+    {
+      instructions: MCP_INSTRUCTIONS,
+      extensions: [skillExtension],
+      cacheHints: {
+        "tools/list": publicCatalog,
+        "resources/list": publicCatalog,
+        "resources/templates/list": publicCatalog,
+        "server/discover": publicCatalog,
+      },
+    },
   );
 
   /** The canvas projection with its owner + the caller's role (editor-roles plan, KTD9). */
@@ -333,7 +343,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     RATE_LIMITED: "RATE_LIMITED: too many invites — try again later",
   };
 
-  server.registerTool(...tool("whoami"), async () => {
+  server.registerTool(...tool("whoami"), async ({ workflow, availableTools }) => {
     const user = await deps.users.findById(caller.userId);
     if (!user) return fail("account not found");
     // Tenancy (plan 002 U7): the caller's orgs + guest flag, mirroring /api/me. Resolved
@@ -344,10 +354,31 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     // The caller's teams (plan 003 U6) — the ones they belong to, used for
     // share-with-a-team grants and display context in Shared discovery.
     const teamRows = await deps.teams.listForUser(caller.userId);
+    const available = (name: string) => !availableTools || availableTools.includes(name);
+    const hint =
+      workflow === "update"
+        ? available("review_canvas") && available("confirm_publication")
+          ? "Use review_canvas with the exact path, then confirm only the requested action."
+          : available("publish_changes") && available("get_canvas_file")
+            ? "Read get_canvas_file and use publish_changes with the current publication token after approval."
+            : "Refresh discovery or open the exact file in the editor. Do not publish the whole draft."
+        : workflow === "publish"
+          ? "Verify the workspace. Start Restricted and check the draft entry point before publishing."
+          : workflow === "assets"
+            ? "Compare client and server upload limits. Keep the existing path on replacement."
+            : workflow === "build"
+              ? "Check the SDK policy and test signed-in behavior on a restricted project."
+              : "Check tools/list. If a tool is missing, refresh the connection before using it.";
     return ok({
       id: user.id,
       email: user.email,
       name: user.name,
+      catalog: {
+        revision: CATALOG_REVISION,
+        tools: Object.keys(TOOL_MIN_ROLE).length,
+        skills: skills.map((s) => s.uri),
+        next: hint,
+      },
       uploadLimits: {
         maxFileBytes: deps.config.deployLimits.maxFileBytes,
         maxCanvasBytes: deps.config.deployLimits.maxCanvasBytes,
@@ -463,6 +494,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     tenancyActive: caller.tenancyActive,
   };
   registerChat(server, deps, pinScope, requireRole);
+  registerSkills(server);
   registerReview(server, deps, caller, requireRole, requireMutable);
   server.registerTool(...tool("list_pins"), async () => ok(await listPins(deps, pinScope)));
   server.registerTool(...tool("update_pin"), async (input) => {

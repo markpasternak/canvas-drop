@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { accessModeOf } from "@canvas-drop/shared";
 import type { Canvas, Manifest } from "@canvas-drop/shared/db";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import type { z } from "zod";
 import { resolvePublicLinkEnabled } from "../canvas/authorization.js";
 import { liveManifest, manifestFile, rootEntry } from "../canvas/manifest.js";

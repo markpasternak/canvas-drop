@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { type Config, loadConfig } from "@canvas-drop/shared";
+import { unzipSync } from "fflate";
 import { pino } from "pino";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
@@ -16,6 +18,7 @@ import { usersRepository } from "../db/repositories/users.js";
 import { versionsRepository } from "../db/repositories/versions.js";
 import { makeTestDb } from "../db/testing.js";
 import { deployEngine } from "../deploy/engine.js";
+import { docsRoutes } from "../docs/routes.js";
 import { memStorage } from "../storage/mem.js";
 
 import { mcpBodySize } from "./routes.js";
@@ -162,7 +165,7 @@ describe("MCP routes (config-gated mount)", () => {
     expect(root.resource).toBe("http://localhost:3000/");
   });
 
-  async function wire() {
+  async function wire(modern = false) {
     client = await makeTestDb("sqlite");
     const a = app(client, onConfig);
     const user = await usersRepository(client).upsert({
@@ -189,28 +192,124 @@ describe("MCP routes (config-gated mount)", () => {
       scopes: ["canvas-drop"],
       expiresAt: Date.now() + 60_000,
     });
-    return async (method: string, params: unknown = {}) => {
+    return async (
+      method: string,
+      params: Record<string, unknown> = {},
+      error?: number | "mismatch",
+    ) => {
+      const version = "2026-07-28";
+      const name = method === "resources/read" ? params.uri : params.name;
+      if (modern)
+        params = {
+          ...params,
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": version,
+            "io.modelcontextprotocol/clientInfo": { name: "Wire", version: "1" },
+            "io.modelcontextprotocol/clientCapabilities": {
+              extensions: { "io.modelcontextprotocol/skills": {} },
+            },
+          },
+        };
       const response = await a.request("/mcp", {
         method: "POST",
         headers: {
+          ...(modern
+            ? {
+                "mcp-protocol-version": version,
+                "mcp-method": error === "mismatch" ? "tools/list" : method,
+                ...(name ? { "mcp-name": String(name) } : {}),
+              }
+            : {}),
           authorization: "Bearer wire-token",
           "content-type": "application/json",
           accept: "application/json, text/event-stream",
         },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
       });
-      expect(response.status).toBe(200);
       const raw = await response.text();
+      if (error === "mismatch") {
+        expect(response.status).toBe(400);
+        return;
+      }
+      if (!error) expect(response.status, raw.slice(0, 350)).toBe(200);
       const body = JSON.parse(
         raw
           .split("\n")
           .findLast((line) => line.startsWith("data:"))
           ?.slice(5) ?? raw,
       );
+      if (error) {
+        expect(body.error?.code).toBe(error);
+        return;
+      }
       expect(body.error).toBeUndefined();
       return body.result;
     };
   }
+  it("keeps the configured outer body limit ahead of transport parsing", async () => {
+    client = await makeTestDb("sqlite");
+    const a = app(client, onConfig);
+    const r = await a.request("/mcp", {
+      method: "POST",
+      headers: {
+        "content-length": String(mcpBodySize(onConfig.deployLimits) + 1),
+        "content-type": "application/json",
+      },
+      body: "{}",
+    });
+    expect(r.status).toBe(413);
+  });
+  it("accepts a legacy request larger than the transport default within the application limit", async () => {
+    const rpc = await wire();
+    const res = await rpc("tools/call", {
+      name: "whoami",
+      arguments: {},
+      _meta: { padding: "x".repeat(4 * 1024 * 1024) },
+    });
+    expect(JSON.parse(res.content[0].text).catalog.revision).toHaveLength(16);
+  });
+  it("rejects a modern header mismatch before dispatch", async () => {
+    const rpc = await wire(true);
+    await rpc("tools/call", { name: "whoami", arguments: {} }, "mismatch");
+  });
+  it("delivers the exact packaged skills over modern HTTP with no previous handshake", async () => {
+    const rpc = await wire(true);
+    const discovery = await rpc("server/discover");
+    expect(discovery.capabilities.extensions["io.modelcontextprotocol/skills"]).toBeDefined();
+    const catalog = await rpc("tools/list");
+    expect(catalog).toMatchObject({ resultType: "complete", ttlMs: 300000, cacheScope: "public" });
+    const who = await rpc("tools/call", { name: "whoami", arguments: {} });
+    const info = JSON.parse(who.content[0].text);
+    expect(info.catalog.tools).toEqual(catalog.tools.length);
+    const list = await rpc("skills/list");
+    for (const entry of list.skills)
+      expect(entry.resources).toContainEqual(
+        expect.objectContaining({ uri: entry.uri.replace("SKILL.md", "examples/poll.md") }),
+      );
+    expect(list.skills).toHaveLength(4);
+    expect(list).toMatchObject({ resultType: "complete", ttlMs: 300000, cacheScope: "public" });
+    const docs = docsRoutes(onConfig);
+    const unzip = async (path: string) =>
+      unzipSync(new Uint8Array(await (await docs.request(path)).arrayBuffer()));
+    const bundled = await unzip("/skill.zip");
+    const plugin = await unzip("/canvas-drop-plugin.zip");
+    expect(JSON.parse(new TextDecoder().decode(plugin["plugin.json"])).name).toBe("canvas-drop");
+    for (const entry of list.skills) {
+      const one = await rpc("skills/get", { uri: entry.uri });
+      expect(one.skill).toEqual(entry);
+      for (const row of entry.resources) {
+        const r = await rpc("resources/read", { uri: row.uri });
+        const bytes = Buffer.from(r.contents[0].text);
+        expect(r).toMatchObject({ resultType: "complete", cacheScope: "public", ttlMs: 300000 });
+        expect(bytes.length).toBe(row.size);
+        expect(`sha256:${createHash("sha256").update(bytes).digest("hex")}`).toBe(row.digest);
+        const path = row.uri.slice("skill://".length);
+        expect(bytes.equals(bundled[path] ?? new Uint8Array())).toBe(true);
+        expect(bytes.equals(plugin[`skills/${path}`] ?? new Uint8Array())).toBe(true);
+      }
+    }
+    await rpc("skills/get", { uri: "skill://malicious/SKILL.md" }, -32602);
+  });
   it("discovers and invokes the app over authenticated stateless HTTP", async () => {
     const rpc = await wire();
     const { resources } = await rpc("resources/list");

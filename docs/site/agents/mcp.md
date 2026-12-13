@@ -30,6 +30,12 @@ started guides a review before saving. Use the exact hash from the reviewed
 `read_draft_file` response as `expectedHash`. If someone saves a change,
 stop and review their new text first. The prompt does not restrict token permissions.
 
+## Discovery and compatible clients
+
+Modern clients can use `server/discover` with the 2026-07-28 request headers and metadata. The same endpoint accepts the legacy initialize handshake. Catalog and skill manifests have five-minute cache hints. Tool results stay private. Check `whoami.catalog.revision` and compare your actual `tools/list` if a new operation is missing. For tailored advice pass `workflow` and your `availableTools` names to `whoami`.
+
+[Install focused skills](/docs/agents/skill) for publishing, updates, assets and SDK projects. If the host ignores extensions, use the tool examples below. Never turn a missing one-file operation into a full draft publish. Open the file in the editor or refresh discovery instead.
+
 ## Short workflows in Claude and ChatGPT
 
 These examples use ordinary MCP tool calls over the same endpoint. They work

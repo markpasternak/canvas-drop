@@ -6,6 +6,12 @@ whose `name` / `description` frontmatter carries the when-to-use trigger, so an
 agent host that discovers skills loads it on its own when a task matches. `{base}`
 below is the instance origin (a fresh local instance is `http://localhost:3000`).
 
+## Choose a workflow
+
+Use **Publish** for a new project, **Update** for a single live file, **Assets** for media or downloads, and **Build** for browser SDK work. Hosts that support [Skills over MCP](https://modelcontextprotocol.io/extensions/skills/overview) can discover the four workflows with `skills/list`, retrieve a manifest with `skills/get` and fetch just the needed files via `resources/read`. Verify each file against the advertised SHA-256 digest and byte size. The host decides whether to use the instructions.
+
+For a plugin host, [download the skills plugin](/canvas-drop-plugin.zip) and unpack it as a local plugin directory. The root `plugin.json` and `skills/` follow the [Agent Plugins package layout](https://developers.openai.com/plugins/build/plugins). Connect your instance's MCP endpoint separately. The package carries no account credentials.
+
 ## Install
 
 `GET {base}/skill.zip` is public. No session, cookie, or API key is required, so an
@@ -23,7 +29,11 @@ The archive unpacks to one folder:
 ```
 canvas-drop/
   SKILL.md          # frontmatter: name: canvas-drop, description: <when to use>
-  examples/poll.md  # a single-file poll on KV, with an optional realtime add-on
+  examples/poll.md
+canvas-drop-publish/
+canvas-drop-update/
+canvas-drop-assets/
+canvas-drop-build/
 ```
 
 The command above uses Claude Code's per-user skills directory; a `.claude/skills/`
@@ -41,7 +51,7 @@ does not know it.
 | Auth | None. Served ahead of the sign-in gateway, next to `/docs`, `/llms.txt`, and `/og.png`. |
 | Host | The instance's base host only (`CANVAS_DROP_BASE_URL`). In `subdomain` URL mode, `/skill.zip` on a canvas host such as `{slug}.canvases.example.com` belongs to that canvas (its own file, or its 404). In `path` mode every host is the base host, so nothing collides. |
 | Response | `200` with `Content-Type: application/zip`, `Content-Disposition: attachment; filename="canvas-drop-skill.zip"`, `Cache-Control: public, max-age=3600`. |
-| Contents | `canvas-drop/SKILL.md` plus every `canvas-drop/examples/*.md`. Nothing else can appear: the server zips an explicit allowlist (`SKILL.md` and the Markdown files in `examples/`), never a directory glob, so a stray file or secret is never served. A missing `examples/` folder still yields a valid zip with `SKILL.md` alone. |
+| Contents | The original `canvas-drop/SKILL.md` and Markdown examples, plus four focused workflows with their own reference files. Only trusted, packaged files enter this archive. |
 | `404` | The server cannot read `skill/canvas-drop/SKILL.md` on disk. See [Keeping it current](#keeping-it-current). |
 
 ## What the skill teaches
