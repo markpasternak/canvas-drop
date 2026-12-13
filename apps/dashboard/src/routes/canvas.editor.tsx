@@ -7,7 +7,7 @@ import {
   UploadSimple,
 } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import {
   lazy,
@@ -20,6 +20,7 @@ import {
   useState,
 } from "react";
 import { useDropzone } from "react-dropzone";
+import { VIEW_PATH } from "../../../../packages/shared/src/canvas/draft-text.js";
 import { SessionRecovery } from "../components/AccountGuard.js";
 import { ActionMenu, ActionMenuItem } from "../components/ActionMenu.js";
 import { Button } from "../components/Button.js";
@@ -146,6 +147,7 @@ function EditorWorkspace({ id }: { id: string }) {
   const account = useMe().data?.id;
   const workspace = useMemo(() => workspaceFor(account, id), [account, id]);
   const restored = useRef(false);
+  const { file: requestedFile } = useSearch({ strict: false }) as { file?: string };
   const [jump, setJump] = useState<{ path: string; line: number }>();
   const [split, setSplit] = useState(false);
   const wide = useMediaQuery("(min-width: 60rem)");
@@ -299,6 +301,12 @@ function EditorWorkspace({ id }: { id: string }) {
 
   useEffect(() => {
     if (!draft?.files.length || selected !== null) return;
+    if (!restored.current && requestedFile && draft.files.some((f) => f.path === requestedFile)) {
+      restored.current = true;
+      setSelected(requestedFile);
+      if (requestedFile === VIEW_PATH) setSourcePath(requestedFile);
+      return;
+    }
     const last = restored.current ? undefined : draft.files.find((f) => f.path === workspace.path);
     restored.current = true;
     if (last && htmlCount > 0 && (workspace.site || workspace.split)) {
@@ -307,7 +315,7 @@ function EditorWorkspace({ id }: { id: string }) {
       setPane(workspace.site ? "preview" : "code");
     }
     setSelected(last?.path || draft.files[0]?.path || null);
-  }, [draft, selected, workspace, htmlCount]);
+  }, [draft, selected, workspace, htmlCount, requestedFile]);
   useEffect(() => {
     if (lockedOut || isError) {
       clearWorkspace(account, id);

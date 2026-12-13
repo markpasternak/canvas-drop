@@ -27,6 +27,7 @@
     "benchmark:mcp": "pnpm --filter @canvas-drop/server exec tsx scripts/benchmark-mcp.ts",
     "test": "node scripts/test-runner.mjs full",
     "test:chat": "node scripts/chat/test.mjs",
+    "chat:screenshots": "CHAT_REFRESH=1 node scripts/chat/test.mjs",
     "test:handoff": "pnpm test:chat && node scripts/test-handoff.mjs && pnpm test:journey",
     "test:journey": "pnpm --filter @canvas-drop/server exec tsx scripts/test-journey.mjs",
     "test:watch": "vitest",

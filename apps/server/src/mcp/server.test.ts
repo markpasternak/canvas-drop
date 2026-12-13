@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { loadConfig } from "@canvas-drop/shared";
+import { loadConfig, sampleViews, VIEW_PATH } from "@canvas-drop/shared";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { zipSync } from "fflate";
@@ -4215,6 +4215,63 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
     { path: "media/chart #1.txt", content: "Notes" },
   ];
 
+  it("only exposes live opt-in views and rechecks every read after revocation, publication and withdrawal", async () => {
+    const { run, id, repo, storage, call } = await setup();
+    const viewer = await seedUser(client, "reader@example.com");
+    const reader = await connect(client, { userId: viewer }, false, config, storage);
+    const open = (args = {}) =>
+      reader.callTool({ name: "open_canvas_view", arguments: { id, ...args } });
+    const list = async () =>
+      payload(await reader.callTool({ name: "list_canvas_views", arguments: { q: "Roadmap" } }))
+        .views;
+    const publish = async (definition: unknown) => {
+      const result = await run("deploy_canvas", {
+        files: [...starter, { path: VIEW_PATH, content: JSON.stringify(definition) }],
+      });
+      expect(isError(result), text(result)).toBe(false);
+    };
+    await publish(sampleViews.report);
+    const unavailable = text(await open());
+    expect(unavailable).toMatch(/unavailable/);
+    expect(await list()).toHaveLength(0);
+    await repo.addAllowlistEntry({ canvasId: id, principalKind: "member", userId: viewer });
+    const [report] = await list();
+    expect(report).toMatchObject({ kind: "report", version: 1 });
+    const row = await open({ month: "2026-10", versionId: report.versionId });
+    expect(payload(row).result.metrics[0].value).toBe(57525);
+    expect(JSON.stringify(row)).not.toContain("68400");
+    expect(isError(await reader.callTool({ name: "get_draft", arguments: { id } }))).toBe(true);
+    const before = payload(await run("read_draft_file", { path: VIEW_PATH }));
+    const edit = await run("write_draft_file", {
+      path: VIEW_PATH,
+      expectedHash: before.hash,
+      content: JSON.stringify({ ...sampleViews.report, title: "Secret draft" }),
+    });
+    expect(isError(edit), text(edit)).toBe(false);
+    expect(JSON.stringify(await open())).not.toContain("Secret draft");
+    const entry = await repo.findMemberEntry(id, viewer);
+    await repo.removeAllowlistEntry(id, entry?.id ?? "");
+    expect(text(await open())).toBe(unavailable);
+    expect(await list()).toHaveLength(0);
+    await repo.addAllowlistEntry({ canvasId: id, principalKind: "member", userId: viewer });
+    await publish(sampleViews.calculator);
+    expect(text(await open({ versionId: report.versionId }))).toMatch(/changed/);
+    expect(payload(await open({ plan: "Business", seats: 24 })).result).toMatchObject({
+      monthlyCents: 81600,
+      annualCents: 979200,
+    });
+    expect(isError(await open({ month: "2026-11" }))).toBe(true);
+    expect(isError(await open({ seats: -1 }))).toBe(true);
+    await publish({ ...sampleViews.calculator, enabled: false });
+    expect(text(await open())).toBe(unavailable);
+    expect(await list()).toHaveLength(0);
+    await publish({ ...sampleViews.report, script: "alert(1)" });
+    expect(text(await open())).toBe(unavailable);
+    const other = payload(
+      await call("create_canvas", { title: "Hidden", includeDeployKey: false }),
+    );
+    expect(text(await open({ id: other.id }))).toBe(unavailable);
+  });
   it("serves a static app, resolves aliases, separates duplicate choices and rechecks every viewer", async () => {
     const { call, run, repo, id, mcp, made } = await setup();
     await run("deploy_canvas", { files: starter });

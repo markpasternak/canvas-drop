@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "kind": "calculator",
+  "title": "Team pricing",
+  "currency": "USD",
+  "defaultSeats": 12,
+  "plans": [
+    {
+      "name": "Studio",
+      "monthlyCents": 1900
+    },
+    {
+      "name": "Business",
+      "monthlyCents": 3400
+    }
+  ]
+}

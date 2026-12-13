@@ -1462,6 +1462,7 @@ export function canvasesRepository(client: DbClient) {
         now: number;
         ids?: string[];
         activeOnly?: boolean;
+        withView?: boolean;
       },
     ) {
       const me = scope.viewerId,
@@ -1487,6 +1488,14 @@ export function canvasesRepository(client: DbClient) {
         searchTextPredicate(opts.q),
         opts.ids ? inArray(t.id, opts.ids) : undefined,
         opts.ids || opts.activeOnly ? eq(t.status, "active") : undefined,
+        opts.withView
+          ? and(
+              or(owner, editor, isNull(t.passwordHash)),
+              client.dialect === "sqlite"
+                ? sql`json_type(${versionsT.manifest}, '$."canvas-view.json"') is not null`
+                : sql`(${versionsT.manifest}::jsonb -> 'canvas-view.json') is not null`,
+            )
+          : undefined,
       );
       // Only a rootless viewer result needs a manifest in the service. In
       // particular, avoid transferring a large normal project from Postgres.
@@ -1500,6 +1509,11 @@ export function canvasesRepository(client: DbClient) {
         relationship: "owner" | "editor" | "direct" | "team" | "organization" | "gallery";
         template: number;
       };
+      const liveJoin = and(
+        eq(t.currentVersionId, versionsT.id),
+        eq(t.id, versionsT.canvasId),
+        eq(versionsT.status, "ready"),
+      );
       const items = (await db
         .select({
           canvas: t,
@@ -1511,19 +1525,16 @@ export function canvasesRepository(client: DbClient) {
           template: sql`case when ${gallery} and ${eq(t.galleryTemplatable, true)} then 1 else 0 end`,
         })
         .from(t)
-        .leftJoin(
-          versionsT,
-          and(
-            eq(t.currentVersionId, versionsT.id),
-            eq(t.id, versionsT.canvasId),
-            eq(versionsT.status, "ready"),
-          ),
-        )
+        .leftJoin(versionsT, liveJoin)
         .where(where)
         .orderBy(desc(t.updatedAt), desc(t.id))
         .limit(opts.limit)
         .offset(opts.offset)) as Row[];
-      const [countRow] = await db.select({ total: sql`count(*)` }).from(t).where(where);
+      const countQuery = db.select({ total: sql`count(*)` }).from(t);
+      const [countRow] = await (opts.withView
+        ? countQuery.innerJoin(versionsT, liveJoin)
+        : countQuery
+      ).where(where);
       return { items, total: Number(countRow.total) };
     },
     /**

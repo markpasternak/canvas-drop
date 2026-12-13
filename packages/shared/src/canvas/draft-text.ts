@@ -105,6 +105,16 @@ export function findLines(path: string, text: string, query: string, max = 100):
   return hits;
 }
 
+export const VIEW_PATH = "canvas-view.json";
+
+/** A sibling view definition does not displace a standalone document or media URL. */
+export function standaloneCandidate<T extends { path: string }>(files: readonly T[]) {
+  if (files.length === 1) return files[0];
+  return files.length === 2 && files.some((f) => f.path === VIEW_PATH)
+    ? files.find((f) => f.path !== VIEW_PATH)
+    : undefined;
+}
+
 /** A standalone asset can be linked at the canvas root without an HTML page. */
 export function isStandaloneAsset(path: string) {
   return /\.(?:png|jpe?g|gif|webp|avif|bmp|ico|svg|pdf|zip|woff2?|otf|ttf|csv|tsv|md|txt|json)$/i.test(

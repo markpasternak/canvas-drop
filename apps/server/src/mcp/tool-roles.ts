@@ -17,6 +17,8 @@ export const TOOL_MIN_ROLE = {
   whoami: "any",
   list_pins: "any",
   update_pin: "any",
+  list_canvas_views: "any",
+  open_canvas_view: "any",
   choose_canvas: "any",
   search_canvases: "any",
   list_canvases: "any",

@@ -144,6 +144,40 @@ async function references({ page, agent: client }, viewer, base) {
     "packaged SDK example(s)",
   );
 }
+async function authorChecks({ page, agent }, base) {
+  const { id } = await call(agent, "create_canvas", {
+    title: "Store insights",
+    includeDeployKey: false,
+  });
+  const { url } = await call(agent, "deploy_canvas", {
+    id,
+    files: [{ path: "index.html", content: "<h1>Overview</h1>" }],
+  });
+  const settings = async () => {
+    await page.goto(`${base}/canvases/${id}/settings#chat-view`);
+    await page.getByRole("button", { name: "Set up a chat view" }).click();
+  };
+  await page.goto(`${base}/canvases/${id}/editor?file=index.html`);
+  await page.locator(".cm-content").first().waitFor();
+  await settings();
+  await page.getByRole("button", { name: "Add monthly report" }).click();
+  await page.getByRole("link", { name: "Edit canvas-view.json" }).click();
+  await page.locator(".cm-content").filter({ hasText: "Store performance" }).first().waitFor();
+  const open = () =>
+    agent.callTool({ name: "open_canvas_view", arguments: { id, month: "2026-10" } });
+  assert.ok(mcpIsError(await open()));
+  await call(agent, "publish_draft", { id });
+  const report = mcpPayload(await open());
+  assert.equal(report.result.metrics[0].value, 57525);
+  assert.equal(report.url, url);
+  await settings();
+  await page.getByRole("button", { name: "Turn off in draft" }).click();
+  await page.getByText("Turn on in draft").waitFor();
+  assert.equal(mcpPayload(await open()).version, report.version);
+  await call(agent, "publish_draft", { id });
+  assert.ok(mcpIsError(await open()));
+  console.log("Published report reads, deep links and withdrawal passed");
+}
 async function transferChecks({ page, agent }, viewer) {
   const { id } = await call(agent, "create_canvas", {
     title: "Product launch",
@@ -296,6 +330,7 @@ async function journey(browser, upgrade) {
     if (!upgrade) {
       await references(owner, viewer, base);
       await transferChecks(owner, viewer);
+      await authorChecks(owner, base);
     }
     await page.goto(`${base}/onboarding`);
     await page.getByRole("button", { name: "Check route" }).click();

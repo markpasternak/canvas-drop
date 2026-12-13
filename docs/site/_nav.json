@@ -173,6 +173,11 @@
         "title": "MCP server"
       },
       {
+        "path": "agents/views",
+        "file": "agents/views.md",
+        "title": "Publish a chat view"
+      },
+      {
         "path": "agents/llms",
         "file": "agents/llms.md",
         "title": "llms.txt"

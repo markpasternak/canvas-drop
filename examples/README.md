@@ -9,6 +9,8 @@ a plain folder of static files — no build step.
 | [`kv-counter/`](./kv-counter/) | A backend in one `<script>` tag — an atomic shared counter via the KV primitive (`canvasdrop.kv.*`), no secrets in the browser. |
 | [`participant-input/`](./participant-input/) | Private poll votes and feedback, editor review, and deliberately published totals using submissions. |
 | [`shared-contributions/`](./shared-contributions/) | Shared comments, author-controlled status and deletion, inherited attachment rights, live signals, and export. |
+| [`chat-calculator/`](./chat-calculator/) | A per-seat estimate on the web and in an MCP Apps view, using one published price list. |
+| [`chat-report/`](./chat-report/) | A monthly store report with the same figures in a browser and in a conversation. |
 | [`showcase/`](./showcase/) | The full primitives showcase (identity · KV · files · AI · realtime). |
 
 ## Deploy one

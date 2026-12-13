@@ -110,6 +110,7 @@ import {
 } from "./tool-kit.js";
 import { type CanvasToolName, minRoleOf, TOOL_MIN_ROLE } from "./tool-roles.js";
 import { FILES_EXTENSION, registerTransfer } from "./transfer.js";
+import { registerViews } from "./views.js";
 
 /** Preview hint (plan 004) — agent-native parity with the dashboard. Optional via
  *  PreviewHintDeps; omitted → `hasPreview` false / no `previewUrl`, like pipeline-off. */
@@ -496,6 +497,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     tenancyActive: caller.tenancyActive,
   };
   registerChat(server, deps, pinScope, requireRole);
+  registerViews(server, deps, caller, pinScope);
   registerSkills(server);
   registerTransfer(server, deps, caller, requireMutable);
   registerReview(server, deps, caller, requireRole, requireMutable);

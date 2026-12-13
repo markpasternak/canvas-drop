@@ -129,6 +129,9 @@ describe("landing page — rendered content", () => {
       expect(html).toContain(`class="prim p-${tag}"`);
     }
     expect(html).toContain("Six built-in capabilities");
+    expect(html).toContain("Bring your tool into the conversation.");
+    expect(html).toContain('href="/docs/agents/views"');
+    expect(html).toMatch(/chat-calculator\.webp\?v=[a-f0-9]{8}/);
     expect(html).toContain("approved third-party APIs");
     expect(html).toContain("Admin-granted Connections");
     expect(html).not.toContain("Five primitives + authoring");
@@ -244,6 +247,7 @@ describe("landing page — rendered content", () => {
     expect(headings).toEqual([
       "What can you publish?",
       "Choose who can use or edit your tool.",
+      "Bring your tool into the conversation.",
       "Update the tool. Keep the link.",
       "Run Canvas Drop on your infrastructure.",
       "Publish your first tool.",

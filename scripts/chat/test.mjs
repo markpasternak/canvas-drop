@@ -55,7 +55,7 @@ const files = result({
   files: [file],
 });
 async function mount(width, initial, context = true, responses = {}) {
-  const page = await browser.newPage({ viewport: { width, height: 720 } });
+  const page = await browser.newPage({ deviceScaleFactor: 2, viewport: { width, height: 720 } });
   page.setDefaultTimeout(4500);
   page.on("pageerror", (err) => console.error(err.message));
   await page.setContent(
@@ -78,7 +78,14 @@ async function mount(width, initial, context = true, responses = {}) {
               hostInfo: { name: "Test host", version: "1" },
               hostCapabilities: {
                 ...(context !== null ? { serverTools: {} } : {}),
-                ...(context ? { updateModelContext: { text: {} } } : {}),
+                ...(context
+                  ? {
+                      ...(["calculator", "report"].includes(initial.structuredContent?.view)
+                        ? { openLinks: {} }
+                        : {}),
+                      updateModelContext: { text: {} },
+                    }
+                  : {}),
               },
               hostContext: { theme: context ? "light" : "dark" },
             },
@@ -105,6 +112,13 @@ async function mount(width, initial, context = true, responses = {}) {
     capture: async (name) => {
       const main = frame.locator("body");
       assert.ok(await main.evaluate((e) => e.scrollWidth <= e.clientWidth));
+      if (process.env.CHAT_REFRESH) {
+        const { default: sharp } = await import("sharp");
+        const filename = name.startsWith("chat-") ? name : `chat-${name}`;
+        await sharp(await main.screenshot())
+          .webp({ quality: 92, smartSubsample: true })
+          .toFile(`docs/site/assets/${filename}.webp`);
+      }
       if (process.env.CHAT_SHOTS)
         await main.screenshot({ path: `${process.env.CHAT_SHOTS}/${name}.png` });
     },
@@ -213,6 +227,108 @@ try {
       writes.map((r) => r.params.arguments),
       [choice],
     );
+    await page.close();
+  }
+  {
+    const info = {
+      id: "calc",
+      slug: "team-pricing",
+      view: "calculator",
+      url: "https://example.test/team-pricing",
+      versionId: "v4",
+      version: 4,
+      title: "Team pricing",
+      plans: ["Studio", "Business"],
+    };
+    const estimate = (seats) =>
+      result({
+        ...info,
+        selection: { plan: "Studio", seats },
+        result: {
+          currency: "USD",
+          perSeatCents: 1900,
+          monthlyCents: seats * 1900,
+          annualCents: seats * 22800,
+        },
+      });
+    const { page, frame, click, capture } = await mount(482, estimate(12), true, {
+      open_canvas_view: estimate(24),
+    });
+    await frame.getByText("$228", { exact: false }).first().waitFor();
+    await frame.getByLabel("Seats").fill("24");
+    assert.ok(await frame.getByText("Use estimate in chat").isDisabled());
+    await click("Update");
+    await frame.getByText("$456", { exact: false }).first().waitFor();
+    await frame.locator(".view-fields button").evaluate((node) => node.blur());
+    await frame.getByText("$456 per month.", { exact: true }).waitFor();
+    await capture("chat-calculator");
+    await click("Use estimate in chat");
+    await frame.getByText("Selected for your next message.").waitFor();
+    const calls = await page.evaluate(() => window.calls);
+    const values = calls.filter((c) => c.method === "tools/call");
+    assert.equal(values.length, 2);
+    assert.deepEqual(values[0].params.arguments, {
+      id: "calc",
+      versionId: "v4",
+      plan: "Studio",
+      seats: 24,
+    });
+    assert.match(
+      JSON.stringify(calls.find((c) => c.method === "ui/update-model-context")),
+      /45600/,
+    );
+    await page.close();
+  }
+  {
+    const report = result({
+      id: "report",
+      slug: "store",
+      title: "Store performance",
+      view: "report",
+      versionId: "v2",
+      version: 2,
+      url: "https://example.test/store",
+      months: ["2026-11", "2026-10"],
+      selection: { month: "2026-11" },
+      result: {
+        metrics: [
+          { label: "Revenue", value: 68400, unit: "USD" },
+          { label: "Orders", value: 912, unit: "count" },
+          { label: "Return rate", value: 2.1, unit: "%" },
+        ],
+      },
+    });
+    const { page, frame, click, capture } = await mount(382, report, true, {
+      open_canvas_view: { isError: true, content: [{ type: "text", text: "View unavailable." }] },
+    });
+    await frame.getByText("$68,400").waitFor();
+    await capture("chat-report");
+    await click("Use month in chat");
+    await frame.getByText("View unavailable.").waitFor();
+    assert.equal(await frame.getByText("$68,400").count(), 0);
+    await page.close();
+  }
+  for (const name of ["calculator", "report"]) {
+    const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+    await page.route("https://example.test/**", async (route) => {
+      const json = route.request().url().endsWith("canvas-view.json");
+      return route.fulfill({
+        path: `examples/chat-${name}/${json ? "canvas-view.json" : "index.html"}`,
+        contentType: json ? "application/json" : "text/html",
+      });
+    });
+    await page.goto("https://example.test/preview/");
+    await page
+      .getByText(name === "calculator" ? "$228.00" : "$68,400", { exact: false })
+      .first()
+      .waitFor({ timeout: 3000 });
+    await page.locator("select:enabled").waitFor();
+    await page.locator("select").selectOption({ index: 1 });
+    await page
+      .getByText(name === "calculator" ? "$408.00" : "$57,525", { exact: false })
+      .first()
+      .waitFor({ timeout: 3000 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.close();
   }
   console.log("Sandboxed chat views passed");

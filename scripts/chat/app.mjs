@@ -1,5 +1,6 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 import { review } from "./review.mjs";
+import { renderView } from "./views.mjs";
 
 export const app = new App({ name: "Canvas Drop", version: "1.0.0" }, {});
 export const main = document.querySelector("main");
@@ -231,6 +232,8 @@ export function show(result) {
     status(result.content?.[0]?.text || "Reopen this view in chat.");
     return;
   }
+  if (["calculator", "report"].includes(result.structuredContent.view))
+    return renderView(result.structuredContent);
   if (result.structuredContent.view === "review")
     return review(result.structuredContent, result._meta);
   picker(result.structuredContent, result._meta);

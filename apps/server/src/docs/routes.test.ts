@@ -1,4 +1,5 @@
-import { loadConfig } from "@canvas-drop/shared";
+import { loadConfig, parseView, sampleViews } from "@canvas-drop/shared";
+import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { DOC_PAGES } from "./generated-content.js";
 import { docsRoutes } from "./routes.js";
@@ -10,6 +11,21 @@ const config = loadConfig({
 const app = () => docsRoutes(config);
 
 describe("docs routes", () => {
+  it.each(["calculator", "report"] as const)(
+    "ships a working %s site with the same model as the dashboard",
+    async (kind) => {
+      const response = await app().request(`/docs/examples/chat-${kind}.zip`);
+      expect(response.headers.get("content-type")).toContain("application/zip");
+      const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+      expect(Object.keys(files).sort()).toEqual(["canvas-view.json", "index.html"]);
+      expect(parseView(strFromU8(files["canvas-view.json"] ?? new Uint8Array()))).toEqual(
+        sampleViews[kind],
+      );
+      expect(strFromU8(files["index.html"] ?? new Uint8Array())).toContain(
+        'fetch("./canvas-view.json")',
+      );
+    },
+  );
   it("serves the social card publicly at /og.png and tags pages with absolute OG meta", async () => {
     const img = await app().request("/og.png");
     expect(img.status).toBe(200);
