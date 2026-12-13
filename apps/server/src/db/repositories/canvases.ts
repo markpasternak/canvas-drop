@@ -44,6 +44,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
+import { PUBLIC_LINKS_ENABLED_KEY } from "../../admin/settings-service.js";
 import { linkPreviewModeOf } from "../../canvas/link-preview.js";
 import type { DbClient } from "../factory.js";
 import { teamOrgClause } from "./teams.js";
@@ -702,13 +703,32 @@ export function canvasesRepository(client: DbClient) {
       expectedToken?: string;
       expectedDraftUpdatedAt?: number;
       expectedCanvasUpdatedAt?: number;
-      grants?: { people: string[]; teams: string[] };
+      grants?: { people: string[]; teams: string[]; publicLink?: boolean };
       check?: { actor: string; scope: EditorScope };
     },
   ): Promise<string | null> {
     // These grant tables change independently of canvases.updatedAt. Check both
     // set membership and cardinality inside the live-pointer write.
     const audience = opts.grants;
+    // These switches can change without a new canvas timestamp. Check the same
+    // owner bit and the instance JSON boolean (missing defaults on) at activation.
+    const settings = client.dialect === "sqlite" ? sqliteSchema.settings : pgSchema.settings;
+    const enabled = and(
+      eq(t.access, "public_link"),
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(usersT)
+          .where(and(eq(usersT.id, t.ownerId), eq(usersT.canPublishPublic, true))),
+      ),
+      sql`not exists (select 1 from ${settings} where ${settings.key}=${PUBLIC_LINKS_ENABLED_KEY} and cast(${settings.value} as text)='false')`,
+    );
+    const linkMatches =
+      audience?.publicLink === undefined
+        ? undefined
+        : audience.publicLink
+          ? enabled
+          : sql`not (${enabled})`;
     const grantsMatch = audience
       ? and(
           sql`(select count(*) from ${allowlistT} where ${allowlistT.canvasId} = ${id}) = ${audience.people.length}`,
@@ -739,6 +759,7 @@ export function canvasesRepository(client: DbClient) {
           writable ?? undefined,
           opts.check ? eq(t.status, "active") : undefined,
           grantsMatch,
+          linkMatches,
           opts.expectedCanvasUpdatedAt === undefined
             ? undefined
             : eq(t.updatedAt, opts.expectedCanvasUpdatedAt),

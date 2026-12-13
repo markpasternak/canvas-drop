@@ -3,6 +3,7 @@ import { assets } from "./assets.mjs";
 import { preview, viewport } from "./preview.mjs";
 import { review } from "./review.mjs";
 import { share } from "./share.mjs";
+import { versions } from "./versions.mjs";
 import { renderView } from "./views.mjs";
 
 export const app = new App({ name: "Canvas Drop", version: "1.0.0" }, {});
@@ -57,6 +58,7 @@ export async function freshCanvas(c) {
   return next;
 }
 const panels = {
+  versions: ["Versions", versions],
   preview: ["Preview", preview],
   assets: ["Assets", assets],
   share: ["Share", share],

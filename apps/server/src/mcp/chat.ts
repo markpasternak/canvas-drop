@@ -110,6 +110,7 @@ export function registerChat(
                       review: "/editor",
                       assets: "/editor",
                       preview: "/editor",
+                      versions: "/versions",
                       inspect: "",
                     }[intent] +
                     (path && intent !== "inspect" ? `?file=${encodeURIComponent(path)}` : ""),

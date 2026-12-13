@@ -4215,6 +4215,37 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
     { path: "media/chart #1.txt", content: "Notes" },
   ];
 
+  it("binds a confirmed rollback to the immutable version, audience and live pointer", async () => {
+    const { run, repo, id } = await setup();
+    const first = payload(await run("deploy_canvas", { files: starter }));
+    await run("deploy_canvas", { files: [{ path: "index.html", content: "New" }] });
+    const confirm = async () => {
+      const { guard } = payload(await run("list_versions"));
+      return {
+        version: 1,
+        versionId: first.versionId,
+        expectedPublicationToken: guard.token,
+        expectedAudience: guard.audience,
+      };
+    };
+    const original = await confirm();
+    expect(isError(await run("rollback_canvas", { version: 1, versionId: first.versionId }))).toBe(
+      true,
+    );
+    expect(isError(await run("rollback_canvas", { ...original, versionId: "another" }))).toBe(true);
+    const viewer = await seedUser(client, "newperson@example.com");
+    await repo.addAllowlistEntry({ canvasId: id, principalKind: "member", userId: viewer });
+    expect(text(await run("rollback_canvas", original))).toContain("PUBLICATION_CHANGED");
+    const stale = await confirm();
+    await run("deploy_canvas", { files: [{ path: "index.html", content: "Latest" }] });
+    expect(text(await run("rollback_canvas", stale))).toContain("PUBLICATION_CHANGED");
+    const next = await confirm();
+    expect(payload(await run("rollback_canvas", next))).toMatchObject({
+      currentVersionId: first.versionId,
+      version: 1,
+    });
+    expect(isError(await run("rollback_canvas", next))).toBe(true);
+  });
   it("only exposes live opt-in views and rechecks every read after revocation, publication and withdrawal", async () => {
     const { run, id, repo, storage, call } = await setup();
     const viewer = await seedUser(client, "reader@example.com");

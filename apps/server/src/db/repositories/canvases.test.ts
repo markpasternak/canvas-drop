@@ -6,6 +6,7 @@ import type { DbClient } from "../factory.js";
 import { DIALECTS, makeTestDb } from "../testing.js";
 import { isUniqueViolation, SLUG_UNIQUE } from "../unique-violation.js";
 import { canvasesRepository, type OwnerListOptions } from "./canvases.js";
+import { settingsRepository } from "./settings.js";
 import { usageEventsRepository } from "./usage-events.js";
 import { usersRepository } from "./users.js";
 import { versionsRepository } from "./versions.js";
@@ -1250,6 +1251,28 @@ describe.each(DIALECTS)(
       expect(await token()).toBe(before);
     });
 
+    it("checks public switches inside a guarded activation", async () => {
+      client = await makeTestDb(dialect);
+      const ownerId = await seedOwner(client);
+      const repo = canvasesRepository(client);
+      const c = await repo.create({ ownerId, slug: "guard", apiKeyHash: "key" });
+      const v = await readyVersion(c.id, ownerId, 1);
+      await repo.updateSettings(c.id, { access: "public_link" });
+      const swap = (publicLink: boolean) =>
+        repo.activateVersion(c.id, v.id, { grants: { people: [], teams: [], publicLink } });
+      const users = usersRepository(client);
+      await users.setPublishPublic(ownerId, false);
+      expect(await swap(true)).toBeNull();
+      await users.setPublishPublic(ownerId, true);
+      expect(await swap(false)).toBeNull();
+      const settings = settingsRepository(client);
+      await settings.set("access.publicLinksEnabled", false);
+      expect(await swap(true)).toBeNull();
+      await settings.set("access.publicLinksEnabled", true);
+      expect(await swap(false)).toBeNull();
+      expect((await repo.findById(c.id))?.currentVersionId).toBeNull();
+      expect(await swap(true)).toMatch(HEX32);
+    });
     it("activateVersion is one compare-and-swap: a stale token changes nothing; a matching or absent token swaps and mints (R8)", async () => {
       client = await makeTestDb(dialect);
       const ownerId = await seedOwner(client);

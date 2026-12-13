@@ -19,3 +19,7 @@ Use a separate, deadline-bound Chromium process for interactive checks. Resolve 
 ## Point to a change
 
 Position the mark inside the image wrapper, independent of scrolling and host scaling. Bind the region and device to the revision. Recheck the revision and the visible selection before handing text to the host. A check response carries no publication actions.
+
+## Recover an earlier release
+
+Version numbers may be reused. Pair a release number with its immutable ID. Carry the publication token and a digest of explicit grants and settings through confirmation. Recheck these preconditions in the existing conditional activation instead of trusting an old list. The one-file path uses the existing draft hash guard.
