@@ -130,6 +130,9 @@ describe("landing page — rendered content", () => {
     }
     expect(html).toContain("Six built-in capabilities");
     expect(html).toContain("Bring your tool into the conversation.");
+    expect(html).toContain("Point to the change you mean.");
+    expect(html).toContain("chat-feedback630.webp");
+    expect(html).toContain('href="/docs/agents/mcp#work-inside-a-conversation"');
     expect(html).toContain('href="/docs/agents/views"');
     expect(html).toMatch(/chat-calculator\.webp\?v=[a-f0-9]{8}/);
     expect(html).toContain("approved third-party APIs");
@@ -248,6 +251,7 @@ describe("landing page — rendered content", () => {
       "What can you publish?",
       "Choose who can use or edit your tool.",
       "Bring your tool into the conversation.",
+      "Point to the change you mean.",
       "Update the tool. Keep the link.",
       "Run Canvas Drop on your infrastructure.",
       "Publish your first tool.",

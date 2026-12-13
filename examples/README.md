@@ -1,5 +1,9 @@
 # Example canvases
 
+The [chat view guide](../docs/site/agents/views.md) walks through seven working sites. Upload a whole folder, including its `canvas-view.json`. These examples run without an assistant too.
+
+[Pricing](chat-calculator/) · [Monthly report](chat-report/) · [Launch table](chat-table/) · [Dashboard](chat-dashboard/) · [Venues](chat-comparison/) · [Break-even](chat-scenario/) · [Gallery](chat-gallery/)
+
 Example canvases that show what a canvas *is* and what the SDK does. Each is
 a plain folder of static files — no build step.
 

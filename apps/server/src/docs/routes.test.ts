@@ -11,13 +11,19 @@ const config = loadConfig({
 const app = () => docsRoutes(config);
 
 describe("docs routes", () => {
-  it.each(["calculator", "report"] as const)(
+  it.each(Object.keys(sampleViews) as Array<keyof typeof sampleViews>)(
     "ships a working %s site with the same model as the dashboard",
     async (kind) => {
       const response = await app().request(`/docs/examples/chat-${kind}.zip`);
       expect(response.headers.get("content-type")).toContain("application/zip");
       const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
-      expect(Object.keys(files).sort()).toEqual(["canvas-view.json", "index.html"]);
+      expect(Object.keys(files).sort()).toEqual(
+        [
+          "canvas-view.json",
+          "index.html",
+          ...(kind === "gallery" ? ["morning.webp", "dusk.webp"] : []),
+        ].sort(),
+      );
       expect(parseView(strFromU8(files["canvas-view.json"] ?? new Uint8Array()))).toEqual(
         sampleViews[kind],
       );

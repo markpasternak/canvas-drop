@@ -74,6 +74,10 @@ function EndpointCheck({ endpoint }: { endpoint: string }) {
     <div className="space-y-3 text-sm text-muted">
       <div className="space-y-2 border-y border-border py-3">
         <p className="font-medium text-fg">Configured MCP endpoint</p>
+        <p>
+          Paste this address into your assistant’s MCP settings and connect. Opening it directly in
+          a browser returns 401 because your assistant needs its own sign-in.
+        </p>
         <code className="block break-all text-fg">{endpoint}</code>
         <div className="flex flex-wrap gap-2">
           <CopyButton value={endpoint} label="Copy endpoint" />
@@ -122,7 +126,7 @@ function EndpointCheck({ endpoint }: { endpoint: string }) {
         </p>
         <div className="mt-3 flex flex-wrap gap-4">
           <a className="text-accent hover:underline" href="/docs/agents/views">
-            Publish a calculator or report
+            Publish a chat view
           </a>
           <a className="text-accent hover:underline" href="/docs/agents/skill">
             Get the workflow skills

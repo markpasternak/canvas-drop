@@ -496,8 +496,9 @@ ${siteHeader({ action: { href: cta.href, label: cta.short } })}
     <div class="wrap split chat-story">
       <div>
         <h2 class="s-head" id="chat-heading">Bring your tool into the conversation.</h2>
-        <p class="s-sub">“What would 24 seats cost?” Publish a pricing calculator alongside your site. Your team can change the plan, run the numbers and use the estimate in a reply. A monthly report works the same way.</p>
-        <p class="s-sub">Connect your assistant over MCP to find projects, send files and compare edits before publishing. Compatible clients show the controls in chat. Other clients return the same figures as text.</p>
+        <p class="s-sub">“What would 24 seats cost?” Publish a calculator alongside your site. Your team can change the plan, check the price and bring the estimate into a reply.</p>
+        <p class="s-sub">Give people a table to filter, a report or dashboard to explore, options to compare, a scenario to test or a gallery to choose from. Each view follows the canvas’s sharing settings.</p>
+        <p class="s-sub">Compatible MCP Apps clients show controls in chat. Tools-only clients can return the same results in text.</p>
         <div class="starter-links">
           <a class="text-link section-link" href="/docs/agents/views">Publish a chat view ${arrow}</a>
           <a class="text-link section-link" href="/docs/agents/mcp">Connect your assistant ${arrow}</a>
@@ -507,6 +508,22 @@ ${siteHeader({ action: { href: cta.href, label: cta.short } })}
         <img src="${assetSrc("chat-calculator")}" width="932" height="744" alt="The published Team pricing calculator shows 24 Studio seats at $19 each, totaling $456 a month." loading="lazy" decoding="async">
         <figcaption>Canvas Drop in an MCP Apps view · Example pricing</figcaption>
       </figure>
+    </div>
+  </section>
+  <section class="section" aria-labelledby="feedback-heading">
+    <div class="wrap split chat-story feedback-story">
+      <figure class="chat-example">
+        <a href="${assetSrc("chat-feedback630")}" aria-label="View a full-size example of visual feedback"><img src="${assetSrc("chat-feedback630")}" width="1228" height="2078" alt="A reviewer marks the revenue row in a draft preview and asks to see last month’s revenue." loading="lazy" decoding="async"></a>
+        <figcaption>Feedback on a draft · Sample store report</figcaption>
+      </figure>
+      <div>
+        <h2 class="s-head" id="feedback-heading">Point to the change you mean.</h2>
+        <p class="s-sub">Open a draft in chat. Check the phone layout, mark the spot and describe the edit. Your assistant gets the location and the version you reviewed.</p>
+        <p class="s-sub">Resume a pinned project, swap a file or check who can open the link. Compare releases, recover a single file and see how page views changed.</p>
+        <div class="starter-links">
+          <a class="text-link section-link" href="/docs/agents/mcp#work-inside-a-conversation">Explore the workspace ${arrow}</a>
+        </div>
+      </div>
     </div>
   </section>
   <section class="section" aria-labelledby="versions-heading">

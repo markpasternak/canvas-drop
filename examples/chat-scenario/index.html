@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Event break-even</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f3ee;--ink:#1d302d;--paper:#fff;--line:#cbd2c8;--accent:#116a4e}
+@media(prefers-color-scheme:dark){:root{--bg:#122421;--ink:#ecf0e9;--paper:#1d322e;--line:#38544c;--accent:#a9e3bb}}
+body{margin:0 auto;padding:7vh 6vw;max-width:760px;background:var(--bg);color:var(--ink);font:500 16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.04em;margin:8px 0 24px;line-height:1.12}
+strong{color:var(--accent);font-size:clamp(22px,4vw,36px);letter-spacing:-.02em}
+section{overflow:auto;background:var(--paper);padding:clamp(14px,4vw,32px);border-radius:16px}
+aside,output{display:flex;flex-wrap:wrap;gap:14px}
+label,figure,output>div{flex:1 1 124px;display:grid;gap:5px;margin:0}
+input,select{box-sizing:border-box;min-width:0;width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--paper);color:inherit}
+table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:10px;border-bottom:1px solid var(--line);min-width:82px}
+output{padding:18px 0;overflow:auto}output>div{border-top:1px solid var(--line);padding-top:18px}img{width:100%;height:auto;border-radius:8px}small{color:var(--accent)}
+</style>
+<body><small>Event planning</small>
+<h1>Event break-even</h1>
+<section><aside></aside><output>Loading data…</output></section>
+<script type="module">
+const out=document.querySelector("output")
+const controls=document.querySelector("aside")
+function add(tag,...values){const e=document.createElement(tag);e.append(...values);return e}
+function input(name,node){controls.append(add("label",name,node));return node}
+function select(name,values){return input(name,add("select",...values.map(n=>new Option(n,n))))}
+const money=(n,u)=>n.toLocaleString("en-US",{style:"currency",currency:u})
+try{
+ const d=await (await fetch("./canvas-view.json")).json()
+ document.querySelector("h1").textContent=d.title
+ const scenario=select("Scenario",d.scenarios.map(s=>s.name))
+ const units=input("Units",add("input"));units.type="number";units.value=d.defaultUnits;units.min=1;units.max=100000;units.step=1;units.required=true
+ function show(){
+  if(!units.checkValidity()){out.textContent="Enter a whole number between 1 and 100,000.";return}
+  const p=d.scenarios[scenario.selectedIndex]
+  const contribution=p.priceCents-p.unitCostCents
+  const profit=units.valueAsNumber*contribution-p.fixedCents
+  const minimum=contribution>0?Math.ceil(p.fixedCents/contribution):contribution===0&&p.fixedCents===0?0:"Unavailable"
+  out.replaceChildren(add("div","Profit",add("strong",money(profit/100,d.currency))),add("div","Break-even units",add("strong",String(minimum))))
+ }
+ controls.addEventListener("input",show)
+ show()
+}catch{out.textContent="Check canvas-view.json and open the published site."}
+</script>
+</body>
+</html>

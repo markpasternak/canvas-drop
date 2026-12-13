@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Choose a venue</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f3ee;--ink:#1d302d;--paper:#fff;--line:#cbd2c8;--accent:#116a4e}
+@media(prefers-color-scheme:dark){:root{--bg:#122421;--ink:#ecf0e9;--paper:#1d322e;--line:#38544c;--accent:#a9e3bb}}
+body{margin:0 auto;padding:7vh 6vw;max-width:760px;background:var(--bg);color:var(--ink);font:500 16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.04em;margin:8px 0 24px;line-height:1.12}
+strong{color:var(--accent);font-size:clamp(22px,4vw,36px);letter-spacing:-.02em}
+section{overflow:auto;background:var(--paper);padding:clamp(14px,4vw,32px);border-radius:16px}
+aside,output{display:flex;flex-wrap:wrap;gap:14px}
+label,figure,output>div{flex:1 1 124px;display:grid;gap:5px;margin:0}
+input,select{box-sizing:border-box;min-width:0;width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--paper);color:inherit}
+table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:10px;border-bottom:1px solid var(--line);min-width:82px}
+output{padding:18px 0;overflow:auto}output>div{border-top:1px solid var(--line);padding-top:18px}img{width:100%;height:auto;border-radius:8px}small{color:var(--accent)}
+</style>
+<body><small>Event planning</small>
+<h1>Choose a venue</h1>
+<section><aside></aside><output>Loading data…</output></section>
+<script type="module">
+const out=document.querySelector("output")
+const controls=document.querySelector("aside")
+function add(tag,...values){const e=document.createElement(tag);e.append(...values);return e}
+function input(name,node){controls.append(add("label",name,node));return node}
+function select(name,values){return input(name,add("select",...values.map(n=>new Option(n,n))))}
+function grid(columns,rows){
+ const t=add("table",add("thead",add("tr",...columns.map(c=>add("th",c)))))
+ const body=add("tbody")
+ for(const row of rows)body.append(add("tr",...row.map(v=>add("td",typeof v==="boolean"?(v?"Yes":"No"):String(v)))))
+ t.append(body);return t
+}
+try{
+ const d=await (await fetch("./canvas-view.json")).json()
+ document.querySelector("h1").textContent=d.title
+ const names=d.options.map(o=>o.name)
+ const a=select("First option",names),b=select("Second option",names)
+ b.selectedIndex=1
+ function show(){
+  const left=d.options[a.selectedIndex],right=d.options[b.selectedIndex]
+  out.replaceChildren(grid(["Feature",left.name,right.name],d.features.map((f,i)=>[f,left.values[i],right.values[i]])))
+ }
+ controls.addEventListener("input",show)
+ show()
+}catch{out.textContent="Check canvas-view.json and open the published site."}
+</script>
+</body>
+</html>

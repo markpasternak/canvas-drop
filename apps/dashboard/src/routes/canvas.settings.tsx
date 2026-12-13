@@ -308,7 +308,7 @@ export default function Settings() {
         <Section
           id="chat-view"
           title="Chat view"
-          description="Give your canvas a calculator or monthly report that opens inside a conversation."
+          description="Let people explore your published data, compare choices or select images in chat."
         >
           {me?.mcpEndpoint ? (
             <>

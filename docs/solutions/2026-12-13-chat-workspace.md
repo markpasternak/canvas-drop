@@ -27,3 +27,9 @@ Version numbers may be reused. Pair a release number with its immutable ID. Carr
 ## Resume work and check usage
 
 Use draft timestamps for recency only for managers. Never create drafts on passive reads. Reuse existing draft projections and event buckets. Drop both partial days before period comparisons and label creation times separately from activation.
+
+## Published data views
+
+Validate each view as a strict bounded file. Derive controls and results from one live version. Reject inputs for other kinds and withhold stale results. A gallery reads only local raster paths from the authorized manifest. Server-side derivatives travel as metadata, never as remote links. Recheck access after generating thumbnails.
+
+Ship every template with a working static site. The docs build embeds only the named site files and the two gallery images. Keep the dashboard defaults, packaged samples and contract tests aligned.

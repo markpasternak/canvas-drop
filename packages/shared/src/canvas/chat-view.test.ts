@@ -1,6 +1,38 @@
 import { describe, expect, it } from "vitest";
 import { parseView, sampleViews, serializeView, VIEW_MAX_BYTES } from "./chat-view.js";
 
+it("rejects ambiguous selections, markup and non-local gallery paths", () => {
+  const reject = (v: unknown) => expect(() => parseView(JSON.stringify(v))).toThrow();
+  for (const path of [
+    "../private.webp",
+    "a/../b.jpg",
+    "/root.png",
+    "//x.io/a.png",
+    "https://x.io/b.jpg",
+    "data:image/png;base64,test",
+    "image.svg",
+    "x%2fa.jpg",
+    "a.png?x=3",
+    "a\\b.webp",
+  ])
+    reject({ ...sampleViews.gallery, items: [{ name: "A", path }] });
+  reject({ ...sampleViews.table, columns: ["One"] });
+  reject({ ...sampleViews.table, columns: ["One", "one", "Owner"] });
+  reject({
+    ...sampleViews.comparison,
+    options: [sampleViews.comparison.options[0], sampleViews.comparison.options[0]],
+  });
+  reject({
+    ...sampleViews.dashboard,
+    periods: [
+      sampleViews.dashboard.periods[0],
+      { period: "Bad", metrics: [{ label: "Other", value: 0 }] },
+    ],
+  });
+  reject({ ...sampleViews.scenario, defaultUnits: 1.75 });
+  reject({ ...sampleViews.scenario, script: "alert()" });
+  for (const d of Object.values(sampleViews)) expect(parseView(JSON.stringify(d))).toEqual(d);
+});
 describe("published chat view definition", () => {
   it("preserves compact fields and budgets on a round trip near the file limit", () => {
     const months = Array.from({ length: 24 }, (_, i) => ({

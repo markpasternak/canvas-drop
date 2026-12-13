@@ -1,5 +1,6 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 import { assets } from "./assets.mjs";
+import { renderData } from "./data.mjs";
 import { preview, viewport } from "./preview.mjs";
 import { review } from "./review.mjs";
 import { share } from "./share.mjs";
@@ -393,6 +394,8 @@ export function show(result) {
   try {
     const data = dataOf(result);
     if (["calculator", "report"].includes(data.view)) renderView(data);
+    else if (["table", "dashboard", "comparison", "scenario", "gallery"].includes(data.view))
+      renderData(data, result._meta);
     else if (data.view === "viewport") viewport(data, result._meta);
     else if (data.view === "review") review(data, result._meta);
     else if (data.view === "choose") picker(data, result._meta);
