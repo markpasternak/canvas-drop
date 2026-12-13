@@ -106,7 +106,7 @@ const descriptors = {
   choose_canvas: {
     annotations: read,
     description:
-      "Show an interactive picker when a person needs to choose a project or live file. Use search_canvases for background lookups. Exact ref or id opens one. For a site check use intent=preview. Use intent=assets to browse and replace media. For people, team invitations, recipient preview or access settings choose intent=share. Selection grants no permission. If controls are missing, give the returned fallback link or file URL.",
+      "Show an interactive picker when a person needs to choose a project or live file. Use search_canvases for background lookups. Exact ref or id opens one. For history and recovery use intent=versions. For a site check use intent=preview. Use intent=assets to browse and replace media. For people, team invitations, recipient preview or access settings choose intent=share. Selection grants no permission. If controls are missing, give the returned fallback link or file URL.",
     inputSchema: chooserInput,
     outputSchema: chooserOutput,
     _meta: chatMeta,
@@ -253,7 +253,7 @@ const descriptors = {
   },
   list_versions: {
     annotations: read,
-    description: "List the published versions of a canvas you own or edit.",
+    description: "List releases and a guard for confirming the exact target and current audience.",
     inputSchema: z.object({ id: z.string() }),
   },
   preview_version_prune: {
@@ -396,10 +396,17 @@ const descriptors = {
   },
   rollback_canvas: {
     annotations: external,
-    description: "Point a canvas you own or edit back at a previously published version number.",
+    description:
+      "After explicit confirmation, make a release live. Supply its immutable versionId, guard.token as expectedPublicationToken and guard.audience as expectedAudience from list_versions together. Recheck on conflicts.",
     inputSchema: z.object({
       id: z.string(),
       version: z.number().int().describe("The version number to make current."),
+      versionId: z.string().min(1).optional(),
+      expectedPublicationToken: z.string().min(1).optional(),
+      expectedAudience: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
     }),
   },
   unpublish_canvas: {

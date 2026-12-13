@@ -290,6 +290,7 @@ export function registerReview(
           selected,
           {
             ...s.grants,
+            publicLink: s.audience.publicLink,
             validate: async () =>
               expiresAt > Date.now() &&
               (await resolvePublicLinkEnabled(deps.canvases, c, deps.publicLinksEnabled)) ===

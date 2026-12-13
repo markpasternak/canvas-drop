@@ -447,6 +447,123 @@ try {
       await page.close();
     }
   }
+  {
+    const release = (n) => ({
+      id: `v${n}`,
+      current: n === 3,
+      number: n,
+      status: "ready",
+      createdAt: 1731452800000 + n * 16000000,
+      source: "editor",
+      createdByName: "Morgan",
+      fileCount: 1,
+      totalBytes: 3421,
+    });
+    const guard = { label: "Restricted · 2 teams", token: "token", audience: "a".repeat(64) };
+    const versions = [release(3), release(2)];
+    const history = result({ versions, guard });
+    const entry = { path: "cover.webp", size: 15220, mime: "image/webp", hash: "b".repeat(64) };
+    const before = { ...entry, hash: "c".repeat(64) };
+    const initial = result({
+      view: "choose",
+      exact: true,
+      intent: "versions",
+      canvases: [{ ...canvas, dashboard: "https://site.test/home" }],
+      total: 1,
+    });
+    for (const action of ["restore", "rollback", "changed", "lost"]) {
+      const updated = result({
+        versions: [
+          { ...release(3), current: false },
+          { ...release(2), current: true },
+        ],
+        guard: { ...guard, token: "other" },
+      });
+      const project = await mount(364, initial, true, {
+        list_versions: [history, action === "changed" ? updated : history, updated, updated],
+        inspect_version: [
+          result({ versionId: "v2", files: [entry] }),
+          result({ versionId: "v3", files: [before] }),
+          result({ versionId: "v3", path: entry.path, preview: "binary" }),
+          result({ versionId: "v2", path: entry.path, preview: "binary" }),
+        ],
+        get_draft: result({
+          files: [{ ...before, updatedByName: "Morgan" }],
+          changes: [{ path: entry.path, kind: "modified" }],
+        }),
+        choose_canvas: result({
+          ...initial.structuredContent,
+          canvases: [{ ...initial.structuredContent.canvases[0], versionId: "v2" }],
+        }),
+        restore_draft_file: result({ files: [entry] }),
+        review_canvas: result({
+          view: "review",
+          id: canvas.id,
+          title: canvas.title,
+          path: entry.path,
+          version: 3,
+          audience: { access: "restricted" },
+          actions: {},
+          changes: [],
+          comparison: { after: entry, before },
+          editor: canvas.url,
+        }),
+        rollback_canvas:
+          action === "lost"
+            ? { isError: true, content: [{ type: "text", text: "Response lost" }] }
+            : result({ id: canvas.id, currentVersionId: "v2", version: 2 }),
+      });
+      const { frame, click, page } = project;
+      await click("Compare");
+      await frame.getByText(/1 file changes?/).waitFor();
+      if (action === "restore") {
+        await frame.getByText(/Modified/).click();
+        await click("Restore to draft");
+        await frame.getByText(/unpublished edit by Morgan/).waitFor();
+        await click("Replace unpublished change");
+        await frame.getByText("Restored to draft only.").waitFor();
+        const calls = await page.evaluate(() => window.calls);
+        assert.equal(
+          calls.find((c) => c.params?.name === "restore_draft_file").params.arguments.expectedHash,
+          before.hash,
+        );
+        assert.equal(
+          calls.some((c) => c.params?.name === "rollback_canvas"),
+          false,
+        );
+      } else {
+        await click("Make v2 live");
+        if (action === "changed") {
+          await frame.getByText(/release or access changed/).waitFor();
+          assert.equal(await frame.getByRole("button", { name: "Confirm publication" }).count(), 0);
+        } else {
+          await click("Confirm publication");
+          if (action === "lost") {
+            await frame.getByText("Response lost").waitFor();
+            await click("Check current release");
+          }
+          await frame.getByText(/Live version verified/).waitFor();
+          assert.equal(
+            await page.evaluate(
+              () => window.calls.filter((c) => c.params?.name === "rollback_canvas").length,
+            ),
+            1,
+          );
+          const rollback = await page.evaluate(() =>
+            window.calls.find((c) => c.params?.name === "rollback_canvas"),
+          );
+          assert.deepEqual(rollback.params.arguments, {
+            id: canvas.id,
+            version: 2,
+            versionId: "v2",
+            expectedPublicationToken: guard.token,
+            expectedAudience: guard.audience,
+          });
+        }
+      }
+      await page.close();
+    }
+  }
   for (const [w, context] of [
     [396, true],
     [640, false],

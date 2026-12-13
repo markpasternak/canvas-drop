@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
-import { type Config, PolicyConflictError } from "@canvas-drop/shared";
+import { createHash } from "node:crypto";
+import { accessModeOf, type Config, PolicyConflictError } from "@canvas-drop/shared";
 import type { Canvas } from "@canvas-drop/shared/db";
 import { McpServer } from "@modelcontextprotocol/server";
 import type { AuditLog } from "../audit/audit-log.js";
@@ -625,14 +626,59 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
       throw error;
     }
   });
+  async function historyGuard(cv: Canvas) {
+    const [people, teams, publicLink] = await Promise.all([
+      deps.canvases.listAllowlist(cv.id),
+      deps.teams.listCanvasTeamGrants(cv.id),
+      resolvePublicLinkEnabled(deps.canvases, cv, deps.publicLinksEnabled),
+    ]);
+    const grants = {
+      people: people.map((p) => `${p.id}:${p.role}`).sort(),
+      teams: teams.map((t) => `${t.teamId}:${t.role}`).sort(),
+    };
+    const label = [
+      `${cv.title} (/${cv.slug})`,
+      {
+        restricted: "Restricted",
+        public_link: publicLink ? "Public link" : "Public link paused",
+        whole_org: "Whole organization",
+      }[accessModeOf(cv.access)],
+      `${people.length} direct grants`,
+      `${teams.length} teams`,
+      cv.passwordHash ? "Password protected" : "",
+      cv.sharedExpiresAt ? `Expiry ${new Date(cv.sharedExpiresAt).toISOString()}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const audience = createHash("sha256")
+      .update(
+        JSON.stringify([
+          cv.id,
+          cv.updatedAt,
+          cv.access,
+          cv.slug,
+          !!cv.passwordHash,
+          cv.sharedExpiresAt,
+          publicLink,
+          grants,
+        ]),
+      )
+      .digest("hex");
+    return {
+      grants: { ...grants, publicLink },
+      guard: { token: cv.publicationToken, audience, label },
+    };
+  }
   server.registerTool(...tool("list_versions"), async ({ id }) => {
     const gate = await requireRole("list_versions", id);
     if ("error" in gate) return gate.error;
     const cv = gate.canvas;
+    const { guard } = await historyGuard(cv);
     const versions = await deps.versions.listByCanvas(cv.id);
     // Who created each version (R18) — one batched identity lookup, shared with HTTP.
     const creators = await resolveVersionCreators(deps.users, versions);
     return ok({
+      guard,
       versions: versions.map((v) => ({
         // The immutable id identifies a snapshot even after its number is reused (R2).
         id: v.id,
@@ -936,32 +982,62 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     },
   );
 
-  server.registerTool(...tool("rollback_canvas"), async ({ id, version }) => {
-    const gate = await requireMutable("rollback_canvas", id);
-    if ("error" in gate) return gate.error;
-    const cv = gate.canvas;
-    if (cv.status !== "active") {
-      return fail(
-        "NOT_ACTIVE: unarchive this canvas before deploying or changing its live version",
-      );
-    }
-    const target = await deps.versions.findReadyByNumber(cv.id, version);
-    if (!target) return fail(`no ready version ${version}`);
-    if (!(await deps.canvases.setCurrentVersionIfReady(cv.id, target.id))) {
-      return fail("that version was just removed; retry");
-    }
-    deps.audit.recordAudit({
-      action: "rollback",
-      actorId: caller.userId,
-      targetId: cv.id,
-      meta: { version },
-    });
-    if (deps.hub)
-      await deps.hub
-        .revalidateCanvas(cv.id)
-        .catch((err) => deps.log.warn({ err, canvasId: cv.id }, "hub: revalidateCanvas failed"));
-    return ok({ ...canvasView(deps.config, { ...cv, currentVersionId: target.id }), version });
-  });
+  server.registerTool(
+    ...tool("rollback_canvas"),
+    async ({ id, version, versionId, expectedPublicationToken, expectedAudience }) => {
+      const gate = await requireMutable("rollback_canvas", id);
+      if ("error" in gate) return gate.error;
+      const cv = gate.canvas;
+      if (cv.status !== "active") {
+        return fail(
+          "NOT_ACTIVE: unarchive this canvas before deploying or changing its live version",
+        );
+      }
+      const target = await deps.versions.findReadyByNumber(cv.id, version);
+      if (!target) return fail(`no ready version ${version}`);
+      const { guard, grants } = await historyGuard(cv);
+      if (
+        versionId !== undefined ||
+        expectedPublicationToken !== undefined ||
+        expectedAudience !== undefined
+      ) {
+        if (
+          versionId !== target.id ||
+          expectedPublicationToken !== guard.token ||
+          expectedAudience !== guard.audience
+        )
+          return fail("PUBLICATION_CHANGED: Review the release and its audience again.");
+      }
+      const activated = await deps.canvases.activateVersion(cv.id, target.id, {
+        expectedToken: guard.token,
+        expectedCanvasUpdatedAt: cv.updatedAt,
+        grants,
+        check: {
+          actor: caller.userId,
+          scope: { tenancyActive: caller.tenancyActive, viewerOrgIds: caller.orgIds },
+        },
+      });
+      if (!activated)
+        return fail(
+          "PUBLICATION_CHANGED: Check the release, access and your role before trying again.",
+        );
+      deps.audit.recordAudit({
+        action: "rollback",
+        actorId: caller.userId,
+        targetId: cv.id,
+        meta: { version },
+      });
+      if (deps.hub)
+        await deps.hub
+          .revalidateCanvas(cv.id)
+          .catch((err) => deps.log.warn({ err, canvasId: cv.id }, "hub: revalidateCanvas failed"));
+      const published = { ...cv, currentVersionId: target.id, publicationToken: activated };
+      await deps.engine
+        .recapture(published)
+        .catch((err) => deps.log.warn({ err, canvasId: id }, "Cannot queue cover after rollback"));
+      return ok({ ...canvasView(deps.config, published), version });
+    },
+  );
 
   server.registerTool(...tool("unpublish_canvas"), async ({ id }) => {
     const gate = await requireMutable("unpublish_canvas", id);

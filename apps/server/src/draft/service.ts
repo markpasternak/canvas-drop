@@ -555,7 +555,12 @@ export function draftService(deps: DraftServiceDeps) {
       review?: z.infer<typeof publishReview>,
       orgIds: Set<string> = new Set(),
       selected?: { path: string; entry: ManifestEntry },
-      grants?: { people: string[]; teams: string[]; validate: () => Promise<boolean> },
+      grants?: {
+        people: string[];
+        teams: string[];
+        publicLink?: boolean;
+        validate: () => Promise<boolean>;
+      },
     ): Promise<PublishResult> {
       const draft = await service.getOrCreate(canvas);
       if (
