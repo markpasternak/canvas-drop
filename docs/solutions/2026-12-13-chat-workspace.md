@@ -7,3 +7,7 @@ Put navigation in the text and structured result. Reserve metadata for optional 
 ## Share and check recipients
 
 Check visible grants through explain_access. Distinguish pending sign-ins, private memberships, off-line content and surviving editor access. Always reread after a change. Selecting a file changes the destination of an invitation, never its scope.
+
+## Browse and replace files
+
+Sample media only when requested. Put converted bytes in metadata with a page budget and verify the live pointer after decoding. Do not select by path alone. Reload each hash and publication identity before handing off file references.

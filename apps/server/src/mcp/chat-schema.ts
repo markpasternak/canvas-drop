@@ -8,7 +8,7 @@ export const chatMeta = {
   "openai/outputTemplate": CHAT_URI,
 };
 export const CHAT_MIME = "text/html;profile=mcp-app";
-const intent = z.enum(["inspect", "update", "share", "review"]);
+const intent = z.enum(["inspect", "update", "share", "assets", "review"]);
 export const chooserInput = z.object({
   q: z.string().trim().max(512).optional(),
   ref: z.string().min(1).max(4096).optional(),
@@ -16,6 +16,7 @@ export const chooserInput = z.object({
   pinned: z.boolean().optional(),
   offset: z.number().int().min(0).max(1_000_000).default(0),
   files: z.boolean().optional(),
+  filter: z.string().max(120).optional(),
   path: z.string().min(1).max(4096).optional(),
   intent: intent.default("inspect"),
 });
@@ -51,11 +52,14 @@ export const chooserOutput = z.object({
         path: z.string(),
         mime: z.string(),
         size: z.number(),
+        width: z.number().optional(),
+        height: z.number().optional(),
         hash: z.string(),
         url: z.string(),
       }),
     )
     .optional(),
+  filter: z.string().optional(),
   fileTotal: z.number().optional(),
   version: z.number().optional(),
 });

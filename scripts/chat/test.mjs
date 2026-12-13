@@ -97,7 +97,7 @@ async function mount(width, initial, context = true, responses = {}) {
           send({
             id,
             result:
-              params.arguments.path && responses.fresh
+              params.name === "choose_canvas" && params.arguments.path && responses.fresh
                 ? responses.fresh
                 : Array.isArray(responses[params.name])
                   ? responses[params.name].shift()
@@ -249,6 +249,59 @@ try {
       ),
       false,
     );
+    await page.close();
+  }
+  {
+    const entry = result({
+      ...choices.structuredContent,
+      canvases: [{ ...canvas, dashboard: "https://site.test/canvases/coast" }],
+      exact: true,
+      intent: "assets",
+    });
+    const { page, frame, click, capture } = await mount(364, entry, true, {
+      fresh: files,
+      choose_canvas: files,
+      review_canvas: result({
+        view: "review",
+        id: canvas.id,
+        path: file.path,
+        comparison: { after: { hash: "d".repeat(64) } },
+      }),
+      transfer_file: [
+        result({
+          url: "https://site.test/upload",
+          reference: "handoff",
+          state: "waiting",
+          path: file.path,
+        }),
+        result({ state: "saved", reference: "handoff", path: file.path, files: [file] }),
+      ],
+    });
+    await frame.getByLabel("Select cover.webp").check();
+    await click("Use selection");
+    await frame.getByText("Selected for your next message.").waitFor();
+    const selected = await page.evaluate(() =>
+      window.calls.find((c) => c.method === "ui/update-model-context"),
+    );
+    assert.equal(
+      JSON.parse(selected.params.content[0].text).canvasDropSelection.files[0].path,
+      file.path,
+    );
+    await capture("assets");
+    await click(file.path);
+    await frame.getByText(/download=1/).waitFor();
+    await click("Replace file");
+    await click("Check upload");
+    await frame.getByText(/File changed after upload/).waitFor();
+    await page.close();
+  }
+  {
+    const { page, frame } = await mount(
+      364,
+      result({ ...files.structuredContent, intent: "assets", filter: "cover", exact: false }),
+    );
+    await frame.getByLabel("Select cover.webp").waitFor();
+    assert.equal(await frame.getByRole("searchbox").inputValue(), "cover");
     await page.close();
   }
   for (const [w, context] of [

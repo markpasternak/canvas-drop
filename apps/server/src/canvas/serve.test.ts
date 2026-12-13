@@ -240,6 +240,8 @@ describe("serveCanvas (integration)", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toMatch(/image\/svg\+xml/);
     expect(res.headers.get("Content-Disposition")).toBeNull();
+    const attachment = await app.request("/logo.svg?download=1");
+    expect(attachment.headers.get("Content-Disposition")).toMatch(/^attachment.*logo.svg/);
   });
 
   it("auth-gated canvas: HTML is private/no-cache, hashed asset private/immutable", async () => {

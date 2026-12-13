@@ -38,6 +38,10 @@ Modern clients can use `server/discover` with the 2026-07-28 request headers and
 
 ## Work inside a conversation
 
+**Browse and replace files**
+
+Ask “Open Assets for this canvas.” Search live paths, inspect a bounded sample or open the original, copy the direct link, download with `?download=1`, or select up to twelve files to use in your next message. Use **Replace file** to stage an upload at the same path. Choose **Check upload** for a fresh comparison before saving or publishing. Text clients can use `choose_canvas` with `intent: assets`, `files: true`, an ID and an optional `filter`.
+
 **Share and check recipients**
 
 Ask “Who can open this?” or use `choose_canvas` with `id` and `intent: share`. Owners and editors can check existing grants, preview the signed-out experience, invite a person or team and review removals. **Manage teams** affects membership across projects. An invitation can send email. A file link still grants the whole canvas. For passwords and advanced settings follow **All sharing settings**.
