@@ -564,6 +564,101 @@ try {
       await page.close();
     }
   }
+  {
+    const row = {
+      ...canvas,
+      editor: "https://site.test/editor",
+      dashboard: "https://site.test/canvas",
+      pinned: false,
+      progress: {
+        changed: 1,
+        updatedAt: 1750000000000,
+        stale: true,
+        recent: [{ path: "lookbook.html", kind: "modified", writer: "Mia", at: 1750000000000 }],
+      },
+    };
+    const chosen = result({
+      view: "choose",
+      intent: "workspace",
+      exact: true,
+      offset: 0,
+      total: 1,
+      canvases: [row],
+    });
+    const start = Date.UTC(2026, 10, 1);
+    const list = result({
+      versions: [
+        { id: "v3", status: "ready", current: true, number: 3, createdAt: start + 26 * 86400000 },
+      ],
+    });
+    const stats = result({
+      viewsByDay: Array.from({ length: 31 }, (_, i) => ({
+        dayMs: start + 86400000 * i,
+        count: i === 30 || i === 0 ? 999 : (i * 11) % 23,
+      })),
+      totalViews: 2360,
+      uniqueViewers: 156,
+      kvOps: 124,
+      fileOps: 6,
+      fileCount: 3,
+      fileBytes: 4000,
+      aiCalls: 1,
+      aiTokens: 1500,
+      aiCostUsd: 0.0075,
+      realtimeConnects: 10,
+    });
+    const pinned = result({ ...chosen.structuredContent, canvases: [{ ...row, pinned: true }] });
+    const { frame, click, page, capture } = await mount(365, chosen, true, {
+      list_versions: list,
+      choose_canvas: [chosen, pinned, pinned],
+      update_pin: result({ canvases: [{ id: row.id }] }),
+      get_canvas_usage: stats,
+    });
+    await frame.getByText(/live version changed since/i).waitFor();
+    await click("Pin");
+    await frame.getByText("Unpin", { exact: true }).waitFor();
+    await click("Usage");
+    await frame.getByText("Usage totals").waitFor();
+    await frame.getByText(/Anonymous visits share one identity/).waitFor();
+    await frame.getByLabel("Full days").selectOption("14");
+    assert.equal(await frame.locator(".day").count(), 14);
+    assert.equal(await frame.locator(".release").count(), 1);
+    assert.ok(
+      (await frame.locator("h2").first().textContent()).includes(
+        String(stats.structuredContent.viewsByDay.slice(16, 30).reduce((n, d) => n + d.count, 0)),
+      ),
+    );
+    await frame.locator(".release").click();
+    await capture("usage");
+    await page.close();
+  }
+  {
+    const { frame, page, click } = await mount(
+      364,
+      result({ ...choices.structuredContent, intent: "workspace" }),
+      true,
+      {
+        choose_canvas: [
+          result({ ...files.structuredContent, intent: "inspect" }),
+          result({ ...files.structuredContent, intent: "inspect" }),
+        ],
+      },
+    );
+    await click("Files");
+    await frame
+      .getByText(/cover.webp/)
+      .first()
+      .click();
+    await frame.getByText("Selected for your next message.").waitFor();
+    const steps = await page.evaluate(() => window.calls);
+    assert.equal(steps.find((c) => c.method === "tools/call").params.arguments.intent, "inspect");
+    assert.equal(
+      JSON.parse(steps.find((c) => c.method === "ui/update-model-context").params.content[0].text)
+        .canvasDropSelection.path,
+      "cover.webp",
+    );
+    await page.close();
+  }
   for (const [w, context] of [
     [396, true],
     [640, false],

@@ -205,6 +205,41 @@ export function draftService(deps: DraftServiceDeps) {
   }
 
   const service = {
+    // Reading the resume list must not initialize a shared draft.
+    async progress(canvas: Canvas) {
+      const draft = await deps.drafts.getByCanvas(canvas.id);
+      if (!draft) return null;
+      const version = canvas.currentVersionId
+        ? await deps.versions.findById(canvas.currentVersionId)
+        : null;
+      if (canvas.currentVersionId && (!version?.manifest || version.canvasId !== canvas.id))
+        return undefined;
+      const view = await service.describe(
+        draft,
+        (version?.manifest as Manifest | null) ?? null,
+        canvas,
+      );
+      const pending = new Map(view.changes.map((change) => [change.path, change.kind] as const));
+      const recent = view.files
+        .filter((f) => pending.has(f.path))
+        .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+        .map((f) => ({
+          path: f.path,
+          kind: pending.get(f.path) ?? "modified",
+          writer: f.updatedByName,
+          at: f.updatedAt,
+        }));
+      for (const row of view.changes)
+        if (row.kind === "deleted")
+          recent.push({ path: row.path, kind: row.kind, writer: null, at: null });
+      return {
+        stale: view.stale || view.baseVersionId !== canvas.currentVersionId,
+        changed: view.changes.length,
+        updatedAt: view.updatedAt,
+        recent: recent.slice(0, 5),
+      };
+    },
+
     async search(canvas: Canvas, input: z.infer<typeof searchDraftInput>, signal?: AbortSignal) {
       return searchFiles(deps.storage, canvas.id, await service.getOrCreate(canvas), input, signal);
     },

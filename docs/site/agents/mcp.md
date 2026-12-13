@@ -38,6 +38,10 @@ Modern clients can use `server/discover` with the 2026-07-28 request headers and
 
 ## Work inside a conversation
 
+**Resume work and check usage**
+
+Ask to resume work or open `choose_canvas` with `intent: workspace`. Check your private pins and recently updated projects. For projects you manage, open up to five recent changes in the shared draft or review all files. **Usage** compares the last 7 or 14 complete UTC days with the preceding period. Select a day to see views and version creation dates. Counts cover recorded HTML views. Repeat requests are grouped, all anonymous readers share one identity, and direct media requests and file downloads are excluded. No viewer names are included.
+
 **Recover an earlier release**
 
 Open **Versions** to compare two published releases. Select a path to see both hashes, sizes and available source text. Restore one file to the shared draft without changing the live page. To switch the whole live site, review the audience and confirm **Make live**. Settings, data and drafts stay in place. A changed target, publication or sharing configuration requires a fresh review.

@@ -8,7 +8,17 @@ export const chatMeta = {
   "openai/outputTemplate": CHAT_URI,
 };
 export const CHAT_MIME = "text/html;profile=mcp-app";
-const intent = z.enum(["inspect", "update", "share", "assets", "preview", "versions", "review"]);
+const intent = z.enum([
+  "inspect",
+  "update",
+  "share",
+  "assets",
+  "preview",
+  "versions",
+  "workspace",
+  "usage",
+  "review",
+]);
 export const chooserInput = z.object({
   q: z.string().trim().max(512).optional(),
   ref: z.string().min(1).max(4096).optional(),
@@ -44,6 +54,22 @@ export const chooserOutput = z.object({
       dashboard: z.string().optional(),
       orgId: z.string().nullable().optional(),
       fallback: z.string().optional(),
+      progress: z
+        .object({
+          changed: z.number(),
+          stale: z.boolean(),
+          updatedAt: z.number(),
+          recent: z.array(
+            z.object({
+              path: z.string(),
+              kind: z.string(),
+              writer: z.string().nullable(),
+              at: z.number().nullable(),
+            }),
+          ),
+        })
+        .nullable()
+        .optional(),
     }),
   ),
   files: z
