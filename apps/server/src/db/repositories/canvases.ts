@@ -1438,7 +1438,14 @@ export function canvasesRepository(client: DbClient) {
      * Gallery and editor status use the same predicates as their dedicated lists. */
     async searchAccessible(
       scope: SharedCanvasScope,
-      opts: { q?: string; limit: number; offset: number; now: number; ids?: string[] },
+      opts: {
+        q?: string;
+        limit: number;
+        offset: number;
+        now: number;
+        ids?: string[];
+        activeOnly?: boolean;
+      },
     ) {
       const me = scope.viewerId,
         orgs = [...scope.viewerOrgIds];
@@ -1461,7 +1468,8 @@ export function canvasesRepository(client: DbClient) {
         notInArray(t.status, ["archived", "deleted"]),
         or(owner, editor, shared, gallery),
         searchTextPredicate(opts.q),
-        opts.ids ? and(inArray(t.id, opts.ids), eq(t.status, "active")) : undefined,
+        opts.ids ? inArray(t.id, opts.ids) : undefined,
+        opts.ids || opts.activeOnly ? eq(t.status, "active") : undefined,
       );
       // Only a rootless viewer result needs a manifest in the service. In
       // particular, avoid transferring a large normal project from Postgres.

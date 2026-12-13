@@ -4211,6 +4211,54 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
     { path: "media/chart #1.txt", content: "Notes" },
   ];
 
+  it("serves a static app, resolves aliases, separates duplicate choices and rechecks every viewer", async () => {
+    const { call, run, repo, id, mcp, made } = await setup();
+    await run("deploy_canvas", { files: starter });
+    await run("add_canvas_alias", { slug: "roadmap-old" });
+    await run("update_pin", { action: "pin" });
+    const other = payload(
+      await call("create_canvas", { title: "Roadmap", slug: "second", includeDeployKey: false }),
+    );
+    const { resources } = await mcp.listResources();
+    const ui = resources.find((r) => r.uri.startsWith("ui://"));
+    expect(ui?.mimeType).toBe("text/html;profile=mcp-app");
+    expect(
+      (await mcp.listTools()).tools.find((t) => t.name === "choose_canvas")?._meta?.ui,
+    ).toMatchObject({ resourceUri: ui?.uri });
+    const template = await mcp.readResource({ uri: ui?.uri ?? "" });
+    expect(template.contents[0]).toMatchObject({ text: expect.stringContaining("Canvas Drop") });
+    expect(JSON.stringify(template)).not.toContain(id);
+    expect(payload(await call("choose_canvas", { q: "Roadmap" })).total).toBe(2);
+    expect(payload(await call("choose_canvas", { pinned: true })).canvases).toMatchObject([
+      { id, pinned: true },
+    ]);
+    for (const ref of ["roadmap-old", made.url]) {
+      const choice = await call("choose_canvas", { ref, path: "media/chart #1.txt" });
+      expect(choice.structuredContent).toEqual(payload(choice));
+      expect(payload(choice)).toMatchObject({
+        canvases: [{ id, role: "owner" }],
+        files: [{ path: "media/chart #1.txt" }],
+      });
+    }
+    await repo.setStatus(other.id, "disabled");
+    expect(payload(await call("choose_canvas", { q: "Roadmap" })).total).toBe(1);
+    await repo.setStatus(other.id, "active");
+    const viewer = await seedUser(client, "reader@example.com");
+    const reader = await connect(client, { userId: viewer });
+    const read = (files = false) =>
+      reader.callTool({ name: "choose_canvas", arguments: { id, files } });
+    expect(text(await read())).toBe("canvas not found");
+    await repo.addAllowlistEntry({ canvasId: id, principalKind: "member", userId: viewer });
+    const [mine, theirs] = await Promise.all([call("choose_canvas", { id: other.id }), read()]);
+    expect(payload(mine).canvases[0].id).toBe(other.id);
+    expect(payload(theirs).canvases[0]).toMatchObject({ id, role: "viewer", manage: false });
+    expect(JSON.stringify(theirs)).not.toMatch(/editor|media\/chart|publicationToken/);
+    expect(isError(await read(true))).toBe(true);
+    const entry = await repo.findMemberEntry(id, viewer);
+    await repo.removeAllowlistEntry(id, entry?.id ?? "");
+    expect(text(await read())).toBe("canvas not found");
+  });
+
   it("advertises action hints, safe instructions and structured publish results", async () => {
     const { mcp, call } = await setup();
     expect(mcp.getInstructions()).toContain("search_canvases");

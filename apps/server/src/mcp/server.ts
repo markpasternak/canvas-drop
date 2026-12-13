@@ -92,6 +92,7 @@ import { resolveTeamGrant, resolveVisibleTeams } from "../teams/sharing.js";
 import { resolveHomeOrg } from "../tenancy/home-org.js";
 import { PART_BYTES } from "../upload/parts.js";
 import type { UploadService } from "../upload/service.js";
+import { registerChat } from "./chat.js";
 import { registerDraftTools } from "./draft-tools.js";
 import { INLINE_BYTES, publishChanges } from "./inline-upload.js";
 import { MCP_INSTRUCTIONS, tool } from "./tool-descriptors.js";
@@ -460,6 +461,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     viewerOrgIds: caller.orgIds,
     tenancyActive: caller.tenancyActive,
   };
+  registerChat(server, deps, pinScope, requireRole);
   server.registerTool(...tool("list_pins"), async () => ok(await listPins(deps, pinScope)));
   server.registerTool(...tool("update_pin"), async (input) => {
     const result = await changePin(deps, pinScope, input);

@@ -9,6 +9,7 @@ import { searchDraftInput } from "../draft/search.js";
 import { publishReview, restoreFileShape } from "../draft/service.js";
 import { draftImportRequest } from "../upload/draft-import.js";
 import { partOperation } from "../upload/parts.js";
+import { CHAT_URI, chooserInput, chooserOutput } from "./chat-schema.js";
 import type { ToolName } from "./tool-roles.js";
 
 export const MCP_INSTRUCTIONS = [
@@ -55,6 +56,14 @@ export type InlineDraft = z.infer<typeof inline>;
 // A stateless HTTP request needs a fresh SDK server and handlers but not new
 // Zod schemas. Only immutable, caller-independent metadata lives at module scope.
 const descriptors = {
+  choose_canvas: {
+    annotations: read,
+    description:
+      "Show an interactive picker when a person needs to choose a project or live file. Use search_canvases for background lookups. Exact ref or id opens one. Selection grants no permission.",
+    inputSchema: chooserInput,
+    outputSchema: chooserOutput,
+    _meta: { ui: { resourceUri: CHAT_URI } },
+  },
   whoami: {
     annotations: read,
     description: "Return the connected account, teams, endpoint and configured upload limits.",
@@ -861,6 +870,7 @@ const descriptors = {
     annotations: ToolAnnotations;
     inputSchema: z.ZodObject;
     outputSchema?: z.ZodObject;
+    _meta?: Record<string, unknown>;
   }
 >;
 
