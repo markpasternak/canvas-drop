@@ -406,13 +406,17 @@ describe("MCP routes (config-gated mount)", () => {
       expect(tools.tools).toContainEqual(
         expect.objectContaining({
           name,
-          _meta: expect.objectContaining({ ui: { resourceUri: uri }, "ui/resourceUri": uri }),
+          _meta: expect.objectContaining({
+            ui: { resourceUri: uri },
+            "ui/resourceUri": uri,
+            "openai/outputTemplate": uri,
+          }),
         }),
       );
     }
     const r = await rpc("resources/read", { uri });
     expect(r.contents[0].text).toContain("<!doctype html>");
-    const previous = "ui://canvas-drop/workspace-v3.html";
+    const previous = "ui://canvas-drop/workspace-v4.html";
     expect(uri).not.toEqual(previous);
     const cached = await rpc("resources/read", { uri: previous });
     expect(cached.contents[0]).toEqual({ ...r.contents[0], uri: previous });

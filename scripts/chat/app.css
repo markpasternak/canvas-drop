@@ -49,3 +49,10 @@ summary{cursor:pointer;font-weight:600}
 .view-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:12px;margin-top:12px}
 .view-metrics strong{font-size:18px;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
 button:disabled{opacity:.55;cursor:default}
+.crumbs{gap:4px;padding-bottom:8px;border-bottom:1px solid var(--stroke)}
+.crumbs button,.quiet{border:0;color:var(--accent);padding:5px 8px;min-height:36px}
+.crumbs button+button{color:var(--ink);font-weight:620}
+.actions{border-top:1px solid var(--stroke);padding-top:12px}
+.actions button{flex:1 0 auto;max-width:100%}
+select,option{background:var(--bg);color:var(--ink)}
+@media(pointer:coarse){button,select,input,.crumbs button,.quiet{min-height:44px}input,select{font-size:16px}}

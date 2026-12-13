@@ -27,7 +27,11 @@ export function registerChat(
     ui: { csp: { connectDomains: [], resourceDomains: [], frameDomains: [] }, prefersBorder: true },
   };
   // Already connected hosts may still hold the previous tool catalog.
-  for (const uri of [CHAT_URI, "ui://canvas-drop/workspace-v3.html"]) {
+  for (const uri of [
+    CHAT_URI,
+    "ui://canvas-drop/workspace-v4.html",
+    "ui://canvas-drop/workspace-v3.html",
+  ]) {
     server.registerResource(
       uri === CHAT_URI ? "Canvas Drop" : "Canvas Drop (compatibility)",
       uri,
@@ -40,6 +44,7 @@ export function registerChat(
   server.registerTool(
     ...tool("choose_canvas"),
     async ({ id, ref, q, pinned, offset, files, path, intent }) => {
+      if (path && offset) return fail("An exact path cannot be paginated.");
       const single = id || ref;
       const fileMode = !!(files || path);
       if ((id && ref) || (single && (q || pinned)) || (fileMode && !single) || (pinned && q))
@@ -75,6 +80,8 @@ export function registerChat(
             if (thumb && thumb.length <= 65536)
               covers[c.id] = `data:image/webp;base64,${Buffer.from(thumb).toString("base64")}`;
           }
+          const dashboard = new URL(`/canvases/${encodeURIComponent(c.id)}`, deps.config.baseUrl)
+            .href;
           return {
             id: c.id,
             title: card.title,
@@ -91,6 +98,11 @@ export function registerChat(
             ...(card.manage
               ? {
                   access: accessModeOf(c.access),
+                  dashboard,
+                  fallback:
+                    dashboard +
+                    { share: "/share", update: "/editor", review: "/editor", inspect: "" }[intent] +
+                    (path && intent !== "inspect" ? `?file=${encodeURIComponent(path)}` : ""),
                   editor: new URL(
                     `/canvases/${encodeURIComponent(c.id)}/editor`,
                     deps.config.baseUrl,
@@ -102,6 +114,7 @@ export function registerChat(
       );
       const data: z.infer<typeof chooserOutput> = {
         view: "choose",
+        exact: !!(target && (!files || path)),
         canvases,
         intent,
         offset,

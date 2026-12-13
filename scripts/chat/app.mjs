@@ -13,6 +13,51 @@ export function el(tag, cls, ...children) {
   e.append(...children);
   return e;
 }
+export function field(label, choices, value) {
+  const input = el("select", "");
+  input.setAttribute("aria-label", label);
+  for (const [key, text] of choices) input.add(new Option(text, key, false, key === value));
+  return input;
+}
+export function copy(label, value) {
+  return button(label, async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      status("Copied to clipboard.");
+    } catch {
+      status(value);
+      getSelection()?.selectAllChildren(document.getElementById("status"));
+    }
+  });
+}
+export function section(c, title, ...children) {
+  const nav = el(
+    "nav",
+    "bar crumbs",
+    button("Canvases", choose({})),
+    button(c.title, choose({ id: c.id })),
+  );
+  nav.setAttribute("aria-label", "Workspace");
+  main.replaceChildren(nav, el("h1", "", title), ...children);
+  status("");
+}
+export async function freshCanvas(c) {
+  const { structuredContent: data } = await call("choose_canvas", { id: c.id });
+  const next = data.canvases[0];
+  if (
+    !next?.manage ||
+    next.versionId !== c.versionId ||
+    next.role !== c.role ||
+    next.access !== c.access
+  )
+    throw Error("Access or publication changed. Reopen this canvas.");
+  return next;
+}
+const panels = {};
+export async function openPanel(c, key) {
+  if (!Object.hasOwn(panels, key) || !c.manage) throw Error(incomplete);
+  await panels[key][1](await freshCanvas(c));
+}
 let busy = false;
 export async function run(action) {
   if (busy) return;
@@ -132,7 +177,7 @@ async function select(c, intent, file) {
     file?.path !== current?.path ||
     file?.hash !== current?.hash
   ) {
-    show({ ...r, _meta: { ...r._meta, exact: false } });
+    show({ ...r, structuredContent: { ...data, exact: false } });
     throw Error("Version or access changed. Check this selection again.");
   }
   return selected(fresh, intent, current);
@@ -154,6 +199,15 @@ async function selected(fresh, intent, current) {
     info,
     el("small", "", `${fresh.workspace} · ${fresh.role} · /${fresh.slug}`),
   );
+  const actions = el("nav", "bar actions");
+  actions.setAttribute("aria-label", "Canvas actions");
+  if (fresh.manage) {
+    for (const [key, [label]] of Object.entries(panels))
+      actions.append(button(label, () => openPanel(fresh, key)));
+    if (fresh.fallback) actions.append(link("Open dashboard", fresh.fallback));
+  }
+  if (current?.url || fresh.url) actions.append(copy("Copy link", current?.url || fresh.url));
+  main.append(actions);
   await context(
     { id: fresh.id, versionId: fresh.versionId, intent, path: current?.path, hash: current?.hash },
     current?.url || fresh.url || fresh.editor || fresh.id,
@@ -170,12 +224,20 @@ function picker(data, meta) {
           "div",
           "",
           el("strong", "", row.path ?? row.title),
-          el("small", "", row.url ?? row.editor ?? row.id),
+          el(
+            "small",
+            "",
+            row.path
+              ? c?.fallback && intent !== "inspect" && data.exact
+                ? c.fallback
+                : row.url
+              : (row.fallback ?? row.url ?? row.editor ?? row.id),
+          ),
         ),
       );
     return;
   }
-  if (meta?.exact && c) {
+  if ((data.exact ?? meta?.exact) && c && canvases.length === 1) {
     selected(c, intent, files?.[0]);
     return;
   }
@@ -192,6 +254,7 @@ function picker(data, meta) {
           : "Choose a canvas",
     ),
   );
+  if (files && c?.manage) bar.append(button("Project", choose({ id: c.id, intent })));
   main.append(bar);
   if (files) {
     bar.append(button("Canvases", choose({ intent })));
@@ -221,9 +284,18 @@ function picker(data, meta) {
     e.preventDefault();
     run(choose({ q: field.value, intent }));
   };
+  const submit = el("button", "", "Search");
+  submit.type = "button";
+  submit.onclick = () => run(choose({ q: field.value, intent }));
+  field.onkeydown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      submit.click();
+    }
+  };
   search.append(
     field,
-    el("button", "", "Search"),
+    submit,
     button(query.pinned ? "All" : "Pinned", choose({ pinned: !query.pinned, intent })),
   );
   main.append(search);
