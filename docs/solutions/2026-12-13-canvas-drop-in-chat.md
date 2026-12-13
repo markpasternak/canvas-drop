@@ -4,6 +4,12 @@ Use `pnpm chat:build` after editing the local SDK app in `scripts/chat`. CI chec
 
 The HTTP server is stateless across requests. Refresh the selection through the accessible search query and verify role, version and hash on a click. Return a context hint to a host that advertises text updates, otherwise show a copyable reference. Never use it to authorize a write.
 
+## Check what the client displayed
+
+In the first live Claude Desktop trial the tool returned the correct estimate, while the message claimed a calculator was open above it. The screen showed a tool receipt and prose. Check actual controls separately from the numerical answer. A client's settings panel can also show an older tool count even when a new chat successfully calls a new tool.
+
+Mirror the MCP Apps helper's current and legacy URI keys and keep the previous URI working across cache refreshes. If a bridge omits structured results, read the equivalent single complete JSON text block returned by the tool. A missing, erroneous or mismatched publication receipt must send the user back to verification. Never turn it into another write attempt.
+
 ## Publication review
 
 Stage a single replacement with `import_draft` and `stageOnly: true`, or finish the resumable bytes without committing. A review names the path, actor, observed audience, file digest, draft revision, live token, expiry and choice. The confirmation stamp detects drift. Authority still comes exclusively from the connected caller and a fresh role check. A conditional version activation checks the draft and live revisions again. Repeating a used choice is a conflict. Read the current file hash and version to reconcile a lost response.

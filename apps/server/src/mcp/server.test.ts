@@ -4289,7 +4289,10 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
     const template = await mcp.readResource({ uri: ui?.uri ?? "" });
     expect(template.contents[0]).toMatchObject({ text: expect.stringContaining("Canvas Drop") });
     expect(JSON.stringify(template)).not.toContain(id);
-    expect(payload(await call("choose_canvas", { q: "Roadmap" })).total).toBe(2);
+    expect(payload(await call("choose_canvas", { q: "Roadmap" }))).toMatchObject({
+      total: 2,
+      query: { q: "Roadmap" },
+    });
     expect(payload(await call("choose_canvas", { pinned: true })).canvases).toMatchObject([
       { id, pinned: true },
     ]);

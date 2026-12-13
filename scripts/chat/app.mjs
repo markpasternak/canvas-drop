@@ -42,12 +42,44 @@ export function link(label, url) {
     status("");
   });
 }
+const incomplete = "Incomplete result. Reopen this view in chat.";
+// Some bridges forward only the JSON text copy of a tool result. Read the
+// entire block as data, never a fragment from prose, an error or tool input.
+function dataOf(r) {
+  if (r.isError) throw Error(r.content?.[0]?.text || "Request failed. Reopen this view.");
+  if (r.structuredContent != null) return r.structuredContent;
+  const [block] = r.content ?? [];
+  if (r.content?.length === 1 && block?.type === "text") {
+    try {
+      const value = JSON.parse(block.text);
+      if (value && typeof value === "object" && !Array.isArray(value)) return value;
+    } catch {
+      // Only a complete response can be used to continue.
+    }
+  }
+  throw Error(incomplete);
+}
 export async function call(name, args) {
   if (!app.getHostCapabilities()?.serverTools)
     throw Error("Ask for this detail in chat. This host does not support in-view actions.");
   const r = await app.callServerTool({ name, arguments: args });
-  if (r.isError) throw Error(r.content[0]?.text || "Request failed. Reopen this view.");
-  return r;
+  const data = dataOf(r);
+  if (
+    name === "review_canvas" &&
+    (data.view !== "review" ||
+      data.id !== args.id ||
+      data.path !== args.path ||
+      data.uploadId !== args.uploadId)
+  )
+    throw Error(incomplete);
+  if (
+    name === "choose_canvas" &&
+    (data.view !== "choose" ||
+      !Array.isArray(data.canvases) ||
+      (args.id && (data.canvases.length !== 1 || data.canvases[0]?.id !== args.id)))
+  )
+    throw Error(incomplete);
+  return { ...r, structuredContent: data };
 }
 export async function context(data, ref) {
   if (app.getHostCapabilities()?.updateModelContext?.text) {
@@ -176,7 +208,8 @@ function picker(data, meta) {
     if (c.editor) main.append(link("Open editor", c.editor));
     return;
   }
-  const query = meta?.query ?? {};
+  const { q, pinned } = data.query ?? meta?.query ?? {};
+  const query = { q, pinned };
   const search = el("form", "bar");
   const field = el("input", "grow");
   field.type = "search";
@@ -228,15 +261,18 @@ function picker(data, meta) {
 export function show(result) {
   main.replaceChildren();
   status("");
-  if (result.isError || !result.structuredContent) {
-    status(result.content?.[0]?.text || "Reopen this view in chat.");
-    return;
+  try {
+    const data = dataOf(result);
+    if (["calculator", "report"].includes(data.view)) renderView(data);
+    else if (data.view === "review") review(data, result._meta);
+    else if (data.view === "choose") picker(data, result._meta);
+    else throw Error(incomplete);
+    return true;
+  } catch {
+    main.replaceChildren();
   }
-  if (["calculator", "report"].includes(result.structuredContent.view))
-    return renderView(result.structuredContent);
-  if (result.structuredContent.view === "review")
-    return review(result.structuredContent, result._meta);
-  picker(result.structuredContent, result._meta);
+  status(result.isError ? result.content?.[0]?.text || "Reopen this view in chat." : incomplete);
+  return false;
 }
 function theme({ theme }) {
   if (theme) document.documentElement.dataset.theme = theme;

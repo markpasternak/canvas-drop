@@ -28,8 +28,47 @@ function select(label, values, current, describe = (x) => x) {
   node.value = current;
   return { node, field: el("label", "view-field", el("small", "", label), node) };
 }
+const currencies = ["USD", "EUR", "GBP", "SEK"];
+function complete({ id, version, versionId, view, plans, months, selection, result }) {
+  if (!id || !versionId || !Number.isInteger(version) || !selection || !result) return false;
+  if (view === "calculator") {
+    const { seats, plan } = selection;
+    const { currency, perSeatCents, monthlyCents, annualCents } = result;
+    return (
+      Array.isArray(plans) &&
+      plans.includes(plan) &&
+      typeof plan === "string" &&
+      Number.isInteger(seats) &&
+      seats > 0 &&
+      seats <= 100000 &&
+      currencies.includes(currency) &&
+      Number.isInteger(perSeatCents) &&
+      perSeatCents >= 0 &&
+      perSeatCents <= 100000000 &&
+      monthlyCents === perSeatCents * seats &&
+      annualCents === monthlyCents * 12
+    );
+  }
+  const rows = result.metrics;
+  return (
+    view === "report" &&
+    Array.isArray(months) &&
+    months.includes(selection.month) &&
+    months.every((m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m)) &&
+    Array.isArray(rows) &&
+    rows.length > 0 &&
+    rows.length <= 6 &&
+    rows.every(
+      (m) =>
+        typeof m?.label === "string" &&
+        Number.isFinite(m.value) &&
+        ["count", "%", ...currencies].includes(m.unit),
+    )
+  );
+}
 export function renderView(data) {
   const { id, version, versionId, selection, result, url, title, view } = data;
+  if (!complete(data)) throw Error("Incomplete view");
   const interactive = !!app.getHostCapabilities()?.serverTools;
   const calc = view === "calculator";
   const form = el("div", "view-fields");
@@ -37,7 +76,17 @@ export function renderView(data) {
   const rerun = async (values) => {
     for (const input of main.querySelectorAll("button,input,select")) input.disabled = true;
     try {
-      return (await call("open_canvas_view", { id, versionId, ...values })).structuredContent;
+      const fresh = (await call("open_canvas_view", { id, versionId, ...values }))
+        .structuredContent;
+      if (
+        fresh.id !== id ||
+        fresh.versionId !== versionId ||
+        fresh.view !== view ||
+        !complete(fresh) ||
+        Object.entries(values).some(([k, v]) => fresh.selection?.[k] !== v)
+      )
+        throw Error("The result changed. Reopen this view in chat.");
+      return fresh;
     } catch (e) {
       main.replaceChildren(el("h1", "", "Reopen this view in chat"));
       throw e;
@@ -124,7 +173,7 @@ export function renderView(data) {
           ? { plan: choice.node.value, seats: seats.valueAsNumber }
           : { month: choice.node.value };
         const fresh = await rerun(values);
-        show({ structuredContent: fresh });
+        if (!show({ structuredContent: fresh })) return;
         status(
           calc
             ? `${amount(fresh.result.monthlyCents / 100, fresh.result.currency)} per month.`

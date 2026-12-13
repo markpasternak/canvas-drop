@@ -1,6 +1,7 @@
 import { app, button, call, context, el, link, main, show, status } from "./app.mjs";
 
 const inspect = (input) => async () => show(await call("review_canvas", input));
+const digest = (hash) => typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash);
 const size = (s) =>
   s
     ? [
@@ -137,9 +138,26 @@ function confirmButton(label, args, d) {
         "Confirm",
         async () => {
           footer.remove();
-          let r;
+          let receipt;
           try {
-            r = await call("confirm_publication", args);
+            receipt = (await call("confirm_publication", args)).structuredContent;
+            const ok =
+              args.scope === "save"
+                ? receipt.view === "saved" && receipt.hash
+                : receipt.view === "published" &&
+                  receipt.scope === args.scope &&
+                  Number.isInteger(receipt.version) &&
+                  receipt.version > 0 &&
+                  receipt.versionId &&
+                  receipt.audience?.access &&
+                  Array.isArray(receipt.remaining);
+            if (
+              !ok ||
+              receipt.id !== d.id ||
+              receipt.path !== d.path ||
+              (d.path && receipt.hash !== d.comparison.after.hash)
+            )
+              throw Error("Could not verify the result. Check the editor before retrying.");
           } catch (e) {
             main.replaceChildren(
               el("strong", "", "Check the current file and version before trying again."),
@@ -148,7 +166,6 @@ function confirmButton(label, args, d) {
             );
             throw e;
           }
-          const receipt = r.structuredContent;
           const saved = receipt.view === "saved";
           main.replaceChildren(
             el("h1", "", saved ? "Saved to draft" : `Published v${receipt.version}`),
@@ -207,19 +224,23 @@ function confirmButton(label, args, d) {
 function history(d) {
   return button("Restore a version", async () => {
     const r = await call("list_versions", { id: d.id });
-    const versions = JSON.parse(r.content[0].text).versions.filter((v) => v.status === "ready");
+    const versions = r.structuredContent.versions.filter((v) => v.status === "ready");
     const list = el("div", "stack", el("strong", "", `Restore ${d.path} to the draft`));
     for (const v of versions.slice(0, 20)) {
       list.append(
         button(`Restore from v${v.number}${v.current ? " (live)" : ""}`, async () => {
-          await call("restore_draft_file", {
+          const restored = await call("restore_draft_file", {
             id: d.id,
             version: v.number,
             versionId: v.id,
             path: d.path,
             expectedHash: d.comparison.after?.hash ?? "none",
           });
-          await inspect({ id: d.id, path: d.path })();
+          const hash = restored.structuredContent.files?.find((f) => f.path === d.path)?.hash;
+          if (!digest(hash)) throw Error("Check the draft in the editor before retrying.");
+          const refreshed = await call("review_canvas", { id: d.id, path: d.path });
+          if (refreshed.structuredContent.comparison?.after?.hash !== hash || !show(refreshed))
+            throw Error("The draft changed. Check the editor before retrying.");
           status("Restored to draft only.");
         }),
       );
@@ -232,6 +253,22 @@ function history(d) {
 export function review(d, meta) {
   const canCall = !!app.getHostCapabilities()?.serverTools;
   const { actions, path, id } = d;
+  if (!id || !d.audience?.access || !Array.isArray(d.changes)) throw Error("Incomplete review");
+  for (const [scope, choice] of Object.entries(actions)) {
+    if (
+      d.conflict ||
+      !["draft", "save", "file"].includes(scope) ||
+      (scope === "draft" ? !d.changes.length : !digest(d.comparison?.after?.hash)) ||
+      !digest(choice.stamp) ||
+      !Number.isInteger(choice.expiresAt) ||
+      choice.scope !== scope ||
+      choice.id !== id ||
+      choice.path !== path ||
+      choice.uploadId !== d.uploadId ||
+      (scope === "draft") !== !path
+    )
+      throw Error("Mismatched review");
+  }
   main.append(
     el(
       "div",

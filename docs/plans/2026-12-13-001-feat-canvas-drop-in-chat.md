@@ -83,6 +83,12 @@ Start with a declarative, versioned view definition and existing permission-chec
 
 **Acceptance** — A viewer can explore an allowed report without seeing draft data, gaining edit rights or accessing any other canvas. Removing access or withdrawing a view invalidates the next read.
 
+## 6. Follow up on the connected-client trial
+
+A connected Claude Desktop session returned the correct estimate from a private test canvas. Its answer referred to a calculator above the message, but the client showed only the tool details and text. Make results useful in both cases. Advertise the same trusted resource under the current and compatibility metadata keys. Support clients that forward only the server's JSON text block. Handle incomplete results without treating a failed response as a successful publication. Keep the existing access checks and explicit confirmation. Give clients a precise fallback for the estimate, the report and the site link.
+
+**Acceptance** — Exercise the picker, comparison and authored views with and without structured results, including malformed messages, read errors and subsequent calls. Verify the served tool list and resource on the existing connection. Report native rendering separately from verified data.
+
 ## Rollout decision
 
 Start with PRs 1–3. Gate broader release on a real ChatGPT and Claude trial, plus a tools-only client. Verify discovery, next-turn selection, permission changes and file review independently on each. Ship the signed-in upload route in PR 4 without waiting for a portable transfer standard. Pilot PR 5 once the first four can safely carry a selection and an authored result between the user, client and server.

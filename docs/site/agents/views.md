@@ -12,6 +12,10 @@ A teammate asks what 24 Studio seats cost. With a chat view they can change the 
 4. [Connect your assistant](/docs/agents/mcp). Ask “Open the chat view for my pricing calculator. What do 24 Studio seats cost?” The sample returns $456 a month and $5,472 a year.
 5. In a client with MCP Apps and tool calls, change the controls, choose **Update**, then **Use estimate in chat**. Ask “How much for ten more seats?” Some hosts need you to include the displayed reference. A tools-only client can return the same numbers.
 
+## If you only see a text answer
+
+The client decides whether to display controls. If you see a tool receipt and an answer, ask “Recalculate for 30 Studio seats on the same version and give me the site link.” For the sample, that gives $570 a month and $6,840 a year. You can also use the controls on the site. Opening the link checks your access again.
+
 ## Add a view to an existing project
 
 Open **Settings** → **Chat view** → **Set up a chat view**. Add a calculator or report to the draft and select **Edit canvas-view.json**. Change the example values in the source editor. Check the draft preview in Settings, then review and publish. Your site can also read that file to keep prices or figures consistent.

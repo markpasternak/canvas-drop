@@ -26,14 +26,17 @@ export function registerChat(
   const meta = {
     ui: { csp: { connectDomains: [], resourceDomains: [], frameDomains: [] }, prefersBorder: true },
   };
-  server.registerResource(
-    "Canvas Drop",
-    CHAT_URI,
-    { mimeType: CHAT_MIME, _meta: meta },
-    async () => ({
-      contents: [{ uri: CHAT_URI, mimeType: CHAT_MIME, text: html, _meta: meta }],
-    }),
-  );
+  // Already connected hosts may still hold the previous tool catalog.
+  for (const uri of [CHAT_URI, "ui://canvas-drop/workspace-v3.html"]) {
+    server.registerResource(
+      uri === CHAT_URI ? "Canvas Drop" : "Canvas Drop (compatibility)",
+      uri,
+      { mimeType: CHAT_MIME, _meta: meta },
+      async () => ({
+        contents: [{ uri, mimeType: CHAT_MIME, text: html, _meta: meta }],
+      }),
+    );
+  }
   server.registerTool(
     ...tool("choose_canvas"),
     async ({ id, ref, q, pinned, offset, files, path, intent }) => {
@@ -103,6 +106,7 @@ export function registerChat(
         intent,
         offset,
         total: pins?.length ?? total,
+        query: q || pinned ? { q, pinned } : undefined,
       };
       if (target && fileMode) {
         const gate = await requireRole("get_canvas_file", target);

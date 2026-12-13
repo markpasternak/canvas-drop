@@ -54,6 +54,7 @@ const files = result({
   fileTotal: 1,
   files: [file],
 });
+const textOnly = (response) => ({ content: response.content });
 async function mount(width, initial, context = true, responses = {}) {
   const page = await browser.newPage({ deviceScaleFactor: 2, viewport: { width, height: 720 } });
   page.setDefaultTimeout(4500);
@@ -144,6 +145,45 @@ try {
     await page.close();
   }
   {
+    const { page, frame, click } = await mount(390, textOnly(choices), true, {
+      choose_canvas: textOnly(files),
+    });
+    await click("Files");
+    await frame.getByText("cover.webp").first().click();
+    await frame.getByText("Selected for your next message.").waitFor();
+    await page.close();
+  }
+  for (const query of [{ pinned: true }, { q: "Summer" }]) {
+    const { page, frame, click } = await mount(
+      390,
+      textOnly(result({ ...choices.structuredContent, query, total: 9 })),
+    );
+    await frame.getByText(query.pinned ? "All" : "Pinned", { exact: true }).waitFor();
+    await click("Next");
+    await frame.getByText("cover.webp").first().waitFor();
+    const request = await page.evaluate(() => window.calls.find((c) => c.method === "tools/call"));
+    assert.deepEqual(JSON.parse(JSON.stringify(request.params.arguments)), {
+      ...query,
+      intent: "update",
+      offset: 8,
+    });
+    await page.close();
+  }
+  for (const [initial, message] of [
+    [{ content: [{ type: "text", text: "not JSON" }] }, /Incomplete result/],
+    [textOnly(result({ view: "review" })), /Incomplete result/],
+    [{ content: [...choices.content, ...files.content] }, /Incomplete result/],
+    [
+      { ...choices, isError: true, content: [{ type: "text", text: "Access changed" }] },
+      /Access changed/,
+    ],
+  ]) {
+    const { page, frame } = await mount(390, initial);
+    await frame.getByText(message).waitFor();
+    assert.equal(await frame.getByRole("button").count(), 0);
+    await page.close();
+  }
+  {
     const { page, frame } = await mount(348, files, null);
     await frame.getByText(file.url).waitFor();
     assert.equal(await frame.getByRole("button").count(), 0);
@@ -168,7 +208,13 @@ try {
   }
   {
     const audience = { access: "restricted" };
-    const choice = { scope: "file", path: "pricing.csv", id: canvas.id };
+    const choice = {
+      scope: "file",
+      path: "pricing.csv",
+      id: canvas.id,
+      stamp: "c".repeat(64),
+      expiresAt: Date.now() + 60000,
+    };
     const review = result({
       ...canvas,
       view: "review",
@@ -180,7 +226,7 @@ try {
       editor: "https://site.test/editor",
       comparison: {
         before: { size: 123 },
-        after: { size: 151 },
+        after: { size: 151, hash: file.hash },
         lines: [
           { value: "Oslo,30", symbol: "-", number: 2 },
           { value: "Oslo,45", symbol: "+", number: 2 },
@@ -198,15 +244,19 @@ try {
         },
       },
     });
-    const { page, frame, click, capture } = await mount(390, review, true, {
-      confirm_publication: result({
-        ...choice,
-        view: "published",
-        version: 4,
-        audience,
-        remaining: ["notes.md"],
-        url: "https://site.test/pricing.csv",
-      }),
+    const { page, frame, click, capture } = await mount(390, textOnly(review), true, {
+      confirm_publication: textOnly(
+        result({
+          ...choice,
+          view: "published",
+          version: 4,
+          versionId: "v4",
+          audience,
+          hash: file.hash,
+          remaining: ["notes.md"],
+          url: "https://site.test/pricing.csv",
+        }),
+      ),
     });
     await frame.getByText("Oslo,45", { exact: false }).waitFor();
     await capture("file-review");
@@ -228,6 +278,79 @@ try {
       [choice],
     );
     await page.close();
+    for (const mismatchData of [{ id: "another", hash: file.hash }, { hash: "e".repeat(64) }, {}]) {
+      const mismatch = await mount(390, review, true, {
+        confirm_publication: textOnly(
+          result({
+            ...choice,
+            ...mismatchData,
+            view: "published",
+            version: 5,
+            versionId: "v5",
+            audience,
+            remaining: [],
+          }),
+        ),
+      });
+      await mismatch.click("Publish this file");
+      await mismatch.click("Confirm");
+      await mismatch.frame.getByText("Refresh review").waitFor();
+      assert.equal(await mismatch.frame.getByText(/Published v/).count(), 0);
+      assert.equal(
+        (await mismatch.page.evaluate(() => window.calls)).filter(
+          (c) => c.method === "ui/update-model-context",
+        ).length,
+        0,
+      );
+      await mismatch.page.close();
+    }
+    for (const change of [
+      { comparison: {} },
+      { conflict: true },
+      { actions: { file: { ...choice, scope: "draft" } } },
+    ]) {
+      const bad = await mount(390, textOnly(result({ ...review.structuredContent, ...change })));
+      await bad.frame.getByText(/Incomplete result/).waitFor();
+      assert.equal(await bad.frame.getByRole("button").count(), 0);
+      await bad.page.close();
+    }
+    for (const state of ["valid", "empty", "wrong file", "wrong hash"]) {
+      const restore = await mount(390, textOnly(review), true, {
+        list_versions: textOnly(result({ versions: [{ status: "ready", number: 2, id: "v2" }] })),
+        restore_draft_file: textOnly(
+          result(
+            state === "empty"
+              ? {}
+              : {
+                  files: [
+                    {
+                      path: choice.path,
+                      hash: state === "wrong hash" ? "d".repeat(64) : file.hash,
+                    },
+                  ],
+                },
+          ),
+        ),
+        review_canvas:
+          state === "wrong file"
+            ? textOnly(result({ ...review.structuredContent, path: "other.csv" }))
+            : textOnly(review),
+      });
+      await restore.click("Restore a version");
+      await restore.click("Restore from v2");
+      await restore.frame
+        .getByText(
+          state === "valid"
+            ? /Restored to draft only/
+            : /Incomplete result|Check the draft|draft changed/,
+        )
+        .waitFor();
+      assert.equal(
+        await restore.frame.getByText("Restored to draft only.").count(),
+        Number(state === "valid"),
+      );
+      await restore.page.close();
+    }
   }
   {
     const info = {
@@ -252,7 +375,7 @@ try {
         },
       });
     const { page, frame, click, capture } = await mount(482, estimate(12), true, {
-      open_canvas_view: estimate(24),
+      open_canvas_view: textOnly(estimate(24)),
     });
     await frame.getByText("$228", { exact: false }).first().waitFor();
     await frame.getByLabel("Seats").fill("24");
@@ -278,6 +401,18 @@ try {
       /45600/,
     );
     await page.close();
+    const simple = await mount(390, textOnly(estimate(24)), null);
+    await simple.frame.getByText("$456", { exact: false }).first().waitFor();
+    await simple.frame.getByText(info.url).waitFor();
+    assert.equal(await simple.frame.getByRole("button").count(), 0);
+    await simple.page.close();
+    const partial = await mount(
+      390,
+      textOnly(result({ ...estimate(24).structuredContent, result: {} })),
+    );
+    await partial.frame.getByText(/Incomplete result/).waitFor();
+    assert.equal(await partial.frame.getByText(/NaN/).count(), 0);
+    await partial.page.close();
   }
   {
     const report = result({
@@ -307,6 +442,29 @@ try {
     await frame.getByText("View unavailable.").waitFor();
     assert.equal(await frame.getByText("$68,400").count(), 0);
     await page.close();
+    const older = await mount(390, textOnly(report), true, {
+      open_canvas_view: textOnly(result({ ...report.structuredContent, versionId: "v1" })),
+    });
+    await older.frame.getByText("$68,400").waitFor();
+    await older.click("Use month in chat");
+    await older.frame.getByText("Reopen this view in chat", { exact: true }).waitFor();
+    assert.equal(await older.frame.getByText("$68,400").count(), 0);
+    await older.page.close();
+    for (const label of ["Update", "Use month in chat"]) {
+      const partial = await mount(390, textOnly(report), true, {
+        open_canvas_view: textOnly(result({ ...report.structuredContent, result: {} })),
+      });
+      await partial.click(label);
+      await partial.frame.getByText("Reopen this view in chat", { exact: true }).waitFor();
+      assert.equal(await partial.frame.getByText(/report updated/).count(), 0);
+      assert.equal(
+        await partial.page.evaluate(() =>
+          window.calls.some((c) => c.method === "ui/update-model-context"),
+        ),
+        false,
+      );
+      await partial.page.close();
+    }
   }
   for (const name of ["calculator", "report"]) {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
