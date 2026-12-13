@@ -38,6 +38,10 @@ Modern clients can use `server/discover` with the 2026-07-28 request headers and
 
 ## Work inside a conversation
 
+**Navigate from a selected project**
+
+Choose **Project** from the file list to return to its actions. **Copy link** selects the URL when the client blocks clipboard access. When controls are unavailable, open the signed-in destination in the result. A viewer receives only the accessible link. An exact choice survives hosts that forward just the JSON text.
+
 If a client displays a tool call and text without interactive controls, you can still select a project by link, ask for a file comparison or [change a calculator or report selection in words](/docs/agents/views#if-you-only-see-a-text-answer). A successful tool call confirms the data arrived. Check the client screen to see which controls it displayed.
 
 Ask “Show me my pinned canvases and let me pick a file.” In a compatible MCP Apps host the picker shows authorized matches. Choose one and, when supported, the host can include its reference in your next message. This is a selection for that conversation. It grants no additional access. With a known link, give it directly and skip the picker.

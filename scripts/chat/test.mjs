@@ -126,6 +126,49 @@ async function mount(width, initial, context = true, responses = {}) {
   };
 }
 try {
+  {
+    const fallback = "https://site.test/canvases/coast/share";
+    const exact = textOnly(
+      result({ ...choices.structuredContent, exact: true, canvases: [{ ...canvas, fallback }] }),
+    );
+    for (const caps of [true, null]) {
+      const { page, frame } = await mount(350, exact, caps);
+      await frame.getByText(fallback).waitFor();
+      assert.equal(await frame.getByText("Copy link").count(), Number(!!caps));
+      await page.close();
+    }
+    const { page, frame } = await mount(360, choices);
+    await frame.getByRole("searchbox").fill("coast");
+    await frame.getByRole("searchbox").press("Enter");
+    await frame.getByText("cover.webp").first().waitFor();
+    assert.equal(
+      await page.evaluate(
+        () => window.calls.find((c) => c.method === "tools/call").params.arguments.q,
+      ),
+      "coast",
+    );
+    await page.close();
+  }
+  {
+    const { page, frame } = await mount(360, files, true, {
+      fresh: textOnly(
+        result({
+          ...files.structuredContent,
+          exact: true,
+          files: [{ ...file, hash: "c".repeat(64) }],
+        }),
+      ),
+    });
+    await frame.getByText(file.path).first().click();
+    await frame.getByText(/Version or access changed/).waitFor();
+    assert.equal(
+      await page.evaluate(() => window.calls.some((c) => c.method === "ui/update-model-context")),
+      false,
+    );
+    await frame.getByText(file.path).first().click();
+    await frame.getByText("Selected for your next message.").waitFor();
+    await page.close();
+  }
   for (const [w, context] of [
     [396, true],
     [640, false],

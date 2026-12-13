@@ -4300,10 +4300,18 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
       const choice = await call("choose_canvas", { ref, path: "media/chart #1.txt" });
       expect(choice.structuredContent).toEqual(payload(choice));
       expect(payload(choice)).toMatchObject({
-        canvases: [{ id, role: "owner" }],
+        exact: true,
+        canvases: [{ id, role: "owner", fallback: expect.stringContaining("/canvases/") }],
         files: [{ path: "media/chart #1.txt" }],
       });
     }
+    const fileChoice = payload(
+      await call("choose_canvas", { id, intent: "share", path: "media/chart #1.txt" }),
+    );
+    expect(fileChoice.canvases[0].fallback).toContain("/share?file=media%2Fchart%20%231.txt");
+    expect(
+      isError(await call("choose_canvas", { id, path: "media/chart #1.txt", offset: 8 })),
+    ).toBe(true);
     await repo.setStatus(other.id, "disabled");
     expect(payload(await call("choose_canvas", { q: "Roadmap" })).total).toBe(1);
     await repo.setStatus(other.id, "active");

@@ -1,8 +1,12 @@
 import { z } from "zod";
-export const CHAT_URI = "ui://canvas-drop/workspace-v4.html";
+export const CHAT_URI = "ui://canvas-drop/workspace-v5.html";
 // Match registerAppTool's current and legacy discovery keys. The resource
 // remains the same static, account-independent page in either case.
-export const chatMeta = { ui: { resourceUri: CHAT_URI }, "ui/resourceUri": CHAT_URI };
+export const chatMeta = {
+  ui: { resourceUri: CHAT_URI },
+  "ui/resourceUri": CHAT_URI,
+  "openai/outputTemplate": CHAT_URI,
+};
 export const CHAT_MIME = "text/html;profile=mcp-app";
 const intent = z.enum(["inspect", "update", "share", "review"]);
 export const chooserInput = z.object({
@@ -17,6 +21,7 @@ export const chooserInput = z.object({
 });
 export const chooserOutput = z.object({
   view: z.literal("choose"),
+  exact: z.boolean(),
   query: z.object({ q: z.string().optional(), pinned: z.boolean().optional() }).optional(),
   intent,
   offset: z.number(),
@@ -35,6 +40,8 @@ export const chooserOutput = z.object({
       versionId: z.string().nullable(),
       access: z.string().optional(),
       editor: z.string().optional(),
+      dashboard: z.string().optional(),
+      fallback: z.string().optional(),
     }),
   ),
   files: z
