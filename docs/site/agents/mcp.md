@@ -36,6 +36,24 @@ Modern clients can use `server/discover` with the 2026-07-28 request headers and
 
 [Install focused skills](/docs/agents/skill) for publishing, updates, assets and SDK projects. If the host ignores extensions, use the tool examples below. Never turn a missing one-file operation into a full draft publish. Open the file in the editor or refresh discovery instead.
 
+## Work inside a conversation
+
+Ask “Show me my pinned canvases and let me pick a file.” In a compatible MCP Apps host the picker shows authorized matches. Choose one and, when supported, the host can include its reference in your next message. This is a selection for that conversation. It grants no additional access. With a known link, give it directly and skip the picker.
+
+![Two matching summer lookbooks with different workspaces and roles](/docs/assets/chat-chooser640.webp)
+
+Ask “Compare the proposed file with the live version. Keep everything unpublished.” Canvas Drop can compare images, show text or table changes, and preview supported small media. It can show the exact path, audience and other draft edits. A site preview still opens separately. [See the narrow-screen picker](/docs/assets/chat-chooser396.webp).
+
+![A file review showing changed CSV data and the other draft edits](/docs/assets/chat-file-review.webp)
+
+For small generated edits, stage a single file with `import_draft` using an `operation` containing `action: "inline"`, `files` and `stageOnly: true`. For an attachment use [the upload handoff](#send-a-file-from-a-phone-or-computer). Compare the staged file with `review_canvas` using `id`, `path` and `uploadId`. For an existing draft, omit `uploadId`. Omit the path to review the whole draft.
+
+Choose **Save to draft** for private work, **Publish this file** for the selected change, or the whole-draft action when every change belongs in the release. Available actions depend on permissions and conflicts. A confirmation that expires or no longer matches the project requires a fresh review. Check the receipt for the URL and version. If needed, restore an earlier file to the draft for another review.
+
+For tools-only hosts, pass the matching object in `actions` unchanged to `confirm_publication` after the user approves that scope. If a client has an older catalog, refresh its tools or use the dashboard. Never publish an entire draft to work around a missing action.
+
+A published project can also offer a [calculator or report](/docs/agents/views) that teammates use in chat. The [four workflow skills](/docs/agents/skill) help clients choose the appropriate tools. Support for inline controls, attachments, skills and carrying a selection to the next turn varies by client.
+
 ## Short workflows in Claude and ChatGPT
 
 These examples use ordinary MCP tool calls over the same endpoint. They work
@@ -269,6 +287,8 @@ Available to any signed-in account.
 | `review_canvas` | `id`, optional `path`, `uploadId` | Compare the draft to live. For a proposed replacement, call `import_draft` with `action: inline` and `stageOnly: true` or finish staging a single resumable file. Include its path and upload ID to compare before saving. Omit the path to review the whole draft. |
 | `confirm_publication` | One unchanged object from `actions` in a fresh review | Only after an explicit choice, pass `save`, `file` or `draft` arguments for a draft save, one live path or the entire draft. Choices expire in ten minutes. On a conflict or lost response, check the live hash and review again. |
 | `transfer_file` | `id`, `path` or `mode=site`, optional attachment. Use `action=status` or `cancel` with `reference` | Stage an attachment or open a signed-in, resumable upload. Save and publish are separate decisions. |
+| `list_canvas_views` | Optional project search `q` and `offset` | Find enabled published views on accessible canvases. Use `nextOffset` even after an empty page. |
+| `open_canvas_view` | `id`, optional `versionId`, `plan` and `seats`, or `month` | Open a calculator or the selected month of a report. Include the observed version ID on follow-up reads. The result is read-only. |
 | `choose_canvas` | Optional `q`, `ref` (slug or local link), `id`, `pinned`, `offset`, `intent`, `files`, `path` | Show a chooser in MCP Apps hosts. Choose a project or, with management access, a live file. A supported host can include your choice on the next turn. Otherwise reply with the reference. Recheck access and version before acting. |
 | `search_canvases` | `q?` (up to 512 characters), `limit?` (1–100, default 24), `offset?` (default 0) | Matches title, slug, description and tags across Your canvases, Shared and Gallery. Each ID appears once, with `relationship`, `manage`, `canClone`, `requiresPassword` and `url`. Use the live URL for viewers. If `url` is null, ask for a specific file link. |
 | `list_pins` | No arguments | Returns `canvases` in your private order. Entries you can no longer access stay hidden. |

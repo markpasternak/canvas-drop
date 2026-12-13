@@ -11,6 +11,7 @@ export * from "./brand/logo.js";
 export * from "./brand/skins.js";
 export * from "./brand/tokens.js";
 export * from "./canvas/access-mode.js";
+export * from "./canvas/chat-view.js";
 export * from "./canvas/draft-text.js";
 export * from "./canvas/file-review.js";
 export * from "./canvas/publication-status.js";

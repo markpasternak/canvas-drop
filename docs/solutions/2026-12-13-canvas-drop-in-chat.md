@@ -21,3 +21,11 @@ Run `pnpm docs:build` after changing the allowlisted workflows or the original g
 Keep the account, exact destination, draft revision and live publication token on the server. An opaque reference locates a row. Authorization still runs on every route, including the portable PUT. Recheck the live pointer in the same SQL predicate as the draft write. A saved receipt wins a late cancellation. Site imports return a count and short sample to MCP, with a grouped save on the upload page.
 
 The native bridge accepts only the dedicated HTTPS attachment host, through the pinned transport without redirects or authorization headers. Its byte bound is the minimum of the bridge, normal file and total deployment limits. A large file uses resumable parts on the signed-in page. Test a real pause and reload with `CHAT_LARGE=1 pnpm test:journey` after building.
+
+## Publishing a canvas as a chat view
+
+A published `canvas-view.json` is static site content. It must explicitly enable a bounded schema. A canvas can offer data to a fixed renderer, but cannot supply frames, scripts, links or tool calls. The two discovery and read operations use the existing server-side content decision and recheck the published version after storage reads. Revoke a grant or publish a disabled definition to remove future access. Already returned data may remain in chat history.
+
+The host can sandbox without `allow-forms`. Handle button clicks and keyboard submissions directly. Render useful read-only results for hosts without bridge tools. Regenerate the component with `pnpm chat:build`, capture synthetic views via `pnpm chat:screenshots` and compile the guides, examples and workflow sources with `pnpm docs:build`. The browser fixtures test the bridge, not a particular vendor account.
+
+A single media or document URL must continue to work after publication of a view. Exclude only the exact root definition from the two-file standalone check, and select the reviewed path rather than assuming it sorts first. Discovery uses a dialect-specific predicate on the ready version before paging, then checks the normal access decision before reading a view. Preserve compact definitions on toggle and validate their final byte length.

@@ -18,6 +18,7 @@ import { Skeleton } from "../components/Skeleton.js";
 import { SlugAliases } from "../components/SlugAliases.js";
 import { useToast } from "../components/Toast.js";
 import { Toggle } from "../components/Toggle.js";
+import { ViewSettings } from "../components/ViewSettings.js";
 import { ApiError } from "../lib/api.js";
 import { deployCurl } from "../lib/deploy-curl.js";
 import { linkPreviewToggleState } from "../lib/link-preview.js";
@@ -39,6 +40,7 @@ import { useSectionNav } from "../lib/use-section-nav.js";
 const SECTIONS = [
   { id: "publishing", label: "Publishing" },
   { id: "preview", label: "Cover image" },
+  { id: "chat-view", label: "Chat view" },
   { id: "url-routing", label: "URL & routing" },
   { id: "deploy-api", label: "Deploy API" },
   { id: "lifecycle", label: "Manage canvas" },
@@ -303,6 +305,29 @@ export default function Settings() {
           )}
         </Section>
 
+        <Section
+          id="chat-view"
+          title="Chat view"
+          description="Give your canvas a calculator or monthly report that opens inside a conversation."
+        >
+          {me?.mcpEndpoint ? (
+            <>
+              {canvas.hasPassword && (
+                <p className="mb-3 text-sm text-muted">
+                  Only owners and editors can use this view in chat while the canvas requires a
+                  password. Other viewers can open the site in a browser.
+                </p>
+              )}
+              <ViewSettings id={id} key={id} />
+            </>
+          ) : (
+            <p className="text-sm text-muted">
+              {me
+                ? "MCP is turned off on this instance. An administrator can enable it."
+                : "Checking availability…"}
+            </p>
+          )}
+        </Section>
         <Section
           id="url-routing"
           title="URL & routing"

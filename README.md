@@ -82,6 +82,14 @@ Run `docker compose down` to stop the demo while keeping its data.
 
 </details>
 
+## Bring a canvas into chat
+
+Ask “What would 24 Studio seats cost?” A teammate can change the plan and use the new estimate in a reply. Or publish a monthly report and let them pick which figures to discuss. Both views use a small `canvas-view.json` file alongside the site. Access follows the published canvas.
+
+[Publish a chat view](docs/site/agents/views.md) · [Calculator project](examples/chat-calculator/) · [Monthly report](examples/chat-report/)
+
+![A published calculator showing a $456 monthly estimate for 24 seats](docs/site/assets/chat-calculator.webp)
+
 ## Publish from your agent or workflow
 
 Choose **Get started** in the account menu. Copy its configured MCP endpoint and
@@ -92,6 +100,10 @@ prompt to review an edit before it goes live. The agent can create and publish c
 With Claude or ChatGPT, ask your agent to find a project from a link and
 save the edits as one unpublished draft. For an approved live update it can
 send just the changed files. See [short MCP workflows](docs/site/agents/mcp.md#short-workflows-in-claude-and-chatgpt).
+
+In a compatible MCP Apps client, choose a project and compare a staged image, CSV or text file with the live version. Confirm just that file or the reviewed shared draft. For an attachment, ask for a signed-in upload link. Pause and resume large files without putting the bytes into a prompt. Tools-only clients can follow the same steps using IDs and action arguments.
+
+Four focused skills cover publishing, updating, hosting assets and building with the SDK. Hosts can discover them through the beta Skills extension or load the [downloadable packages](docs/site/agents/skill.md).
 
 Your instance also provides an [installable agent skill](https://canvas-drop.com/docs/agents/skill) at `/skill.zip` and an agent-readable reference at `/llms.txt`.
 

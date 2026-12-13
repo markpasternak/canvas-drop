@@ -39,12 +39,21 @@ describe("docs integrity", () => {
     expect(LLMS_TXT).not.toContain("canvas-drop.com");
   });
 
-  it("has no dead internal /docs links", () => {
+  it("has no dead internal /docs links", async () => {
+    const routes = docsRoutes(config);
     const links = new Set<string>();
-    for (const m of allHtml.matchAll(/href="\/docs(?:\/([^"#]*))?(?:#[^"]*)?"/g)) {
+    for (const m of allHtml.matchAll(/(?:href|src)="\/docs(?:\/([^"#]*))?(?:#[^"]*)?"/g)) {
       links.add(m[1] ?? ""); // "" === the /docs index
     }
     for (const path of links) {
+      if (/^(examples\/[a-z-]+\.zip|assets\/[a-z0-9-]+\.webp)$/.test(path)) {
+        const res = await routes.request(`/docs/${path}`);
+        expect(res.status, `missing download: ${path}`).toBe(200);
+        expect(res.headers.get("content-type")).toContain(
+          path.endsWith(".zip") ? "application/zip" : "image/webp",
+        );
+        continue;
+      }
       expect(hasDocPage(path), `dead docs link: /docs/${path}`).toBe(true);
     }
   });

@@ -1,7 +1,10 @@
 import { ArrowRight, Code, FileHtml, FolderOpen, type Icon, Key } from "@phosphor-icons/react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
-import { isStandaloneAsset } from "../../../../packages/shared/src/canvas/draft-text.js";
+import {
+  isStandaloneAsset,
+  standaloneCandidate,
+} from "../../../../packages/shared/src/canvas/draft-text.js";
 import { Button } from "../components/Button.js";
 import { CodeBox } from "../components/CodeBox.js";
 import { CopyButton } from "../components/CopyButton.js";
@@ -187,13 +190,8 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     () => (allFiles ? inspectProject(allFiles, folder) : null),
     [allFiles, folder],
   );
-  const direct =
-    method === "upload" &&
-    project?.files.length === 1 &&
-    project.files[0] &&
-    isStandaloneAsset(project.files[0].path)
-      ? project.files[0]
-      : undefined;
+  const candidate = method === "upload" && project ? standaloneCandidate(project.files) : undefined;
+  const direct = candidate && isStandaloneAsset(candidate.path) ? candidate : undefined;
   const standalone = method === "upload" ? (project?.media ?? direct) : undefined;
   const target = method === "upload" ? (standalone?.path ?? pickedFile) : "";
   const media =
@@ -702,6 +700,10 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
     setPreviewKey((key) => key + 1);
   }
 
+  const preparedAsset =
+    prepared?.draft.entry?.reason === "file"
+      ? prepared.draft.files.find((f) => f.path === prepared.draft.entry?.path)
+      : undefined;
   if (prepared)
     return (
       <div className="mx-auto max-w-6xl space-y-6">
@@ -762,12 +764,12 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
             autoComplete="new-password"
           />
         )}
-        {prepared.draft.entry?.reason === "file" && prepared.draft.files[0] ? (
+        {preparedAsset ? (
           <Suspense fallback={<p>Loading file…</p>}>
             <StandaloneAsset
               key={previewKey}
               retry={previewKey}
-              source={{ id: prepared.canvas.id, file: prepared.draft.files[0] }}
+              source={{ id: prepared.canvas.id, file: preparedAsset }}
             />
             <Button variant="ghost" size="sm" onClick={() => void refreshPreview()}>
               Refresh file
@@ -1140,7 +1142,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                       {standalone ? (
                         <p className="text-muted [overflow-wrap:anywhere]">
                           Opens <strong className="font-medium text-fg">{standalone.path}</strong>{" "}
-                          directly.
+                          directly.{project.files.length > 1 && " The chat definition is included."}
                         </p>
                       ) : (
                         <p className="break-all">
@@ -1173,7 +1175,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                       ))}
                     </div>
                   )}
-                  {!standalone && (
+                  {(!standalone || (project?.files.length ?? 0) > 1) && (
                     <ul className="max-h-40 overflow-auto text-xs font-mono text-muted">
                       {(project ? project.files.map((f) => f.path) : upload.paths).map((path) => (
                         <li key={path} className="break-all py-1">

@@ -37,7 +37,14 @@ export async function searchCanvases(
 export async function searchMatches(
   deps: Deps,
   scope: SharedCanvasScope,
-  options: { activeOnly?: boolean; q?: string; limit: number; offset: number; ids?: string[] },
+  options: {
+    withView?: boolean;
+    activeOnly?: boolean;
+    q?: string;
+    limit: number;
+    offset: number;
+    ids?: string[];
+  },
 ) {
   const now = Date.now();
   const { items, total } = await deps.canvases.searchAccessible(

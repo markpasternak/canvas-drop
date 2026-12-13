@@ -9,7 +9,7 @@ import { errorResponse } from "../http/error-pages.js";
 import { baseSecurityHeaders } from "../http/security-headers.js";
 import type { AppEnv } from "../http/types.js";
 import { pluginZip, skillFiles } from "../mcp/skills.js";
-import { LLMS_TXT, SEARCH_INDEX } from "./generated-content.js";
+import { CHAT_SAMPLES, LLMS_TXT, SEARCH_INDEX } from "./generated-content.js";
 import { NAV_CLIENT_JS } from "./nav.client.js";
 import { renderDocPage } from "./render.js";
 import { SEARCH_CLIENT_JS } from "./search.client.js";
@@ -195,6 +195,24 @@ export function docsRoutes(
     }
   });
 
+  for (const sample of CHAT_SAMPLES) {
+    const filename = `chat-${sample.kind}.zip`;
+    const bytes = zipSync(
+      {
+        "canvas-view.json": new TextEncoder().encode(sample.definition),
+        "index.html": new TextEncoder().encode(sample.html),
+      },
+      { mtime: new Date("2000-01-01T00:00:00Z") },
+    );
+    app.get(`/docs/examples/${filename}`, () => {
+      const h = new Headers();
+      baseSecurityHeaders(h);
+      h.set("Content-Type", "application/zip");
+      h.set("Content-Disposition", `attachment; filename="${filename}"`);
+      h.set("Cache-Control", "public, max-age=3600");
+      return new Response(new Uint8Array(bytes), { headers: h });
+    });
+  }
   // Optimized screenshot assets. Filenames are allow-listed (no traversal); a
   // missing asset is a plain 404. (Assets are committed by the screenshot pipeline.)
   app.get("/docs/assets/:file", async (c) => {

@@ -110,6 +110,27 @@ function EndpointCheck({ endpoint }: { endpoint: string }) {
       <CopyButton value={check} label="Copy whoami check" />
       <details>
         <summary className="cd-touch-target cursor-pointer py-3 font-medium text-fg">
+          Try Canvas Drop in chat
+        </summary>
+        <p>
+          Ask “Show me my pinned canvases and let me pick a file.” Then try “Compare that file with
+          the live version. Leave it unpublished.”
+        </p>
+        <p className="mt-2">
+          A compatible assistant can show the choices inline. Other clients give you links and file
+          details. To send a large file, ask for a signed-in upload link.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-4">
+          <a className="text-accent hover:underline" href="/docs/agents/views">
+            Publish a calculator or report
+          </a>
+          <a className="text-accent hover:underline" href="/docs/agents/skill">
+            Get the workflow skills
+          </a>
+        </div>
+      </details>
+      <details>
+        <summary className="cd-touch-target cursor-pointer py-3 font-medium text-fg">
           Review a draft-only prompt
         </summary>
         <p className="mb-3">{handoff}</p>

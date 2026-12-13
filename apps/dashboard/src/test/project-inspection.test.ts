@@ -8,6 +8,12 @@ import {
 
 describe("static project preflight", () => {
   const file = (path: string) => ({ path, body: new Blob(["xx"]) });
+  it("keeps a standalone movie as the primary file beside its chat view", () => {
+    expect(inspectProject([file("canvas-view.json"), file("demo.mp4")], "").media?.path).toBe(
+      "demo.mp4",
+    );
+    expect(inspectProject([file("notes.json"), file("demo.mp4")], "").media).toBeUndefined();
+  });
   const limits = { maxFileBytes: 3, maxCanvasBytes: 5, maxFiles: 3 };
   it("catches duplicate normalized paths and instance limits before creating", () => {
     expect(() => checkPaths([file("a/./b"), file("a\\b")], limits)).toThrow(/resolve/);

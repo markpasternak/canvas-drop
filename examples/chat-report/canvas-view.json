@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "kind": "report",
+  "title": "Store performance",
+  "months": [
+    {
+      "month": "2026-11",
+      "metrics": [
+        {
+          "label": "Revenue",
+          "value": 68400,
+          "unit": "USD"
+        },
+        {
+          "label": "Orders",
+          "value": 912,
+          "unit": "count"
+        },
+        {
+          "label": "Return rate",
+          "value": 2.1,
+          "unit": "%"
+        }
+      ]
+    },
+    {
+      "month": "2026-10",
+      "metrics": [
+        {
+          "label": "Revenue",
+          "value": 57525,
+          "unit": "USD"
+        },
+        {
+          "label": "Orders",
+          "value": 767,
+          "unit": "count"
+        },
+        {
+          "label": "Return rate",
+          "value": 2.4,
+          "unit": "%"
+        }
+      ]
+    }
+  ]
+}

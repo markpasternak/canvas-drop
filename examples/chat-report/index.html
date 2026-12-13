@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Store performance</title>
+<style>
+*{box-sizing:border-box}body{color:#1c302c;background:#f6f5f0;font:1rem/1.5 system-ui,sans-serif;margin:0;padding:clamp(20px,7vw,100px)}
+main{margin:auto;max-width:660px;border-top:4px solid #006c61;padding-top:1rem}
+h1{font-size:clamp(2rem,7vw,3.8rem);line-height:1.04;letter-spacing:-.05em;margin:1.7rem 0 2.4rem}
+small{font-size:.87rem;font-weight:600;color:#46605b}label{flex:1;display:grid;gap:.45rem;min-width:120px}
+input,select{font:inherit;color:inherit;width:100%;padding:.68rem;border-radius:.5rem;border:1px solid #969e99;background:white}
+section{display:flex;flex-wrap:wrap;gap:1rem}
+output{display:block;color:white;background:#07584d;padding:clamp(18px,4vw,36px);border-radius:1rem;margin:1.5rem 0}
+output strong{display:block;font-size:clamp(2.2rem,7vw,3.2rem);font-weight:550;letter-spacing:-.045em;line-height:1.3}
+dl{margin:0}dl div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}dl div+div{border-top:1px solid #ffffff47;padding-top:.7rem;margin-top:.7rem}dd{margin:0;font-size:1.55rem;font-weight:560}
+</style>
+<main>
+<small>Monthly report</small>
+<h1>Store performance</h1>
+<section><label>Month<select disabled><option>2026-11</option></select></label></section>
+<output aria-live="polite">November 2026<strong>$68,400.00</strong>912 orders · 2.1% return rate<p>Sample figures. Open the published site to load the current data and use these controls.</p></output>
+<small>Figures reflect the selected month only.</small>
+</main>
+<script type="module">
+const output=document.querySelector("output");
+const menu=document.querySelector("select");
+const money=(value,unit)=>value.toLocaleString("en-US",{style:"currency",currency:unit,maximumSignificantDigits:17,minimumSignificantDigits:1});
+try{
+ const view=await (await fetch("./canvas-view.json")).json();
+ document.querySelector("h1").textContent=view.title;menu.replaceChildren();menu.disabled=false;
+ for(const row of view.months)menu.add(new Option(row.month));
+ function show(){
+   const list=document.createElement("dl");
+   for(const {label,value,unit} of view.months[menu.selectedIndex].metrics){
+     const row=document.createElement("div"),name=document.createElement("dt"),amount=document.createElement("dd");
+     name.textContent=label;
+     amount.textContent=unit==="%"?`${value}%`:(!unit||unit==="count")?value.toLocaleString("en-US",{maximumSignificantDigits:17}):money(value,unit);
+     row.append(name,amount);list.append(row);
+   }
+   output.replaceChildren(list);
+ }
+ document.querySelector("section").addEventListener("input",show);
+ show();
+}catch{menu.disabled=true;output.append(" Check canvas-view.json if the data does not load after publication.")}
+</script>
+</html>

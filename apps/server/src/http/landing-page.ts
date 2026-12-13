@@ -492,6 +492,23 @@ ${siteHeader({ action: { href: cta.href, label: cta.short } })}
       <div class="ladder">${LADDER.map(ladderRung).join("\n")}</div>
     </div>
   </section>
+  <section class="section" aria-labelledby="chat-heading">
+    <div class="wrap split chat-story">
+      <div>
+        <h2 class="s-head" id="chat-heading">Bring your tool into the conversation.</h2>
+        <p class="s-sub">“What would 24 seats cost?” Publish a pricing calculator alongside your site. Your team can change the plan, run the numbers and use the estimate in a reply. A monthly report works the same way.</p>
+        <p class="s-sub">Connect your assistant over MCP to find projects, send files and compare edits before publishing. Compatible clients show the controls in chat. Other clients return the same figures as text.</p>
+        <div class="starter-links">
+          <a class="text-link section-link" href="/docs/agents/views">Publish a chat view ${arrow}</a>
+          <a class="text-link section-link" href="/docs/agents/mcp">Connect your assistant ${arrow}</a>
+        </div>
+      </div>
+      <figure class="chat-example">
+        <img src="${assetSrc("chat-calculator")}" width="932" height="744" alt="The published Team pricing calculator shows 24 Studio seats at $19 each, totaling $456 a month." loading="lazy" decoding="async">
+        <figcaption>Canvas Drop in an MCP Apps view · Example pricing</figcaption>
+      </figure>
+    </div>
+  </section>
   <section class="section" aria-labelledby="versions-heading">
     <div class="wrap split">
       <div>

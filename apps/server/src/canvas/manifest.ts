@@ -1,4 +1,4 @@
-import { isStandaloneAsset } from "@canvas-drop/shared";
+import { isStandaloneAsset, VIEW_PATH } from "@canvas-drop/shared";
 import type { Manifest } from "@canvas-drop/shared/db";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { mimeFor } from "./mime.js";
@@ -59,7 +59,7 @@ function htmlEntries(paths: string[]) {
  *   - `index`     → an index.html (the normal case)
  *   - `single`    → no index.html, but one HTML file, which is served at the root
  *   - `ambiguous` → no index.html and several HTML files → root 404s (can't pick)
- *   - `media`     → one audio or video file, with no other files
+ *   - `media`     → one audio or video file, optionally with a chat view
  *   - `file`      → a standalone image, document, font, ZIP or data file
  *   - `none`      → other projects without HTML → root 404s
  * The same result drives deploy warnings and the serve resolver.
@@ -73,7 +73,12 @@ export function rootEntry(manifest: Manifest): RootEntry {
   const paths = Object.keys(manifest);
   const html = htmlEntries(paths);
   if (html.length === 1 && html[0]) return { path: html[0], reason: "single" };
-  const only = paths.length === 1 ? paths[0] : undefined;
+  const only =
+    paths.length === 1
+      ? paths[0]
+      : paths.length === 2 && Object.hasOwn(manifest, VIEW_PATH)
+        ? paths.find((path) => path !== VIEW_PATH)
+        : undefined;
   // Match serving by extension even for older versions whose MIME was downgraded.
   if (only && /^(?:audio|video)\//.test(mimeFor(only).contentType)) {
     return { path: only, reason: "media" };

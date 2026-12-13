@@ -45,6 +45,15 @@ describe("soleHtmlEntry", () => {
 });
 
 describe("rootEntry", () => {
+  it.each(["launch.mp4", "recording.m4a", "brochure.pdf", "photo.jpg", "data.csv"])(
+    "keeps the existing root URL when %s gains a chat view",
+    (path) => {
+      const files = { [path]: asset("application/octet-stream") };
+      expect(rootEntry({ ...files, "canvas-view.json": asset("application/json") })).toEqual(
+        rootEntry(files),
+      );
+    },
+  );
   it("prefers index.html", () => {
     expect(rootEntry({ "index.html": html(), "other.html": html() })).toEqual({
       path: "index.html",

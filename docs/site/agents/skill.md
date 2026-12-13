@@ -1,10 +1,9 @@
 # Agent skill
 
-Install this skill so your coding agent can create, deploy, verify, and extend
-canvases on this instance first try. It is a standard skill package: a `SKILL.md`
-whose `name` / `description` frontmatter carries the when-to-use trigger, so an
-agent host that discovers skills loads it on its own when a task matches. `{base}`
-below is the instance origin (a fresh local instance is `http://localhost:3000`).
+Give your agent the instructions for the task at hand. Each workflow has a
+`SKILL.md` file with a name and a description that helps a compatible host
+decide when to load it. Use your instance origin for `{base}`, such as
+`http://localhost:3000` for local development.
 
 ## Choose a workflow
 
@@ -14,34 +13,32 @@ For a plugin host, [download the skills plugin](/canvas-drop-plugin.zip) and unp
 
 ## Install
 
-`GET {base}/skill.zip` is public. No session, cookie, or API key is required, so an
-agent fetches, unpacks, and checks it in three commands:
+[Download the skills ZIP](/skill.zip) for the general Canvas Drop skill and
+four task-specific workflows. It is public and contains no credentials.
+To install all five for your Claude Code user account, run these commands
+after replacing `{base}` with your instance origin. The extraction step
+overwrites matching files from an earlier installation.
 
 ```bash
 curl -fL "{base}/skill.zip" -o canvas-drop-skill.zip
 unzip -o canvas-drop-skill.zip -d ~/.claude/skills/
-ls ~/.claude/skills/canvas-drop
-# SKILL.md  examples
+ls ~/.claude/skills/canvas-drop*/SKILL.md
 ```
 
-The archive unpacks to one folder:
+The archive contains five folders. Each has its own `SKILL.md` entry point.
 
-```
+```text
 canvas-drop/
-  SKILL.md          # frontmatter: name: canvas-drop, description: <when to use>
-  examples/poll.md
 canvas-drop-publish/
 canvas-drop-update/
 canvas-drop-assets/
 canvas-drop-build/
 ```
 
-The command above uses Claude Code's per-user skills directory; a `.claude/skills/`
-folder inside a repo scopes the skill to that project. For any other host, drop the
-`canvas-drop/` folder wherever it discovers skills, or point the agent at the
-unpacked `SKILL.md` directly. The skill carries no instance-specific configuration:
-it refers to the instance as `{base}` and asks the user for the base URL when it
-does not know it.
+To install just one workflow, copy its entire folder so the reference guide
+and example stay with it. For one Claude Code project, use `.claude/skills/`
+in that repository. For other hosts, copy the folders into the host's skills
+directory. Tell your agent which Canvas Drop instance to use.
 
 ## The endpoint
 
@@ -62,7 +59,8 @@ that is parsing rather than reading.
 | Section | What the agent learns | Full reference |
 |---|---|---|
 | Rules that always hold | Never put a secret in canvas files. Canvases are static files with no server-side build step. Backend is off by default: a primitive call throws `CapabilityDisabledError` (`code: "CAPABILITY_DISABLED"`, status 403) until an owner or editor turns it on (the Backend tab, or `set_capabilities` over MCP). A deploy is live at once and the last 10 versions are kept. Public visitors get static files and explicitly approved [public Connections](/docs/sdk/connections#public-connections-opt-in). | [Capabilities](/docs/authoring/capabilities) |
-| Pick a path | `curl` against the Deploy API for file transfer, so bytes stream from disk instead of through the model; MCP for everything else. For small edits use `import_draft` with an inline batch or explicitly publish selected live files with `publish_changes`. | [llms.txt](/docs/agents/llms) |
+| Pick a path | Use `transfer_file` for an attachment, `import_draft` for small generated files or the Deploy API for local automation. Inspect a draft with `review_canvas`. Call `confirm_publication` only for the action the user approved. | [MCP guide](/docs/agents/mcp) |
+| Use a published view | Find a calculator or monthly report with `list_canvas_views` and open the selection with `open_canvas_view`. Access follows the published canvas. | [Chat views](/docs/agents/views) |
 | Connect over MCP | Add `{base}/mcp`, sign in once through the instance's own login, then call identity-scoped tools with no key to paste: `whoami`, `list_canvases`, `create_canvas`, `deploy_canvas`, the staged `begin_deploy` / `add_files` / `finalize_deploy` upload, `get_canvas_file` to verify what went live, `rollback_canvas`, the draft-editor loop, sharing and people tools, teams, and `list_canvas_connections`. Canvas-management tools act only on canvases the account owns or edits; anything else reads as `canvas not found`, and an owner-only act (`delete_canvas`, `transfer_canvas`, the guest-AI fields of `update_canvas`) fails with `OWNER_ONLY` for an editor. | [MCP server](/docs/agents/mcp) |
 | Deploy over HTTP | A per-canvas `cd_...` key as `Authorization: Bearer`. `PUT {base}/v1/canvases/{id}/deploy` with a ZIP body publishes immediately. For large or repeat deploys, the staged upload (`POST .../uploads`, `PUT .../uploads/{uploadId}/blobs/{hash}`, `POST .../uploads/{uploadId}/finalize`) sends only the blobs the server does not hold. Read-back and recovery routes (`GET .../{id}`, `.../versions`, `.../files[?path=]`, `POST .../rollback`, `POST .../unpublish`) confirm a deploy and undo it. When two publishers may ship the same build, the optional `releaseId` and `expectedPublicationToken` fields make a duplicate an `already_current` success and a stale publication a `409` to reassess. The agent takes the exact URLs from the `deploy` block that `create_canvas` and `get_canvas` return instead of guessing the API host. | [Deploy API](/docs/api/deploy-api) |
 | Add backend capability | One `<script src="/sdk/v1.js"></script>` tag defines the global `window.canvasdrop` (there is no `cd` alias) and rides the signed-in session cookie, so the six fixed primitives (KV, files, AI, identity via `me()`, realtime, admin-granted Connections) work with no keys in canvas code. The skill lists the exact signatures that trip agents up, such as `ai.chat(messages, { model })`, `connections.fetch(profile, path, init?)`, and no generic `channel.on(event)`. | [SDK overview](/docs/sdk/overview) |
@@ -71,10 +69,9 @@ that is parsing rather than reading.
 
 ## Keeping it current
 
-The server builds the zip in-process from its own `skill/canvas-drop/` files at
-startup (memoized for the life of the process), so what you download always matches
-the version the instance is running. After an instance upgrade, run the install
-command again; `unzip -o` overwrites the previous copy.
+The server combines the general skill in `skill/canvas-drop/` with the four
+workflows bundled by `pnpm docs:build`. It caches the archive until restart.
+After upgrading an instance, download the ZIP again to update installed copies.
 
 A `404` from `{base}/skill.zip` means the running server cannot read
 `skill/canvas-drop/SKILL.md`. The Docker image ships the directory; a hand-rolled

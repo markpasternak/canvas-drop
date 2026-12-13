@@ -1,3 +1,4 @@
+import { standaloneCandidate } from "../../../../packages/shared/src/canvas/draft-text.js";
 import {
   archivePath,
   formatMb,
@@ -116,6 +117,7 @@ export function inspectProject(input: ImportFile[], prefix: string) {
   const html = files.filter((f) => /\.html?$/i.test(f.path));
   const entry =
     html.find((f) => f.path === "index.html") ?? (html.length === 1 ? html[0] : undefined);
+  const candidate = standaloneCandidate(files);
   const source = files.some((f) =>
     /(^|\/)(?:package\.json|node_modules\/|vite\.config\.|src\/[^/]+\.(?:jsx|tsx|ts)$)/.test(
       f.path,
@@ -125,7 +127,7 @@ export function inspectProject(input: ImportFile[], prefix: string) {
     choices: Array.from(choices).sort(),
     files,
     entry: entry?.path,
-    media: files.length === 1 && files[0] && mediaKind(files[0].path) ? files[0] : undefined,
+    media: candidate && mediaKind(candidate.path) ? candidate : undefined,
     source,
     total: files.reduce((sum, f) => sum + f.body.size, 0),
   };
