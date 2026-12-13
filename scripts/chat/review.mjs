@@ -12,7 +12,7 @@ const size = (s) =>
         .filter(Boolean)
         .join(" · ")
     : "Absent";
-function audience(a) {
+export function audience(a) {
   const name =
     {
       restricted: "Restricted",

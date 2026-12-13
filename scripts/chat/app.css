@@ -63,3 +63,4 @@ select,option{background:var(--bg);color:var(--ink)}
 .asset .asset-img,.asset-kind{height:104px}
 .asset-kind{display:grid;place-items:center;letter-spacing:.04em;font-weight:620;background:var(--hover);color:var(--accent);border-radius:7px}
 .asset:has(:checked) button{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.proof{max-height:520px;overflow:auto;position:relative;} .proof.narrow{max-width:390px;margin-inline:auto;width:100%} .proof img,.split img{width:100%;height:auto;display:block}.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}.qr{display:block;width:min(180px,100%);height:auto;image-rendering:pixelated}

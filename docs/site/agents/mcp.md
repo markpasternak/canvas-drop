@@ -38,6 +38,12 @@ Modern clients can use `server/discover` with the 2026-07-28 request headers and
 
 ## Work inside a conversation
 
+**Preview a page before publishing**
+
+Choose **Preview** to check a draft or live page at phone, tablet or desktop width. Switch between light and dark, inspect the first screen or up to 4,096 pixels, and compare the draft with live. **Readiness** checks local references in up to 12 HTML and CSS files of 256 KiB each. Remote content, API data and sign-in are unavailable in this offline capture. Custom covers and disabled automatic capture leave the static checks available. A QR code always points to the live URL and keeps its access rules.
+
+For a direct check, call `review_canvas` with `id` and `preview: { source: "draft", device: "phone", theme: "dark", full: true }`. Omit `path` and `uploadId`.
+
 **Browse and replace files**
 
 Ask “Open Assets for this canvas.” Search live paths, inspect a bounded sample or open the original, copy the direct link, download with `?download=1`, or select up to twelve files to use in your next message. Use **Replace file** to stage an upload at the same path. Choose **Check upload** for a fresh comparison before saving or publishing. Text clients can use `choose_canvas` with `intent: assets`, `files: true`, an ID and an optional `filter`.
@@ -56,7 +62,7 @@ Ask “Show me my pinned canvases and let me pick a file.” In a compatible MCP
 
 ![Two matching summer lookbooks with different workspaces and roles](/docs/assets/chat-chooser640.webp)
 
-Ask “Compare the proposed file with the live version. Keep everything unpublished.” Canvas Drop can compare images, show text or table changes, and preview supported small media. It can show the exact path, audience and other draft edits. A site preview still opens separately. [See the narrow-screen picker](/docs/assets/chat-chooser396.webp).
+Ask “Compare the proposed file with the live version. Keep everything unpublished.” Canvas Drop can compare images, show text or table changes, and preview supported small media. It can show the exact path, audience and other draft edits. Use **Preview** to check a page without publishing. [See the narrow-screen picker](/docs/assets/chat-chooser396.webp).
 
 ![A file review showing changed CSV data and the other draft edits](/docs/assets/chat-file-review.webp)
 
@@ -298,7 +304,7 @@ Available to any signed-in account.
 |---|---|---|
 | `whoami` | none | `{id, email, name, mcpEndpoint, uploadLimits, orgs: [{id, name}], teams: [{id, name, slug, orgId}], isGuest, linkPreviewDefault}`. `orgs` is empty when no org boundary is configured; `isGuest` is true only when an org boundary exists and you belong to no org. |
 | `list_canvases` | `view?` (`brief` or `full`, default `full`), `role?` (`owned` \| `edited`), `access?` (`restricted` \| `whole_org` \| `public_link`, or a legacy value), `scope?` (`active` default \| `archived`), `shared?`, `protected?`, `listed?`, `template?`, `undeployed?` (booleans), `query?`, `tags?` (string[]), `sort?` (`updated` default, `created`, `title`, `popular`), `limit?` (clamped to 1-100, default 50), `offset?` (clamped to 0 or greater, default 0) | Brief returns `total`, `limit`, `offset` and compact `canvases`. Full returns `{total, limit, offset, summary, canvases: [View + {owner: {id, name, email}, role: "owner" \| "editor", recentViews}]}`. `summary` is the filter-independent Your-canvases inventory: `{active, archived, shared, protected, listed, templates, neverDeployed, owned, edited}`. The five boolean state filters match the dashboard chips; `shared` means access extends beyond the people-and-teams list. `query` is a forgiving text filter over title, description, tags, and slug (case-, accent-, and whitespace-insensitive; words are AND-ed). `tags` matches canvases carrying any of the given tags. `popular` ranks by views in the last 30 days (`recentViews`). For a multi-page sweep that mutates canvases, use the stable `created` or `title` sort. |
-| `review_canvas` | `id`, optional `path`, `uploadId` | Compare the draft to live. For a proposed replacement, call `import_draft` with `action: inline` and `stageOnly: true` or finish staging a single resumable file. Include its path and upload ID to compare before saving. Omit the path to review the whole draft. |
+| `review_canvas` | `id`, optional `path`, `uploadId` or `preview` | Compare the draft to live. For a proposed replacement, call `import_draft` with `action: inline` and `stageOnly: true` or finish staging a single resumable file. Include its path and upload ID to compare before saving. Omit the path to review the whole draft. |
 | `confirm_publication` | One unchanged object from `actions` in a fresh review | Only after an explicit choice, pass `save`, `file` or `draft` arguments for a draft save, one live path or the entire draft. Choices expire in ten minutes. On a conflict or lost response, check the live hash and review again. |
 | `transfer_file` | `id`, `path` or `mode=site`, optional attachment. Use `action=status` or `cancel` with `reference` | Stage an attachment or open a signed-in, resumable upload. Save and publish are separate decisions. |
 | `list_canvas_views` | Optional project search `q` and `offset` | Find enabled published views on accessible canvases. Use `nextOffset` even after an empty page. |

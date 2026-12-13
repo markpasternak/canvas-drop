@@ -304,6 +304,52 @@ try {
     assert.equal(await frame.getByRole("searchbox").inputValue(), "cover");
     await page.close();
   }
+  {
+    const d = {
+      view: "viewport",
+      id: canvas.id,
+      title: canvas.title,
+      versionId: "v3",
+      version: 3,
+      revision: "revision",
+      options: { device: "desktop", source: "live", theme: "light", full: false },
+      width: 1280,
+      height: 800,
+      checks: { issues: ["Missing logo"], inspected: 1, total: 2 },
+      audience: { access: "restricted" },
+      url: canvas.url,
+      editor: "https://site.test/editor",
+    };
+    const { page, frame, click, capture } = await mount(365, result(d), true, {
+      review_canvas: result({
+        ...d,
+        width: 390,
+        height: 844,
+        options: { ...d.options, device: "phone" },
+      }),
+    });
+    await frame.getByLabel("Device").selectOption("phone");
+    await frame.getByText(/390 × 844/).waitFor();
+    await click("Open live on your phone");
+    await frame.getByRole("img", { name: "Scan to open the live page" }).waitFor();
+    await frame.getByText("Missing logo").waitFor();
+    await capture("preview-checks");
+    await page.close();
+    const draft = await mount(
+      364,
+      result({
+        ...d,
+        audience: { access: "public_link", publicLink: false },
+        options: { ...d.options, source: "draft" },
+      }),
+      true,
+      { review_canvas: result({ view: "review", id: d.id, revision: "changed" }) },
+    );
+    await draft.frame.getByText(/Public link paused/).waitFor();
+    await draft.click("Review draft");
+    await draft.frame.getByText(/The draft changed/).waitFor();
+    await draft.page.close();
+  }
   for (const [w, context] of [
     [396, true],
     [640, false],

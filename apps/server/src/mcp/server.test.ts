@@ -4317,6 +4317,20 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
       files: [{ path: "media/chart #1.txt" }, { path: "media/chart #2.png" }],
     });
     expect(JSON.stringify(payload(assets))).not.toContain("base64");
+    const preview = payload(
+      await call("review_canvas", { id, preview: { source: "live", device: "phone" } }),
+    );
+    expect(preview).toMatchObject({
+      view: "viewport",
+      width: 390,
+      height: 844,
+      checks: { home: "index.html", inspected: 1 },
+      reason: expect.any(String),
+    });
+    expect(preview).not.toHaveProperty("actions");
+    expect(isError(await call("review_canvas", { id, preview: {}, path: "index.html" }))).toBe(
+      true,
+    );
     const fileChoice = payload(
       await call("choose_canvas", { id, intent: "share", path: "media/chart #1.txt" }),
     );
