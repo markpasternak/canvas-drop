@@ -23,6 +23,7 @@ import { makeOrgMembershipResolver } from "../auth/org-membership.js";
 import type { AuthStrategy } from "../auth/strategy.js";
 import { bearerToken } from "../canvas/api-key.js";
 import { memberPrincipal } from "../canvas/authorization.js";
+import { classifyMutability } from "../canvas/owner-guard.js";
 import { loadManagementGrant } from "../canvas/role.js";
 import { VersionHistoryError } from "../canvas/version-history.js";
 import type { AllowedEmailsRepository } from "../db/repositories/allowed-emails.js";
@@ -30,8 +31,11 @@ import type { OauthRepository } from "../db/repositories/oauth.js";
 import { HOUR_MS, type RateLimitStore, takeToken } from "../http/rate-limit.js";
 import { smallFormLimit } from "../http/small-form.js";
 import type { AppEnv } from "../http/types.js";
+import { directMax } from "../upload/transfer.js";
 import { type McpAuditSink, McpOAuthProvider } from "./provider.js";
 import { buildMcpServer, type McpToolDeps } from "./server.js";
+import { minRoleOf } from "./tool-roles.js";
+import { putPortable } from "./transfer.js";
 
 /**
  * The OAuth-layer deps for the remote MCP routes. Everything the tool server needs
@@ -151,6 +155,45 @@ export function mcpRoutes(deps: McpRoutesDeps): Hono<AppEnv> {
     await next();
   };
 
+  async function managementGrant(id: string, userId: string) {
+    const user = await deps.users.findById(userId);
+    const orgIds = user
+      ? await makeOrgMembershipResolver(deps.orgs, deps.orgMembers)(user)
+      : new Set<string>();
+    return loadManagementGrant(
+      id,
+      memberPrincipal({ id: userId, isAdmin: user?.isAdmin ?? false }, orgIds),
+      { canvases: deps.canvases, tenancyActive: !!deps.config.org.name },
+    );
+  }
+  app.put(
+    "/mcp/transfers/:id/:reference",
+    bearerGuard,
+    bodyLimit({ maxSize: directMax }),
+    async (c) => {
+      const auth = c.get("mcpAuth");
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      const gate = classifyMutability(
+        await managementGrant(c.req.param("id"), auth.userId),
+        minRoleOf("transfer_file"),
+      );
+      if (gate.kind !== "ok" || gate.canvas.status !== "active")
+        return c.json({ error: "not_found" }, 404);
+      try {
+        await putPortable(
+          deps,
+          gate.canvas,
+          auth.userId,
+          c.req.param("reference"),
+          new Uint8Array(await c.req.arrayBuffer()),
+        );
+        return c.body(null, 204);
+      } catch {
+        return c.json({ error: "transfer_unavailable" }, 400);
+      }
+    },
+  );
+
   // Binary handoff for complete version exports. MCP returns this URL rather
   // than the archive bytes; the client streams it with the same OAuth bearer so
   // large canvases never enter model context.
@@ -159,15 +202,7 @@ export function mcpRoutes(deps: McpRoutesDeps): Hono<AppEnv> {
     if (!auth) return c.json({ error: "unauthorized" }, 401);
     // Owner OR editor (editor-roles plan, KTD1): the same role gate as the tools, with
     // the caller's org membership resolved server-side exactly as the /mcp handler does.
-    const user = await deps.users.findById(auth.userId);
-    const orgIds = user
-      ? await makeOrgMembershipResolver(deps.orgs, deps.orgMembers)(user)
-      : new Set<string>();
-    const grant = await loadManagementGrant(
-      c.req.param("id"),
-      memberPrincipal({ id: auth.userId, isAdmin: user?.isAdmin ?? false }, orgIds),
-      { canvases: deps.canvases, tenancyActive: !!deps.config.org.name },
-    );
+    const grant = await managementGrant(c.req.param("id"), auth.userId);
     if (!grant) return c.json({ error: "not_found" }, 404);
     const canvas = grant.canvas;
     const number = Number(c.req.param("number"));

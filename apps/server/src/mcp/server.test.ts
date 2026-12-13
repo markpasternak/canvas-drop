@@ -15,6 +15,7 @@ import { cloneService } from "../canvas/clone-service.js";
 import { versionHistoryService } from "../canvas/version-history.js";
 import { createSecretCipher } from "../connections/secret-cipher.js";
 import { connectionService } from "../connections/service.js";
+import { defaultConnectionTransport } from "../connections/transport.js";
 import type { DbClient } from "../db/factory.js";
 import { aiUsageRepository } from "../db/repositories/ai-usage.js";
 import { auditRepository } from "../db/repositories/audit.js";
@@ -3691,6 +3692,7 @@ describe.each(DIALECTS)(
       revoke_access: ({ id }) => ({ id, entryId: "member:nope" }),
       set_access_role: ({ id }) => ({ id, entryId: "member:nope", role: "viewer" }),
       import_draft: ({ id }) => ({ id, operation: { action: "inspect", uploadId: "invalid" } }),
+      transfer_file: ({ id }) => ({ id, path: "test.txt" }),
       review_canvas: ({ id }) => ({ id }),
       confirm_publication: ({ id }) => ({ id, scope: "file", expiresAt: 1, stamp: "0".repeat(64) }),
       get_draft: ({ id }) => ({ id }),
@@ -4320,6 +4322,85 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
     const live = payload(await call("confirm_publication", all.actions.draft));
     expect(live.url).toBeNull();
     expect(live.links[0]).toContain("cover.png");
+  });
+  it("keeps ChatGPT file URLs out of results and declines redirects and oversized responses", async () => {
+    const { run } = await setup();
+    const fetch = vi.spyOn(defaultConnectionTransport, "fetch");
+    try {
+      const data = { status: 200, headers: new Headers(), body: Buffer.from("phone") };
+      const submit = () =>
+        run("transfer_file", {
+          path: "photo.jpg",
+          file: {
+            download_url: "https://files.oaiusercontent.com/attachment.jpg?short_signature",
+            file_id: "file-1",
+          },
+        });
+      fetch.mockResolvedValueOnce(data);
+      const ready = await submit();
+      expect(payload(ready)).toMatchObject({ state: "ready", path: "photo.jpg" });
+      expect(text(ready)).not.toContain("short_signature");
+      expect(fetch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          origin: "https://files.oaiusercontent.com",
+          maxRedirects: 0,
+          callerHeaders: [],
+          protectedHeaders: [],
+          timeoutMs: 15000,
+        }),
+      );
+      fetch.mockResolvedValueOnce({ ...data, status: 302 });
+      expect(payload(await submit()).state).toBe("waiting");
+      fetch.mockResolvedValueOnce({ ...data, body: Buffer.alloc(8 * 1024 * 1024 + 1) });
+      expect(payload(await submit()).state).toBe("waiting");
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+  it("keeps attachment handoffs private, cancellable and scoped to one owner and path", async () => {
+    const { id, run, call, repo, storage } = await setup();
+    const meta = await run("transfer_file", {
+      path: "photo.png",
+      file: { download_url: "https://other.invalid/private", file_id: "file-1" },
+    });
+    expect(text(meta)).not.toContain("private");
+    const { reference, url } = payload(meta);
+    expect(new URL(url).searchParams.get("transfer")).toBe(reference);
+    const other = await seedUser(client, "neweditor@example.com");
+    await repo.addAllowlistEntry({
+      canvasId: id,
+      principalKind: "member",
+      userId: other,
+      role: "editor",
+    });
+    const editor = await connect(client, { userId: other }, false, config, storage);
+    expect(
+      isError(
+        await editor.callTool({
+          name: "transfer_file",
+          arguments: { id, action: "status", reference },
+        }),
+      ),
+    ).toBe(true);
+    expect(payload(await run("transfer_file", { action: "status", reference })).state).toBe(
+      "waiting",
+    );
+    expect(payload(await run("transfer_file", { action: "cancel", reference })).state).toBe(
+      "cancelled",
+    );
+    expect(payload(await run("transfer_file", { action: "status", reference })).state).toBe(
+      "cancelled",
+    );
+    expect(isError(await call("transfer_file", { id, path: "../unsafe.txt" }))).toBe(true);
+    expect(
+      isError(
+        await run("transfer_file", {
+          path: "ok.txt",
+          portable: { id: "a", size: 1, mimeType: "text/plain" },
+        }),
+      ),
+    ).toBe(true);
+    expect(payload(await run("get_draft")).files).toEqual([]);
   });
   it("reviews a staged CSV, binds audience and publishes exactly one path once", async () => {
     const { call, run, repo, id } = await setup();

@@ -208,6 +208,7 @@ export function registerReview(
             { [path]: s.staged.entry },
             s.guard.expectedDraftUpdatedAt,
             new Map([[path, s.saved?.hash ?? "none"]]),
+            c.publicationToken,
           );
           return result({ view: "saved", id, path, hash: s.staged.entry.hash });
         }

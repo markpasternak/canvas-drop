@@ -16,6 +16,7 @@ const IndexRoute = lazy(() => import("./routes/index.js"));
 const SharedRoute = lazy(() => import("./routes/shared.js"));
 const GalleryRoute = lazy(() => import("./routes/gallery.js"));
 const TeamsRoute = lazy(() => import("./routes/teams.js"));
+const UploadRoute = lazy(() => import("./routes/upload.js"));
 const NewRoute = lazy(() => import("./routes/new.js"));
 const OnboardingRoute = lazy(() => import("./routes/onboarding.js"));
 const CanvasLayout = lazy(() => import("./routes/canvas.js"));
@@ -172,6 +173,15 @@ const teamsRoute = createRoute({
   path: "/teams",
   component: TeamsRoute,
 });
+const uploadRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/upload",
+  validateSearch: (s: Record<string, unknown>) => ({
+    canvas: typeof s.canvas === "string" ? s.canvas : "",
+    transfer: typeof s.transfer === "string" ? s.transfer : "",
+  }),
+  component: UploadRoute,
+});
 const newRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/new",
@@ -309,6 +319,7 @@ export const routeTree = rootRoute.addChildren([
   sharedRoute,
   galleryRoute,
   teamsRoute,
+  uploadRoute,
   newRoute,
   onboardingRoute,
   ...(import.meta.env.DEV ? [cardDemoRoute] : []),

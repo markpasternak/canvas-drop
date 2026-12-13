@@ -312,6 +312,17 @@ export type StageAction =
     }
   | { action: "batch"; uploadId: string; blobs: { hash: string; base64: string }[] }
   | { action: "parts" | "assemble"; uploadId: string; hash: string };
+export interface ChatTransfer extends StageReply {
+  reference: string;
+  mode: "file" | "site";
+  path: string;
+  title: string;
+  slug: string;
+  replace: boolean;
+  expiresAt: number;
+  files?: { path: string; hash: string; size: number }[];
+  state: "waiting" | "uploading" | "ready" | "saved" | "cancelled";
+}
 interface StageReply {
   uploadId?: string;
   missingHashes?: string[];
@@ -1932,6 +1943,16 @@ export const api = {
     request<{ path: string; hash: string; size: number; width: number; height: number }>(
       `/api/canvases/${id}/draft/import`,
       jsonBody(operation),
+    ),
+  chatTransfer: (
+    id: string,
+    reference: string,
+    action: "status" | "begin" | "save" | "cancel",
+    files?: { path: string; hash: string; size: number }[],
+  ) =>
+    request<ChatTransfer>(
+      `/api/canvases/${encodeURIComponent(id)}/draft/transfer`,
+      jsonBody({ reference, action, files }),
     ),
   importDraft: (
     id: string,

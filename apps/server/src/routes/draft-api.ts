@@ -28,6 +28,7 @@ import type { AppEnv } from "../http/types.js";
 import type { StorageDriver } from "../storage/driver.js";
 import { draftImportRequest } from "../upload/draft-import.js";
 import type { UploadService } from "../upload/service.js";
+import { browserAction } from "../upload/transfer.js";
 import { blobBodyLimit, partBodyLimit, receivePart } from "./deploy-common.js";
 
 export interface DraftApiDeps {
@@ -135,6 +136,24 @@ export function draftApiRoutes(deps: DraftApiDeps) {
     c.header("Cache-Control", "no-store");
     return c.json(await deps.drafts.search(cv, input.data, c.req.raw.signal));
   });
+  app.post(
+    "/:id/draft/transfer",
+    sameOrigin,
+    bodyLimit({ maxSize: 2 * 1024 * 1024 }),
+    async (c) => {
+      const cv = await mutableCanvas(c);
+      if (cv instanceof Response) return cv;
+      const input = browserAction.safeParse(await c.req.json().catch(() => null));
+      if (!input.success)
+        return c.json({ code: "INVALID_REQUEST", message: "Invalid transfer." }, 400);
+      c.header("Cache-Control", "no-store");
+      try {
+        return c.json(await deps.upload.transfer(cv, c.get("user").id, deps.drafts, input.data));
+      } catch (e) {
+        return deployErr(c, e);
+      }
+    },
+  );
   app.put("/:id/draft/import/part", sameOrigin, partBodyLimit, async (c) => {
     const cv = await mutableCanvas(c);
     if (cv instanceof Response) return cv;

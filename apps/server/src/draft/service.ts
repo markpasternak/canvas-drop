@@ -155,12 +155,19 @@ export function draftService(deps: DraftServiceDeps) {
     canvas: Canvas,
     mutate: (current: Manifest, draft: Draft) => Promise<Manifest | null> | Manifest | null,
     keepStale = false,
+    expectedPublicationToken?: string,
   ): Promise<Draft> {
     let draft = await service.getOrCreate(canvas);
     for (let attempt = 0; attempt < MAX_COMMIT_ATTEMPTS; attempt++) {
       const next = await mutate(draft.manifest as Manifest, draft);
       if (next === null) return draft; // no-op mutation
-      const saved = await deps.drafts.setManifest(canvas.id, next, draft.updatedAt, keepStale);
+      const saved = await deps.drafts.setManifest(
+        canvas.id,
+        next,
+        draft.updatedAt,
+        keepStale,
+        expectedPublicationToken,
+      );
       if (saved) return saved;
       const fresh = await deps.drafts.getByCanvas(canvas.id);
       if (!fresh) throw new DeployError("DRAFT_GONE", "the draft no longer exists");
@@ -304,6 +311,7 @@ export function draftService(deps: DraftServiceDeps) {
       incoming: Manifest,
       revision: number,
       preconditions: ReadonlyMap<string, string> = new Map(),
+      expectedPublicationToken?: string,
     ) {
       let added = 0;
       const saved = await commitManifest(
@@ -335,6 +343,7 @@ export function draftService(deps: DraftServiceDeps) {
           return next;
         },
         true,
+        expectedPublicationToken,
       );
       if (added)
         deps.audit.recordAudit({

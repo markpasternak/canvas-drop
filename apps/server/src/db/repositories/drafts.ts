@@ -104,7 +104,9 @@ export function draftsRepository(client: DbClient) {
       manifest: Manifest,
       expectedUpdatedAt?: number,
       keepStale = false,
+      expectedPublicationToken?: string,
     ): Promise<Draft | null> {
+      const canvases = client.dialect === "sqlite" ? sqliteSchema.canvases : pgSchema.canvases;
       const rows = await db
         .update(t)
         .set({
@@ -116,7 +118,24 @@ export function draftsRepository(client: DbClient) {
         .where(
           expectedUpdatedAt === undefined
             ? eq(t.canvasId, canvasId)
-            : and(eq(t.canvasId, canvasId), eq(t.updatedAt, expectedUpdatedAt)),
+            : and(
+                eq(t.canvasId, canvasId),
+                eq(t.updatedAt, expectedUpdatedAt),
+                expectedPublicationToken === undefined
+                  ? undefined
+                  : exists(
+                      db
+                        .select({ one: sql`1` })
+                        .from(canvases)
+                        .where(
+                          and(
+                            eq(canvases.id, canvasId),
+                            eq(canvases.publicationToken, expectedPublicationToken),
+                            eq(canvases.status, "active"),
+                          ),
+                        ),
+                    ),
+              ),
         )
         .returning();
       return (rows[0] as Draft | undefined) ?? null;
