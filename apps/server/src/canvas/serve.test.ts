@@ -14,6 +14,7 @@ import { makeTestDb } from "../db/testing.js";
 import type { AppEnv } from "../http/types.js";
 import type { StorageDriver } from "../storage/driver.js";
 import { LocalDriver } from "../storage/local.js";
+import { readyManifests } from "./ready-manifests.js";
 import { isContentHashed, serveCanvas } from "./serve.js";
 import { blobKey } from "./storage-keys.js";
 
@@ -168,6 +169,40 @@ describe("serveCanvas (integration)", () => {
     return { app, canvas: updated, owner, usage, versions };
   }
 
+  it("bounds reuse by version, canvas and serialized bytes and never caches misses", async () => {
+    const { app, versions, canvas, owner } = await setup();
+    const get = vi.spyOn(versions, "findById");
+    const id = canvas.currentVersionId as string;
+    const url = "/c/s/app.js";
+    const original = await app.request(url);
+    const headers = { "If-None-Match": original.headers.get("etag") as string };
+    expect((await app.request(url, { headers })).status).toBe(304);
+    expect(get).toHaveBeenCalledTimes(1);
+    const read = readyManifests(versions, 1);
+    expect(await read(canvas.id, id)).toBeTruthy();
+    expect(await read("different", id)).toBeNull();
+    const later = await versions.createPending({
+      canvasId: canvas.id,
+      number: 2,
+      createdBy: owner.id,
+      source: "folder",
+    });
+    expect(await read(canvas.id, later.id)).toBeNull();
+    await versions.markReady(later.id, { manifest: {}, fileCount: 0, totalBytes: 0 });
+    expect(await read(canvas.id, later.id)).toEqual({});
+    get.mockClear();
+    expect(await read(canvas.id, id)).toBeTruthy();
+    expect(get).toHaveBeenCalledTimes(1);
+    canvas.currentVersionId = later.id;
+    expect((await app.request(url, { headers })).status).toBe(404);
+    canvas.currentVersionId = id;
+    expect((await app.request(url, { headers })).status).toBe(304);
+    get.mockClear();
+    const tiny = readyManifests(versions, 10, 1);
+    await tiny(canvas.id, id);
+    await tiny(canvas.id, id);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
   it("serves files with the right MIME and body", async () => {
     const { app } = await setup();
     const html = await app.request("/c/s/index.html");

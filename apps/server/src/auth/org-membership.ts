@@ -24,19 +24,19 @@ import type { OrgsRepository } from "../db/repositories/orgs.js";
 export type OrgMembershipResolver = (user: { id: string; email: string }) => Promise<Set<string>>;
 
 export function makeOrgMembershipResolver(
-  orgs: Pick<OrgsRepository, "findByDomain">,
+  orgs: Pick<OrgsRepository, "resolveDomain">,
   orgMembers: Pick<OrgMembersRepository, "upsertDomainMember">,
 ): OrgMembershipResolver {
   return async (user) => {
     const domain = domainOfEmail(user.email);
-    const derived = domain ? await orgs.findByDomain(domain) : null;
+    const derived = domain ? await orgs.resolveDomain(domain, user.id) : null;
     const ids = new Set<string>();
     if (derived) {
       ids.add(derived.id);
       // Materialize the membership row for the roster + team joins (idempotent). The
       // returned `ids` is the LIVE derived set, so this side-effect never affects the
       // real-time boundary.
-      await orgMembers.upsertDomainMember(derived.id, user.id);
+      if (!derived.member) await orgMembers.upsertDomainMember(derived.id, user.id);
     }
     return ids;
   };

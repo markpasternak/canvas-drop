@@ -83,6 +83,20 @@ export function orgsRepository(client: DbClient) {
     },
 
     /** The org owning this (already-normalized) domain, or null. Exact match, index hit. */
+    // Domain is the authority. The outer join only tells the resolver if
+    // the roster already exists, avoiding a no-op insert on every asset.
+    async resolveDomain(domain: string, userId: string) {
+      const members = client.dialect === "sqlite" ? sqliteSchema.orgMembers : pgSchema.orgMembers;
+      const rows = await db
+        .select({ id: orgsT.id, member: members.id })
+        .from(domainsT)
+        .innerJoin(orgsT, eq(domainsT.orgId, orgsT.id))
+        .leftJoin(members, and(eq(members.orgId, orgsT.id), eq(members.userId, userId)))
+        .where(eq(domainsT.domain, domain))
+        .limit(1);
+      return (rows[0] as { id: string; member: string | null } | undefined) ?? null;
+    },
+
     async findByDomain(domain: string): Promise<Org | null> {
       const rows = (await db
         .select({ org: orgsT })

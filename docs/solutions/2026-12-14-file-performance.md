@@ -40,3 +40,23 @@ A local authenticated fixture on SQLite counted 101 versus 4 requests,
 The batch sends 157,319 bytes instead of 102,400 due to base64 and metadata.
 Keep a direct binary upload for a single small file. Use the existing
 numbered binary protocol for large files.
+
+## Private responses
+
+With a live OIDC cookie and an org-owned restricted canvas, repeated reads
+by its owner went from 15 SQL statements and two changed rows to five
+reads and zero changed rows. A 32-request conditional burst fell from 480
+statements to 160. Viewer grants, public links and a cold manifest require
+additional reads. Never cache those authorization decisions.
+
+The five-minute interval coalesces expiry and last-seen writes. Session
+validity, the account, admission and derived org membership are read live.
+A file can be the first request to renew a cookie. Hono's raw Response
+does not inherit prepared cookies, so carry the session cookies to the
+final response and make any such response private and uncacheable.
+Otherwise a fresh server expiry would suppress the next JSON renewal and
+the browser could sign out early. Cover both 200 and 304.
+
+Only ready manifests are cached, with limits of 128 entries and 8 MiB
+serialized. Match the canvas and the currently authorized version. Enforce
+the pending-to-ready transition in SQL so a cached payload stays immutable.

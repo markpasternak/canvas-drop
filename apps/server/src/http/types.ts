@@ -48,6 +48,8 @@ export interface AppVariables {
   clientIp?: string;
   /** The authenticated user — guaranteed set by the auth gateway on protected routes. */
   user: User;
+  /** Live row read by the session strategy on this request only. */
+  sessionUser?: User;
   /** The caller's org membership (plan 002 U3), resolved server-side by the gateway
    *  from the user's verified email domain. Carried so `requestPrincipal` can build a
    *  member principal synchronously; ∅ for a member in no org. Never client-asserted. */
@@ -61,7 +63,7 @@ export interface AppVariables {
   principal?: Principal;
   /** Anonymous public-link fallback resolved before auth. Used only when a stale
    *  session/proxy identity cannot authenticate; valid sessions still become members. */
-  publicFallbackPrincipal?: Principal;
+  publicFallbackPrincipal?: () => Promise<boolean>;
   /** Static-only access (public_link rung, U3) — set by canvasAccess; the serve
    *  layer serves files but every primitive is refused (R17, enforced in U9/U11). */
   staticOnly?: boolean;

@@ -14,7 +14,7 @@ import { guestRoutes } from "./auth/guest-routes.js";
 import { makeOrgMembershipResolver } from "./auth/org-membership.js";
 import { onlyWhenNoPrincipal, publicCanvasResolver } from "./auth/public-canvas-resolver.js";
 import { authRoutes } from "./auth/routes.js";
-import { SESSION_COOKIE, type SessionService } from "./auth/session.js";
+import { finishSessionCookies, SESSION_COOKIE, type SessionService } from "./auth/session.js";
 import type { AuthStrategy } from "./auth/strategy.js";
 import { canvasAccess } from "./canvas/authorization.js";
 import { filesService } from "./canvas/files-service.js";
@@ -278,6 +278,7 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
       resolveRequest({ host: c.req.header("host") ?? "", pathname: c.req.path }, deps.config),
     );
     await next();
+    finishSessionCookies(c);
   });
 
   app.use("*", requestLogger(deps.rootLogger));

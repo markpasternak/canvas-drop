@@ -108,6 +108,7 @@ export function versionsRepository(client: DbClient) {
         .where(
           and(
             eq(t.id, id),
+            eq(t.status, "pending"),
             exists(
               db
                 .select({ id: canvasesT.id })
@@ -137,9 +138,20 @@ export function versionsRepository(client: DbClient) {
      * canvas's `currentVersionId` to its summary in one query, no N+1). Guards the
      * empty-input case: Drizzle's `in ()` errors on some dialects.
      */
-    async findByIds(ids: string[]): Promise<Version[]> {
+    async findByIds(
+      ids: string[],
+    ): Promise<Pick<Version, "id" | "number" | "createdAt" | "fileCount" | "totalBytes">[]> {
       if (ids.length === 0) return [];
-      return (await db.select().from(t).where(inArray(t.id, ids))) as Version[];
+      return db
+        .select({
+          id: t.id,
+          number: t.number,
+          createdAt: t.createdAt,
+          fileCount: t.fileCount,
+          totalBytes: t.totalBytes,
+        })
+        .from(t)
+        .where(inArray(t.id, ids));
     },
 
     /**

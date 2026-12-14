@@ -5,7 +5,7 @@ import type { AllowedEmailsRepository } from "../db/repositories/allowed-emails.
 import type { UsersRepository } from "../db/repositories/users.js";
 import { wantsHtmlError } from "../http/error-pages.js";
 import type { AppEnv } from "../http/types.js";
-import { isEmailAllowed, mapIdentityToUser } from "./identity-mapping.js";
+import { isAdminEmail, isEmailAllowed, mapIdentityToUser } from "./identity-mapping.js";
 import { type InvitationApplyDeps, materializePendingInvitations } from "./invitations.js";
 import type { OrgMembershipResolver } from "./org-membership.js";
 import { loginUrl, requestReturnTo } from "./return-to.js";
@@ -53,9 +53,8 @@ export function authGateway(deps: AuthGatewayDeps) {
     const identity = await deps.strategy.resolveIdentity(c);
 
     if (!identity) {
-      const fallback = c.get("publicFallbackPrincipal");
-      if (fallback?.kind === "anonymous") {
-        c.set("principal", fallback);
+      if (await c.get("publicFallbackPrincipal")?.()) {
+        c.set("principal", { kind: "anonymous" });
         await next();
         return;
       }
@@ -73,11 +72,28 @@ export function authGateway(deps: AuthGatewayDeps) {
       return unauthorized(c, deps.config);
     }
 
-    const user = await mapIdentityToUser(deps.users, identity, deps.config);
+    // A cookie strategy has already loaded the live account. Reuse it only
+    // on this request. Profile changes and bootstrap promotion still use the
+    // atomic upsert. Proxy identities have no previously verified row.
+    const sessionUser = c.get("sessionUser");
+    const reuse =
+      sessionUser &&
+      sessionUser.providerSub === identity.sub &&
+      sessionUser.email === identity.email.toLowerCase() &&
+      sessionUser.name === (identity.name ?? identity.email) &&
+      sessionUser.avatarUrl === (identity.avatarUrl ?? null) &&
+      (sessionUser.isAdmin || !isAdminEmail(identity.email, deps.config));
+    const user =
+      reuse && sessionUser
+        ? sessionUser
+        : await mapIdentityToUser(deps.users, identity, deps.config);
     if (user.isBlocked) {
       deps.audit?.record({ action: "auth_denied", reason: "blocked", actorId: user.id, ip });
       return c.json({ error: "forbidden" }, 403);
     }
+
+    if (reuse && (user.lastSeenAt ?? 0) <= Date.now() - 5 * 60 * 1000)
+      await deps.users.touchLastSeen(user.id);
 
     // Materialize-on-verified-login (plan 003 U4): apply any pending access for this
     // verified email. The email is the server-resolved identity, never client input; the apply

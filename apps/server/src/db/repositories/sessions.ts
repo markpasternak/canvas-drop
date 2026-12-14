@@ -95,7 +95,14 @@ export function sessionsRepository(client: DbClient) {
       await db
         .update(t)
         .set({ expiresAt })
-        .where(eq(t.tokenHash, hashToken(token)));
+        .where(
+          and(
+            eq(t.tokenHash, hashToken(token)),
+            isNull(t.revokedAt),
+            gt(t.expiresAt, Date.now()),
+            lt(t.expiresAt, expiresAt),
+          ),
+        );
     },
 
     /**

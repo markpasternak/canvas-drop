@@ -121,7 +121,7 @@ export interface McpToolDeps extends PreviewHintDeps {
   users: UsersRepository;
   /** Tenancy org store (plan 002 U7): `findById` for whoami names; `findByDomain` for the
    *  route's membership resolver that derives the caller's orgIds. */
-  orgs: Pick<OrgsRepository, "findById" | "findByDomain">;
+  orgs: Pick<OrgsRepository, "findById" | "findByDomain" | "resolveDomain">;
   /** Explicit org-membership store (plan 003 U2) — the MCP membership resolver
    *  materializes a row so a pure-MCP user still appears in the org roster; the
    *  people-search parity tool also uses it for org-scoped suggestions. */

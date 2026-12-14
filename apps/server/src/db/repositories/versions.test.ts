@@ -92,7 +92,11 @@ describe.each(DIALECTS)("versionsRepository [%s]", (dialect) => {
     expect(await repo.findByIds([])).toEqual([]);
     const a = await repo.createPending({ canvasId, number: 1, createdBy: userId, source: "api" });
     const b = await repo.createPending({ canvasId, number: 2, createdBy: userId, source: "api" });
+    const data = { manifest: {}, fileCount: 0, totalBytes: 0 };
+    await repo.markReady(a.id, data);
+    await expect(repo.markReady(a.id, data)).rejects.toThrow("markReady");
     const found = await repo.findByIds([a.id, b.id, "missing"]);
+    expect(found[0]).not.toHaveProperty("manifest");
     expect(found.map((v) => v.id).sort()).toEqual([a.id, b.id].sort());
   });
 

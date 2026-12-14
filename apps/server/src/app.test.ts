@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "./app.js";
 import { createAuditLog } from "./audit/audit-log.js";
 import { devStrategy } from "./auth/dev.js";
-import { sessionService } from "./auth/session.js";
+import { SESSION_COOKIE, sessionBackedStrategy, sessionService } from "./auth/session.js";
 import { createSecretCipher } from "./connections/secret-cipher.js";
 import { connectionService } from "./connections/service.js";
 import type { DbClient } from "./db/factory.js";
@@ -12,6 +12,7 @@ import { auditRepository } from "./db/repositories/audit.js";
 import { canvasesRepository } from "./db/repositories/canvases.js";
 import { connectionsRepository } from "./db/repositories/connections.js";
 import { draftsRepository } from "./db/repositories/drafts.js";
+import { orgsRepository } from "./db/repositories/orgs.js";
 import { sessionsRepository } from "./db/repositories/sessions.js";
 import { usersRepository } from "./db/repositories/users.js";
 import { versionsRepository } from "./db/repositories/versions.js";
@@ -62,6 +63,114 @@ describe("buildApp", () => {
   let client: DbClient;
   afterEach(async () => {
     await client?.close();
+  });
+
+  it("serves warm private assets without writes and checks block and revocation before 304 or 206", async () => {
+    let countChanges = () => -1;
+    client = await makeTestDb("sqlite", (db) => {
+      const changes = db.prepare("select total_changes()").pluck();
+      countChanges = () => Number(changes.get());
+    });
+    const config = loadConfig({
+      CANVAS_DROP_AUTH_MODE: "oidc",
+      CANVAS_DROP_URL_MODE: "subdomain",
+      CANVAS_DROP_BASE_URL: "https://site.example.com",
+      CANVAS_DROP_ALLOWED_EMAIL_DOMAINS: "example.com",
+      CANVAS_DROP_SESSION_SECRET: "s".repeat(40),
+      CANVAS_DROP_OIDC_ISSUER: "https://login.example.com",
+      CANVAS_DROP_OIDC_CLIENT_ID: "id",
+      CANVAS_DROP_OIDC_CLIENT_SECRET: "test",
+    });
+    const users = usersRepository(client);
+    const owner = await users.upsert({
+      providerSub: "owner",
+      email: "owner@example.com",
+      name: "Owner",
+      isAdmin: false,
+    });
+    const org = await orgsRepository(client).ensureOrg({
+      name: "Org",
+      slug: "org",
+      domains: ["example.com"],
+    });
+    const canvases = canvasesRepository(client),
+      versions = versionsRepository(client),
+      drafts = draftsRepository(client);
+    const storage = memStorage();
+    const engine = deployEngine({ config, canvases, versions, drafts, storage, log: silent });
+    const cv = await canvases.create({
+      ownerId: owner.id,
+      slug: "private-test",
+      apiKeyHash: "h",
+      orgId: org.id,
+    });
+    await engine.deploy(cv, "api", folder({ "app.js": "hello" }), owner.id);
+    const sessions = sessionsRepository(client);
+    let token = "y".repeat(43);
+    await sessions.create({ userId: owner.id, token, expiresAt: Date.now() + 14 * 86400000 });
+    const sessionSvc = sessionService(config, sessions);
+    const audit = createAuditLog(auditRepository(client), silent);
+    const instance = buildApp({
+      config,
+      db: client,
+      rootLogger: silent,
+      users,
+      canvases,
+      versions,
+      drafts,
+      storage,
+      engine,
+      audit,
+      sessionSvc,
+      strategy: sessionBackedStrategy(sessionSvc, users),
+      peerIp: () => "127.0.0.1",
+    });
+    const read = (headers: Record<string, string> = {}) =>
+      instance.request("/app.js", {
+        headers: {
+          host: "private-test.site.example.com",
+          cookie: `${SESSION_COOKIE}=${token}`,
+          ...headers,
+        },
+      });
+    const first = await read();
+    expect(await first.text()).toBe("hello");
+    const conditional = { "If-None-Match": first.headers.get("etag") ?? "" };
+    const range = { range: "bytes=1-2" };
+    const before = countChanges();
+    expect(before).toBeGreaterThan(0);
+    expect((await read(conditional)).status).toBe(304);
+    const part = await read(range);
+    expect(part.status).toBe(206);
+    expect(await part.text()).toBe("el");
+    expect(countChanges()).toBe(before);
+    await users.setBlocked(owner.id, true);
+    expect((await read(conditional)).status).toBe(403);
+    await users.setBlocked(owner.id, false);
+    await sessions.revokeByToken(token);
+    expect((await read(range)).status).toBe(401);
+    expect((await read(conditional)).status).toBe(401);
+    await canvases.setAccess(cv.id, "public_link");
+    expect((await read(range)).status).toBe(206);
+    for (const [value, headers, status] of [
+      ["a", {}, 200],
+      ["b", conditional, 304],
+    ] as const) {
+      token = value.repeat(43);
+      await sessions.create({ userId: owner.id, token, expiresAt: Date.now() + 60000 });
+      const renewed = await read(headers);
+      expect(renewed.status).toBe(status);
+      expect(renewed.headers.getSetCookie()).toHaveLength(1);
+      expect(renewed.headers.getSetCookie()[0]).toContain("Max-Age=1209600");
+      expect(renewed.headers.get("cache-control")).toContain("private, no-store");
+      expect(renewed.headers.has("content-security-policy")).toBe(true);
+      const warm = await instance.request("/api/me", {
+        headers: { host: "site.example.com", cookie: `${SESSION_COOKIE}=${token}` },
+      });
+      expect(warm.status).toBe(200);
+      expect(warm.headers.has("set-cookie")).toBe(false);
+    }
+    await audit.flush();
   });
 
   it.each(["path", "subdomain"] as const)(

@@ -28,31 +28,31 @@ export function publicCanvasResolver(deps: PublicCanvasResolverDeps) {
   return createMiddleware<AppEnv>(async (c, next) => {
     if (c.get("principal")) return next();
 
-    const { role, canvasSlug } = resolveRequest(
-      { host: c.req.header("host") ?? "", pathname: c.req.path },
-      deps.config,
-    );
+    const { role, canvasSlug } =
+      c.get("route") ??
+      resolveRequest({ host: c.req.header("host") ?? "", pathname: c.req.path }, deps.config);
     if ((role !== "canvas" && role !== "platform-api") || !canvasSlug) return next();
 
     // A slug alias of a public canvas must reach canvasAccess anonymously too, so its
     // redirect works signed out (plan 2026-10-30-1815). Canvas content only: the runtime
     // API (`platform-api`) resolves canonical slugs alone (KTD1).
-    const canvas =
-      (await deps.canvases.findBySlug(canvasSlug)) ??
-      (role === "canvas" ? await deps.canvases.findByAlias(canvasSlug) : null);
-    const publicLinksEnabled = await (deps.publicLinksEnabled?.() ?? Promise.resolve(true));
-    if (
-      canvas &&
-      canvas.status === "active" &&
-      publicLinksEnabled &&
-      (await deps.canvases.isOwnerPublishEnabled(canvas.ownerId)) &&
-      isAnonymouslyReachable(canvas.access, canvas.sharedExpiresAt, Date.now())
-    ) {
-      const anonymous = { kind: "anonymous" as const };
-      if (deps.config.auth.mode === "proxy" || getCookie(c, SESSION_COOKIE)) {
-        c.set("publicFallbackPrincipal", anonymous);
-      } else c.set("principal", anonymous);
-    }
+    const reachable = async () => {
+      const canvas =
+        (await deps.canvases.findBySlug(canvasSlug)) ??
+        (role === "canvas" ? await deps.canvases.findByAlias(canvasSlug) : null);
+      return (
+        !!canvas &&
+        canvas.status === "active" &&
+        isAnonymouslyReachable(canvas.access, canvas.sharedExpiresAt, Date.now()) &&
+        (!deps.publicLinksEnabled || (await deps.publicLinksEnabled())) &&
+        (await deps.canvases.isOwnerPublishEnabled(canvas.ownerId))
+      );
+    };
+    // A valid session must never depend on an earlier anonymous lookup.
+    // Only consult the public fallback if the normal strategy finds no identity.
+    if (deps.config.auth.mode === "proxy" || getCookie(c, SESSION_COOKIE))
+      c.set("publicFallbackPrincipal", reachable);
+    else if (await reachable()) c.set("principal", { kind: "anonymous" });
     return next();
   });
 }
