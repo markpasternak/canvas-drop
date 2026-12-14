@@ -11,6 +11,7 @@ import type { FileRow } from "@canvas-drop/shared/db";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import type { AuditLog } from "../audit/audit-log.js";
+import { byteRange } from "../canvas/asset-response.js";
 import { requireCapability } from "../canvas/capability-guard.js";
 import { safeServeHeaders } from "../canvas/file-serving.js";
 import { FilesQuotaError, type FilesService, FileTooLargeError } from "../canvas/files-service.js";
@@ -218,7 +219,28 @@ export function canvasFilesRoutes(deps: CanvasFilesDeps): Hono<AppEnv> {
   app.get("/:id/content", async (c) => {
     const file = await deps.files.metadata(canvas(c).id, c.req.param("id"));
     if (!file || !(await fileAllows(c, file, "read"))) return c.json({ code: "NOT_FOUND" }, 404);
-    const got = await deps.files.content(canvas(c).id, file.id);
+    const head = c.req.method === "HEAD";
+    const size = file.sizeBytes;
+    // A rename keeps immutable bytes. Replacing an upload creates a new id.
+    const tag = `"file-${file.id}"`;
+    const range = head
+      ? null
+      : byteRange(c.req.header("Range"), c.req.header("If-Range"), tag, size);
+    c.header("Cache-Control", "private, no-store, no-transform");
+    c.header("Accept-Ranges", "bytes");
+    c.header("Access-Control-Expose-Headers", "Accept-Ranges, Content-Range, ETag");
+    if (range === "unsatisfiable") {
+      c.header("Content-Range", `bytes */${size}`);
+      return c.body(null, 416);
+    }
+    const headers = new Headers(safeServeHeaders(file.mime, file.filename));
+    const got = await deps.files.openContent(
+      canvas(c).id,
+      file,
+      range ?? undefined,
+      head,
+      c.req.raw.signal,
+    );
     if (!got) return c.json({ code: "NOT_FOUND" }, 404);
     meter(c, "download");
     // Set the safe-serve headers via the Hono context (NOT a raw `new Response`),
@@ -226,11 +248,14 @@ export function canvasFilesRoutes(deps: CanvasFilesDeps): Hono<AppEnv> {
     // (§9.4) survive onto the response. A raw Response would drop them, which
     // CORS-blocks any cross-origin `fetch()` of file content in subdomain mode —
     // e.g. an SDK canvas reading its own files via `canvasdrop.files.url(id)`.
-    for (const [k, v] of Object.entries(safeServeHeaders(got.row.mime, got.row.filename))) {
+    for (const [k, v] of headers.entries()) {
       c.header(k, v);
     }
-    c.header("Cache-Control", "private, no-store");
-    return c.body(new Uint8Array(got.bytes));
+    c.header("ETag", tag);
+    c.header("Content-Length", String(range ? range.end - range.start + 1 : size));
+    if (range) c.header("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
+    if (!got.body) return c.body(null, 200);
+    return c.body(got.body, range ? 206 : 200);
   });
 
   app.patch("/:id", async (c) => {

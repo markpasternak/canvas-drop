@@ -1683,7 +1683,7 @@ export const api = {
       jsonBody(body),
     ),
 
-  deployZip: (id: string, zip: ArrayBuffer, onProgress?: (fraction: number) => void) =>
+  deployZip: (id: string, zip: Blob | ArrayBuffer, onProgress?: (fraction: number) => void) =>
     xhrUpload<DeployResult>("POST", `/api/canvases/${id}/deploy/zip`, zip, onProgress),
 
   deployFolder: (id: string, form: FormData, onProgress?: (fraction: number) => void) =>

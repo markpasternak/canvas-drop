@@ -3,7 +3,7 @@ import { v7 as uuidv7 } from "uuid";
 import type { QuotaResolver } from "../admin/settings-service.js";
 import type { FilesRepository } from "../db/repositories/files.js";
 import type { Logger } from "../log/logger.js";
-import type { StorageDriver } from "../storage/driver.js";
+import type { ByteRange, StorageDriver } from "../storage/driver.js";
 import { canvasFileKey } from "./storage-keys.js";
 
 /** Files primitive limits (§6.5.5). Admin-tunable defaults (M7). */
@@ -127,6 +127,23 @@ export function filesService(deps: {
       return files.rename(canvasId, id, filename);
     },
 
+    /** Call after authorizing this exact row, including any parent record. */
+    async openContent(
+      canvasId: string,
+      row: FileRow,
+      range: ByteRange | undefined,
+      head: boolean,
+      signal: AbortSignal,
+    ) {
+      if (row.canvasId !== canvasId || row.storageKey !== fileStorageKey(canvasId, row.id))
+        return null;
+      if (head)
+        return (await storage.size(row.storageKey, signal)) === row.sizeBytes
+          ? { body: null }
+          : null;
+      const body = await storage.openStream(row.storageKey, row.sizeBytes, range, signal);
+      return body ? { body } : null;
+    },
     /** The row + bytes for serving, or null if the id isn't this canvas's. */
     async content(
       canvasId: string,

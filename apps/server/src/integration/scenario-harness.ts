@@ -166,14 +166,14 @@ export interface Harness {
 
 export function makeHarness(
   client: DbClient,
-  opts: { config?: Config; aiProvider?: ModelProvider } = {},
+  opts: { config?: Config; aiProvider?: ModelProvider; storage?: Harness["storage"] } = {},
 ): Harness {
   const config = opts.config ?? scenarioConfig();
   const users = usersRepository(client);
   const canvases = canvasesRepository(client);
   const versions = versionsRepository(client);
   const drafts = draftsRepository(client);
-  const storage = memStorage();
+  const storage = opts.storage ?? memStorage();
   const audit = createAuditLog(auditRepository(client), silent);
   const engine = deployEngine({ config, canvases, versions, drafts, storage, log: silent });
   const hub = createHub({
