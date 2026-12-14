@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Config } from "@canvas-drop/shared";
 import type { Context } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { generateCookie, getCookie } from "hono/cookie";
 import { generateSessionToken, type SessionsRepository } from "../db/repositories/sessions.js";
 import type { UsersRepository } from "../db/repositories/users.js";
 import type { AppEnv } from "../http/types.js";
@@ -25,11 +25,41 @@ export const SESSION_COOKIE = "__canvasdrop_session";
  */
 export const ACCOUNTS_COOKIE = "__canvasdrop_accounts";
 
+// Hono carries prepared headers onto c.json(), but not onto handlers that
+// construct a raw Response. Preserve only our cookies, never copy the whole
+// header set over a file's own security and caching rules.
+const pendingCookies = new WeakMap<Context<AppEnv>, Map<string, string>>();
+function sessionCookie(
+  c: Context<AppEnv>,
+  name: string,
+  value: string,
+  options: Parameters<typeof generateCookie>[2],
+) {
+  const serialized = generateCookie(name, value, options);
+  c.header("Set-Cookie", serialized, { append: true });
+  const pending = pendingCookies.get(c) ?? new Map<string, string>();
+  pending.set(name, serialized);
+  pendingCookies.set(c, pending);
+}
+
+export function finishSessionCookies(c: Context<AppEnv>) {
+  const pending = pendingCookies.get(c);
+  if (!pending) return;
+  const sent = c.res.headers.getSetCookie();
+  for (const [name, value] of pending) {
+    if (!sent.some((line) => line.startsWith(`${name}=`)))
+      c.header("Set-Cookie", value, { append: true });
+  }
+  c.header("Cache-Control", "private, no-store, no-transform");
+}
+
 /** Most accounts a browser keeps besides the active one (5 in total). */
 export const MAX_OTHER_ACCOUNTS = 4;
 
 /** 14-day rolling expiry (§6.3.9). */
 const TTL_MS = 14 * 24 * 60 * 60 * 1000;
+// Still validate the token on every request. Coalesce only rolling writes.
+export const SESSION_REFRESH_MS = 5 * 60 * 1000;
 
 /** Shape of a token minted by {@link generateSessionToken} (32 bytes, base64url). */
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -133,18 +163,18 @@ export function sessionService(
   const write = (c: Context<AppEnv>, active: string | undefined, jar: string[]) => {
     const st = state(c);
     if (active) {
-      setCookie(c, SESSION_COOKIE, active, { ...cookie(), maxAge });
+      sessionCookie(c, SESSION_COOKIE, active, { ...cookie(), maxAge });
     } else if (st.active !== undefined) {
-      deleteCookie(c, SESSION_COOKIE, cookie());
+      sessionCookie(c, SESSION_COOKIE, "", { ...cookie(), maxAge: 0 });
     }
     const kept = active ? jar.slice(0, MAX_OTHER_ACCOUNTS) : [];
     if (active && kept.length > 0) {
-      setCookie(c, ACCOUNTS_COOKIE, [jarMac(active, kept), ...kept].join("."), {
+      sessionCookie(c, ACCOUNTS_COOKIE, [jarMac(active, kept), ...kept].join("."), {
         ...cookie(),
         maxAge,
       });
     } else if (getCookie(c, ACCOUNTS_COOKIE) !== undefined || st.jar.length > 0) {
-      deleteCookie(c, ACCOUNTS_COOKIE, cookie());
+      sessionCookie(c, ACCOUNTS_COOKIE, "", { ...cookie(), maxAge: 0 });
     }
     states.set(c, { active, jar: kept });
   };
@@ -219,16 +249,19 @@ export function sessionService(
     async resolveUserId(c) {
       const st = state(c);
       if (!st.active) return null;
-      const userId = await liveUserId(st.active);
-      if (!userId) {
+      const session = await sessions.findLiveByToken(st.active);
+      if (!session) {
         // The active account ended (expired / revoked elsewhere). Fall back to
         // another account this browser is still signed in to, if any. Only ever
         // from a jar bound to that (former) active session — never a bare jar.
         return st.jar.length > 0 ? promoteFromJar(c) : null;
       }
-      await sessions.touchExpiry(st.active, Date.now() + TTL_MS);
-      setCookie(c, SESSION_COOKIE, st.active, { ...cookie(), maxAge });
-      return userId;
+      const nextExpiry = Date.now() + TTL_MS;
+      if (nextExpiry - session.expiresAt >= SESSION_REFRESH_MS) {
+        await sessions.touchExpiry(st.active, nextExpiry);
+        sessionCookie(c, SESSION_COOKIE, st.active, { ...cookie(), maxAge });
+      }
+      return session.userId;
     },
 
     async otherAccounts(c) {
@@ -318,6 +351,7 @@ export function sessionBackedStrategy(
       if (!userId) return null;
       const user = await users.findById(userId);
       if (!user) return null;
+      c.set("sessionUser", user);
       return {
         sub: user.providerSub,
         email: user.email,

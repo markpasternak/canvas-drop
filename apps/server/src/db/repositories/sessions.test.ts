@@ -79,10 +79,12 @@ describe.each(DIALECTS)("sessionsRepository [%s]", (dialect) => {
     const userId = await seedUser(client);
     const repo = sessionsRepository(client);
     const token = generateSessionToken();
-    await repo.create({ userId, token, expiresAt: Date.now() - 1 }); // expired
-    expect(await repo.findLiveByToken(token)).toBeNull();
-    await repo.touchExpiry(token, Date.now() + HOUR);
-    expect(await repo.findLiveByToken(token)).not.toBeNull();
+    const now = Date.now();
+    await repo.create({ userId, token, expiresAt: now + HOUR });
+    expect(await repo.findLiveByToken(token, now + HOUR)).toBeNull();
+    await repo.touchExpiry(token, now + 2 * HOUR);
+    await repo.touchExpiry(token, now + HOUR);
+    expect((await repo.findLiveByToken(token, now + HOUR))?.expiresAt).toBe(now + 2 * HOUR);
   });
 
   it("pruneExpiredBefore deletes only sessions that expired before the cutoff", async () => {
@@ -99,10 +101,12 @@ describe.each(DIALECTS)("sessionsRepository [%s]", (dialect) => {
 
     const removed = await repo.pruneExpiredBefore(now - HOUR);
     expect(removed).toBe(1); // only the 2-hour-stale row
-    // The recent (just-expired) and live rows still exist as rows; refresh the
-    // recent one's expiry to prove it was not deleted.
+    // A delayed touch must never revive an expired session. Query at an earlier
+    // instant to distinguish the retained row from a deleted one.
     await repo.touchExpiry(recent, now + HOUR);
-    expect(await repo.findLiveByToken(recent)).not.toBeNull();
+    expect(await repo.findLiveByToken(recent)).toBeNull();
+    expect((await repo.findLiveByToken(recent, now - HOUR))?.expiresAt).toBe(now - 1);
+    expect(await repo.findLiveByToken(stale, now - 3 * HOUR)).toBeNull();
     expect(await repo.findLiveByToken(live)).not.toBeNull();
   });
 });

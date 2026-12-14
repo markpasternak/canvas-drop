@@ -46,7 +46,7 @@ function buildApp(
   const app = new Hono<AppEnv>();
   app.use("*", async (c, next) => {
     c.set("clientIp", "127.0.0.1");
-    if (opts.publicFallback) c.set("publicFallbackPrincipal", { kind: "anonymous" });
+    if (opts.publicFallback) c.set("publicFallbackPrincipal", async () => true);
     await next();
   });
   app.use(

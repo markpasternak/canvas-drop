@@ -99,6 +99,25 @@ describe.each(DIALECTS)("sessionService [%s]", (dialect) => {
     expect((await jsonOf<{ uid: string | null }>(bad)).uid).toBeNull();
   });
 
+  it("coalesces expiry and cookie writes but still checks every request", async () => {
+    client = await makeTestDb(dialect);
+    const uid = await seedUser(client);
+    const app = buildApp(pathConfig, client);
+    const token = cookieToken(await app.request(`/issue/${uid}`)) as string;
+    const sessions = sessionsRepository(client);
+    const resolve = (value: string) =>
+      app.request("/whoami", { headers: { Cookie: `${SESSION_COOKIE}=${value}` } });
+    const fresh = await sessions.findLiveByToken(token);
+    expect(setCookies(await resolve(token))).toEqual([]);
+    expect((await sessions.findLiveByToken(token))?.expiresAt).toBe(fresh?.expiresAt);
+    await sessions.create({ userId: uid, token: "x".repeat(43), expiresAt: Date.now() + 60000 });
+    const old = "x".repeat(43);
+    expect(cookieToken(await resolve(old))).toBe(old);
+    expect(setCookies(await resolve(old))).toEqual([]);
+    await sessions.revokeByToken(old);
+    expect(await (await resolve(old)).json()).toEqual({ uid: null });
+  });
+
   it("revokes the session on logout", async () => {
     client = await makeTestDb(dialect);
     const uid = await seedUser(client);

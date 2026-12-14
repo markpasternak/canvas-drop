@@ -1,5 +1,5 @@
 import type { Config } from "@canvas-drop/shared";
-import type { Canvas, Manifest, ManifestEntry } from "@canvas-drop/shared/db";
+import type { Canvas, ManifestEntry } from "@canvas-drop/shared/db";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { UsageEventsRepository } from "../db/repositories/usage-events.js";
@@ -14,6 +14,7 @@ import { assetPathFor, decodeAssetPath, resolveAsset } from "./asset-resolver.js
 import { assetResponse } from "./asset-response.js";
 import { isAnonymouslyPublic, principalAttributionId, requestPrincipal } from "./authorization.js";
 import { mimeFor } from "./mime.js";
+import { readyManifests } from "./ready-manifests.js";
 
 export type { ByteRange } from "../storage/driver.js";
 export { byteRange } from "./asset-response.js";
@@ -51,15 +52,15 @@ export interface ServeDeps {
  * (U15) + the password gate (U16); the canvas is already in context.
  */
 export function serveCanvas(deps: ServeDeps) {
+  const readManifest = readyManifests(deps.versions);
   return createMiddleware<AppEnv>(async (c) => {
     const canvas = c.get("canvas") as Canvas;
     if (!canvas.currentVersionId) return notFound(c, "unpublished"); // never deployed
 
     c.get("timing")?.("accessMs");
-    const version = await deps.versions.findById(canvas.currentVersionId);
+    const manifest = await readManifest(canvas.id, canvas.currentVersionId);
     c.get("timing")?.("manifestMs");
-    if (version?.status !== "ready" || !version.manifest) return notFound(c, "unpublished");
-    const manifest = version.manifest as Manifest;
+    if (!manifest) return notFound(c, "unpublished");
 
     const assetPath = decodeAssetPath(
       assetPathFor(deps.config, canvas.slug, new URL(c.req.url).pathname),
