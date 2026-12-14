@@ -90,6 +90,27 @@ describe("deployApiRoutes (Bearer key)", () => {
 
   const zip = () => Buffer.from(zipSync({ "index.html": enc("<h1>x</h1>") }));
 
+  it.each(DIALECTS)(
+    "rejects an API key rotated during the final ZIP write [%s]",
+    async (dialect) => {
+      const { app, storage, canvases, versions, mkCanvas } = await setup(dialect);
+      const a = await mkCanvas();
+      const put = storage.put.bind(storage);
+      storage.put = async (key, bytes) => {
+        await put(key, bytes);
+        await canvases.regenerateApiKey(a.id, hashApiKey("replacement"));
+      };
+      const res = await app.request(`/v1/canvases/${a.id}/deploy`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${a.key}` },
+        body: zip(),
+      });
+      expect(res.status).toBe(401);
+      expect((await canvases.findById(a.id))?.currentVersionId).toBeNull();
+      expect(await versions.listByCanvas(a.id)).toHaveLength(0);
+    },
+  );
+
   it("a key for a disabled canvas is rejected (active-only) — 401", async () => {
     const { app, canvases, mkCanvas } = await setup();
     const a = await mkCanvas();

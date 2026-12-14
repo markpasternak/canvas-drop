@@ -701,6 +701,7 @@ export function canvasesRepository(client: DbClient) {
     versionId: string,
     opts: {
       expectedToken?: string;
+      expectedApiKeyHash?: string;
       expectedDraftUpdatedAt?: number;
       expectedCanvasUpdatedAt?: number;
       grants?: { people: string[]; teams: string[]; publicLink?: boolean };
@@ -757,7 +758,10 @@ export function canvasesRepository(client: DbClient) {
           eq(t.id, id),
           isNull(t.purgeStartedAt),
           writable ?? undefined,
-          opts.check ? eq(t.status, "active") : undefined,
+          opts.check || opts.expectedApiKeyHash !== undefined ? eq(t.status, "active") : undefined,
+          opts.expectedApiKeyHash === undefined
+            ? undefined
+            : eq(t.apiKeyHash, opts.expectedApiKeyHash),
           grantsMatch,
           linkMatches,
           opts.expectedCanvasUpdatedAt === undefined

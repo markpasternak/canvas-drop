@@ -90,6 +90,14 @@ name with `..` segments or a leading `/` (`ZIP_SLIP_REJECTED`), and an entry tha
 declares, or inflates to, more than 25 MB is rejected before it can exhaust memory
 (`ZIP_BOMB_REJECTED`). The version's `source` is `"api"`.
 
+The server streams the request to private temporary storage, verifies entry lengths
+and CRCs, and rechecks the deploy key before activating the version. An invalid
+checksum returns `400 INVALID_ZIP`. When both archive slots are busy, a raw ZIP
+upload returns `503 ARCHIVE_BUSY` with `Retry-After` in seconds. Wait for that
+interval before retrying. If a transfer times out or loses its response, check the
+current publication and reuse the original release identity and precondition.
+Choose the staged upload flow below for large or frequently updated projects.
+
 **Success, `200`** (`DeployResult`, the same shape on every deploy path):
 
 ```json

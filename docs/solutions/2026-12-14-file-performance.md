@@ -60,3 +60,29 @@ the browser could sign out early. Cover both 200 and 304.
 Only ready manifests are cached, with limits of 128 entries and 8 MiB
 serialized. Match the canvas and the currently authorized version. Enforce
 the pending-to-ready transition in SQL so a cached payload stays immutable.
+
+## Archive lifetimes
+
+Raw ZIP uploads count bytes into a private file before lazy inflation. The
+storage batch holds up to eight small blobs or 8 MiB, with one large entry
+processed on its own. Allow memory for the current uncompressed file too.
+Inline MCP and page authoring start with buffered payloads and share the
+inflation limit. Prefer staged transfers for large data. Recheck authority
+after the upload and guard the final conditional update. A disconnect before
+commit must not advance the pointer. After commit, read back the publication.
+
+Exports open one input at a time, store precompressed media and use native
+asynchronous compression for text. Complete the ZIP before sending headers
+so a missing blob never returns a successful partial archive. Keep a private
+temporary directory per job and unlink the finished archive before sending.
+Bound concurrent uploads, inflation and downloads together to two per process.
+Allow space for two largest archives in the OS temporary directory, including
+ZIP overhead. A slow reader occupies a slot until finish, abort or the ten
+minute deadline. Keep the directory private and subject to normal OS cleanup
+in case of a crash during creation.
+
+In three quiet local runs, exporting 32 MiB of random MP4-shaped data took
+91 to 102 ms including reading the output, down from 374 to 393 ms. The
+maximum gap between 10 ms timer callbacks was 12 ms. Concurrent 1 KiB range
+reads completed during export. Verify extracted SHA-256 separately from the
+timer. Results depend on disk, CPU and competing work.

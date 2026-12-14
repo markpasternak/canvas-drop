@@ -1,7 +1,10 @@
 import { Buffer } from "node:buffer";
+import { crc32 } from "node:zlib";
 import type { Entry, ZipFile } from "yauzl";
 import yauzl from "yauzl";
+import { acquireArchive } from "./archive.js";
 import { DeployError } from "./errors.js";
+import { normalizeEntryPath } from "./validate.js";
 
 /** A single file to deploy: its canvas-relative path and raw bytes. */
 export interface DeployEntry {
@@ -55,31 +58,45 @@ function zipError(message: string, path?: string): DeployError {
   return new DeployError("INVALID_ZIP", message, path);
 }
 
-function openZip(buffer: Buffer): Promise<ZipFile> {
+function openZip(buffer: Buffer | string): Promise<ZipFile> {
   return new Promise((resolve, reject) => {
-    yauzl.fromBuffer(buffer, { lazyEntries: true }, (err, zip) => {
+    const done = (err: Error | null, zip?: ZipFile) => {
       if (err || !zip) {
         reject(zipError(err?.message ?? "could not open zip"));
         return;
       }
       resolve(zip);
-    });
+    };
+    if (typeof buffer === "string")
+      yauzl.open(buffer, { lazyEntries: true, autoClose: false }, done);
+    else yauzl.fromBuffer(buffer, { lazyEntries: true }, done);
   });
 }
 
 /** Read one entry's bytes, enforcing the per-file cap even if the header lied. */
-function readEntryBytes(zip: ZipFile, entry: Entry, maxFileBytes: number): Promise<Uint8Array> {
+function readEntryBytes(
+  zip: ZipFile,
+  entry: Entry,
+  maxFileBytes: number,
+  abort?: AbortSignal,
+): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     zip.openReadStream(entry, (err, stream) => {
       if (err || !stream) {
         reject(new DeployError("INVALID_ZIP", err?.message ?? "could not read zip entry"));
         return;
       }
-      const chunks: Buffer[] = [];
+      const stop = () => stream.destroy(new Error("Archive upload stopped"));
+      abort?.addEventListener("abort", stop, { once: true });
+      const clean = () => abort?.removeEventListener("abort", stop);
+      stream.once("close", clean);
+      stream.once("end", clean);
+      const bytes = Buffer.alloc(entry.uncompressedSize);
       let total = 0;
+      let checksum = 0;
       stream.on("data", (chunk: Buffer) => {
         total += chunk.length;
-        if (total > maxFileBytes) {
+        if (total > maxFileBytes || total > bytes.length) {
           stream.destroy();
           reject(
             new DeployError(
@@ -90,10 +107,22 @@ function readEntryBytes(zip: ZipFile, entry: Entry, maxFileBytes: number): Promi
           );
           return;
         }
-        chunks.push(chunk);
+        checksum = crc32(chunk, checksum);
+        bytes.set(chunk, total - chunk.length);
       });
-      stream.on("end", () => resolve(new Uint8Array(Buffer.concat(chunks))));
-      stream.on("error", (e) => reject(new DeployError("INVALID_ZIP", e.message, entry.fileName)));
+      stream.on("end", () => {
+        if (total !== bytes.length || checksum !== entry.crc32)
+          reject(new DeployError("INVALID_ZIP", "Invalid length or checksum", entry.fileName));
+        else resolve(bytes);
+      });
+      stream.on("error", (e) => {
+        clean();
+        // yauzl can forward inflater errors without destroying the underlying
+        // fd-slicer stream. Explicitly drop its reference to the spool file.
+        stream.destroy();
+        reject(new DeployError("INVALID_ZIP", e.message, entry.fileName));
+      });
+      if (abort?.aborted) stop();
     });
   });
 }
@@ -106,7 +135,32 @@ function readEntryBytes(zip: ZipFile, entry: Entry, maxFileBytes: number): Promi
  * processed the current one keeps the memory bound to a single file. `maxFileBytes` is
  * the effective per-file deploy limit (`config.deployLimits.maxFileBytes`).
  */
-export async function* fromZip(buffer: Buffer, maxFileBytes: number): AsyncGenerator<DeployEntry> {
+export async function* fromZip(
+  buffer: Buffer | string,
+  maxFileBytes: number,
+  abort?: AbortSignal,
+): AsyncGenerator<DeployEntry> {
+  if (typeof buffer === "string") {
+    yield* inflate(buffer, maxFileBytes, abort);
+    return;
+  }
+  // HTTP spoolers already hold a slot. Buffered authoring and inline MCP
+  // payloads share the same admission limit while inflating.
+  const release = acquireArchive();
+  try {
+    const timeout = AbortSignal.timeout(10 * 60 * 1000);
+    yield* inflate(buffer, maxFileBytes, abort ? AbortSignal.any([abort, timeout]) : timeout);
+  } finally {
+    release();
+  }
+}
+
+async function* inflate(
+  buffer: Buffer | string,
+  maxFileBytes: number,
+  abort?: AbortSignal,
+): AsyncGenerator<DeployEntry> {
+  abort?.throwIfAborted();
   const zip = await openZip(buffer);
   const pending: Entry[] = [];
   let ended = false;
@@ -136,6 +190,7 @@ export async function* fromZip(buffer: Buffer, maxFileBytes: number): AsyncGener
 
   try {
     while (true) {
+      abort?.throwIfAborted();
       if (failure) throw zipError((failure as Error).message);
       if (pending.length === 0) {
         if (ended) break;
@@ -157,7 +212,12 @@ export async function* fromZip(buffer: Buffer, maxFileBytes: number): AsyncGener
           entry.fileName,
         );
       }
-      const bytes = await readEntryBytes(zip, entry, maxFileBytes);
+      if (normalizeEntryPath(entry.fileName) === null) {
+        zip.readEntry();
+        continue;
+      }
+      const bytes = await readEntryBytes(zip, entry, maxFileBytes, abort);
+      abort?.throwIfAborted();
       yield { path: entry.fileName, bytes };
       zip.readEntry(); // backpressure: pull the next only after this one is consumed
     }

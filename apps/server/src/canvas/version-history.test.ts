@@ -137,13 +137,22 @@ describe.each(DIALECTS)("versionHistoryService [%s]", (dialect) => {
 
   it("builds a complete ZIP and fails rather than returning a partial archive", async () => {
     const { owner, canvas, versions, storage, service } = await setup();
-    const files = manifest({ "index.html": "index-hash", "assets/app.js": "js-hash" });
+    const files: Manifest = {
+      "index.html": { hash: "index-hash", size: enc("<h1>Hello</h1>").length, mime: "text/html" },
+      "assets/app.js": {
+        hash: "js-hash",
+        size: enc("console.log('ok')").length,
+        mime: "text/javascript",
+      },
+    };
     await ready(versions, canvas.id, owner.id, 1, files);
     await storage.put(blobKey(canvas.id, "index-hash"), enc("<h1>Hello</h1>"));
     await storage.put(blobKey(canvas.id, "js-hash"), enc("console.log('ok')"));
 
     const archive = await service.archive(canvas, 1);
-    const entries = unzipSync(archive.bytes);
+    const bytes = new Uint8Array(await new Response(archive.body).arrayBuffer());
+    expect(bytes.byteLength).toBe(archive.size);
+    const entries = unzipSync(bytes);
     expect(archive.filename).toBe("history-test-v1.zip");
     expect(new TextDecoder().decode(entries["index.html"])).toBe("<h1>Hello</h1>");
     expect(new TextDecoder().decode(entries["assets/app.js"])).toBe("console.log('ok')");
@@ -161,23 +170,27 @@ describe.each(DIALECTS)("versionHistoryService [%s]", (dialect) => {
     await ready(versions, canvas.id, owner.id, 1, files);
     for (const hash of hashes) await storage.put(blobKey(canvas.id, hash), enc(hash));
 
-    const get = storage.get.bind(storage);
-    let inFlight = 0;
-    let peak = 0;
-    storage.get = async (key) => {
-      inFlight++;
-      peak = Math.max(peak, inFlight);
-      await new Promise((resolve) => setTimeout(resolve, 2));
+    const get = vi.spyOn(storage, "get");
+    const original = storage.openStream.bind(storage);
+    let active = 0,
+      peak = 0;
+    const open = vi.spyOn(storage, "openStream").mockImplementation(async (...args) => {
+      active++;
+      peak = Math.max(peak, active);
       try {
-        return await get(key);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return await original(...args);
       } finally {
-        inFlight--;
+        active--;
       }
-    };
-
-    await service.archive(canvas, 1);
-    expect(peak).toBeGreaterThan(1);
-    expect(peak).toBeLessThanOrEqual(8);
+    });
+    const archive = await service.archive(canvas, 1);
+    const extracted = unzipSync(new Uint8Array(await new Response(archive.body).arrayBuffer()));
+    expect(get).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(12);
+    expect(peak).toBe(1);
+    for (const [index, hash] of hashes.entries())
+      expect(extracted[`file-${index}.txt`]).toEqual(enc(hash));
   });
 
   it("deletes one historical row, audits it, and preserves shared and draft blobs", async () => {

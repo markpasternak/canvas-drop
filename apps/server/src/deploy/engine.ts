@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { setImmediate } from "node:timers/promises";
 import type { Config } from "@canvas-drop/shared";
 import type { Canvas, DeploySource, Draft, Manifest, Version } from "@canvas-drop/shared/db";
 import { looksLikeApiKey } from "../canvas/api-key.js";
@@ -7,7 +8,7 @@ import { manifestsEqual, rootEntry } from "../canvas/manifest.js";
 import { decodeText, isTextContentType, mimeFor } from "../canvas/mime.js";
 import { blobKey } from "../canvas/storage-keys.js";
 import { canvasUrl } from "../canvas/url.js";
-import type { CanvasesRepository } from "../db/repositories/canvases.js";
+import type { CanvasesRepository, EditorScope } from "../db/repositories/canvases.js";
 import type { DraftsRepository } from "../db/repositories/drafts.js";
 import type { UploadSessionsRepository } from "../db/repositories/upload-sessions.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
@@ -60,6 +61,11 @@ export interface DeployResult {
 }
 
 export interface DeployCommitOptions {
+  /** Recheck a long upload at the last cancellable boundary and atomically
+   * constrain the live-pointer write to the same authority. */
+  signal?: AbortSignal;
+  authority?: { kind: "key" } | { kind: "editor"; scope: EditorScope; actor: string };
+  checkAccess?: () => Promise<void>;
   /** Replace the normal live-pointer swap with a caller-owned atomic activation. */
   activateVersion?: (versionId: string) => Promise<void>;
   /** Optional deployment coordination: release identity + expected token (KTD3–KTD5). */
@@ -132,8 +138,8 @@ function publicationChanged(
 /**
  * The deploy engine (§9.5, KTD-3/4). Turns a stream of entries (from any of the
  * three ingestion adapters) into a new immutable version with an atomic pointer
- * swap and async pruning. Buffers at most one file at a time (KTD-2): each entry
- * is validated, hashed, and written to storage before the next is pulled.
+ * swap and async pruning. Validate and hash entries in order and flush small
+ * batches under a byte budget. Large entries are written individually.
  */
 export function deployEngine(deps: DeployEngineDeps) {
   return {
@@ -160,6 +166,7 @@ export function deployEngine(deps: DeployEngineDeps) {
       // already, a release that only exists in history, or a token that is already
       // stale. The atomic activation below remains authoritative for every outcome.
       const coordination = normalizeCoordination(commitOptions?.coordination);
+      commitOptions?.signal?.throwIfAborted();
       const early = await this.precheck(canvas, coordination);
       if (early) return this.toResult(canvas, early);
       const options: DeployCommitOptions = { ...commitOptions, coordination };
@@ -189,6 +196,10 @@ export function deployEngine(deps: DeployEngineDeps) {
       // version is reused, so a one-file edit writes one blob, AE1). `flush` waits
       // for the whole batch to SETTLE before surfacing any error, so no upload can
       // still be in flight when the failure path runs.
+      // Large files flush alone. Never hold eight full-size media entries
+      // while the ZIP iterator inflates the next one.
+      const batchLimit = 8 * 1024 * 1024;
+      let queuedBytes = 0;
       let batch: Array<{ key: string; bytes: Uint8Array }> = [];
       const putBlobIfAbsent = async (key: string, bytes: Uint8Array): Promise<void> => {
         if (await deps.storage.exists(key)) return;
@@ -198,6 +209,7 @@ export function deployEngine(deps: DeployEngineDeps) {
         if (batch.length === 0) return;
         const current = batch;
         batch = [];
+        queuedBytes = 0;
         const results = await Promise.allSettled(
           current.map((f) => putBlobIfAbsent(f.key, f.bytes)),
         );
@@ -237,19 +249,37 @@ export function deployEngine(deps: DeployEngineDeps) {
           if (mime.downgraded) warnings.push(`${path} will be served as text/plain`);
           // Warn (don't block) if a text file appears to embed a canvas API key
           // (§12.1.2 — keys are server-side only, never in canvas files).
-          if (isTextContentType(mime.contentType) && looksLikeApiKey(decodeText(entry.bytes))) {
+          const scan = isTextContentType(mime.contentType);
+          const digest = createHash("sha256");
+          const step = 2 * 1024 * 1024;
+          let warned = false;
+          for (let offset = 0; offset < size; offset += step) {
+            if (offset) await setImmediate();
+            options.signal?.throwIfAborted();
+            digest.update(entry.bytes.subarray(offset, offset + step));
+            // Include the previous possible 46-byte credential and its boundary.
+            if (scan && !warned)
+              warned = looksLikeApiKey(
+                decodeText(entry.bytes.subarray(Math.max(0, offset - 64), offset + step)),
+              );
+          }
+          if (warned) {
             warnings.push(`${path} may contain a canvas API key — remove it before deploying`);
           }
 
-          const hash = createHash("sha256").update(entry.bytes).digest("hex");
+          const hash = digest.digest("hex");
           manifest[path] = { size, hash, mime: mime.contentType };
           if (!seen.has(hash)) {
             seen.add(hash);
+            if (queuedBytes + size > batchLimit) await flush();
             batch.push({ key: blobKey(canvas.id, hash), bytes: entry.bytes });
-            if (batch.length >= PUT_CONCURRENCY) await flush();
+            queuedBytes += size;
+            if (batch.length >= PUT_CONCURRENCY || queuedBytes >= batchLimit) await flush();
           }
         }
         await flush();
+        await options.checkAccess?.();
+        options.signal?.throwIfAborted();
 
         if (fileCount === 0) {
           throw new DeployError("EMPTY_DEPLOY", "no deployable files");
@@ -421,7 +451,14 @@ export function deployEngine(deps: DeployEngineDeps) {
         await commitOptions.activateVersion(version.id);
         publicationToken = (await requireCanvas(deps, canvas.id)).publicationToken;
       } else {
+        if (commitOptions?.signal?.aborted) {
+          await this.removeLostCandidate(canvas.id, version.id);
+          commitOptions.signal.throwIfAborted();
+        }
+        const authority = commitOptions?.authority;
         const token = await deps.canvases.activateVersion(canvas.id, version.id, {
+          check: authority?.kind === "editor" ? authority : undefined,
+          expectedApiKeyHash: authority?.kind === "key" ? canvas.apiKeyHash : undefined,
           expectedToken: expectedPublicationToken,
         });
         if (token === null) {
@@ -429,6 +466,7 @@ export function deployEngine(deps: DeployEngineDeps) {
           // gone. The candidate is ready-but-never-current — remove it (its blobs may be
           // shared with the live version, so they are left to GC) and classify (R9).
           await this.removeLostCandidate(canvas.id, version.id);
+          await commitOptions?.checkAccess?.();
           if (releaseId !== undefined) {
             const c = await classifyPublication(deps, canvas.id, releaseId);
             if (c.kind === "already_current") return alreadyCurrentOutcome(c);

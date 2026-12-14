@@ -1,4 +1,3 @@
-import { Buffer } from "node:buffer";
 import {
   accessModeOf,
   CANVAS_MAX_TAG_LENGTH,
@@ -81,9 +80,10 @@ import type { UsageEventsRepository } from "../db/repositories/usage-events.js";
 import type { UsersRepository } from "../db/repositories/users.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { isUniqueViolation, SLUG_UNIQUE } from "../db/unique-violation.js";
+import { ArchiveBusy } from "../deploy/archive.js";
 import type { DeployEngine } from "../deploy/engine.js";
 import { DeployError } from "../deploy/errors.js";
-import { type DeployEntry, fromPasteHtml, fromZip } from "../deploy/ingest.js";
+import { type DeployEntry, fromPasteHtml } from "../deploy/ingest.js";
 import { requireSameOrigin } from "../http/same-origin.js";
 import { signedOutCard } from "../http/social-preview.js";
 import type { AppEnv } from "../http/types.js";
@@ -113,6 +113,8 @@ import {
   deployResponse,
   partBodyLimit,
   receivePart,
+  UploadRefused,
+  zipDeploy,
 } from "./deploy-common.js";
 export interface ManagementDeps extends PreviewHintDeps {
   allowedEmails?: ExplainDeps["allowedEmails"];
@@ -1620,17 +1622,23 @@ export function managementRoutes(deps: ManagementDeps) {
     const num = Number(c.req.param("number"));
     if (!Number.isInteger(num) || num < 1) return c.json({ error: "invalid_version" }, 400);
     try {
-      const archive = await deps.versionHistory.archive(cv, num);
-      return new Response(archive.bytes, {
+      const archive = await deps.versionHistory.archive(cv, num, c.req.raw.signal);
+      const head = c.req.method === "HEAD";
+      if (head) await archive.body.cancel();
+      return new Response(head ? null : archive.body, {
         status: 200,
         headers: {
           "Content-Type": "application/zip",
           "Content-Disposition": `attachment; filename="${archive.filename}"`,
-          "Content-Length": String(archive.bytes.byteLength),
+          "Content-Length": String(archive.size),
           "Cache-Control": "private, no-store",
         },
       });
     } catch (err) {
+      if (err instanceof ArchiveBusy) {
+        c.header("Retry-After", "5");
+        return c.json({ code: "ARCHIVE_BUSY", message: err.message }, 503);
+      }
       if (err instanceof VersionHistoryError) {
         if (err.code === "VERSION_NOT_FOUND") {
           return c.json({ code: "NOT_FOUND", message: err.message }, 404);
@@ -1823,21 +1831,28 @@ export function managementRoutes(deps: ManagementDeps) {
     }
   });
 
-  app.post("/:id/deploy/zip", sameOrigin, deployBodyLimit(deps.config.deployLimits), async (c) => {
+  app.post("/:id/deploy/zip", sameOrigin, async (c) => {
     const cv = await mutableCanvas(c);
     if (cv instanceof Response) return cv;
     if (cv.status !== "active") return c.json(NOT_ACTIVE, 409);
-    const buf = Buffer.from(await c.req.arrayBuffer());
-    if (buf.byteLength === 0) return c.json({ code: "EMPTY_DEPLOY", message: "empty body" }, 400);
-    return deployResponse(
-      c,
-      deps.engine,
-      deps.audit,
-      cv,
-      "zip",
-      fromZip(buf, deps.config.deployLimits.maxFileBytes),
-      c.get("user").id,
-    );
+    return zipDeploy(c, deps.config.deployLimits, async (entries, signal) => {
+      const checkAccess = async () => {
+        const live = await mutableCanvas(c);
+        if (live instanceof Response) throw new UploadRefused(live);
+        if (live.status !== "active") throw new UploadRefused(c.json(NOT_ACTIVE, 409));
+      };
+      await checkAccess();
+      const actor = c.get("user").id;
+      return deployResponse(c, deps.engine, deps.audit, cv, "zip", entries, actor, {
+        signal,
+        checkAccess,
+        authority: {
+          kind: "editor",
+          actor,
+          scope: { tenancyActive: roleDeps.tenancyActive, viewerOrgIds: actorOrgIds(c) },
+        },
+      });
+    });
   });
 
   app.put("/:id/deploy/staged/part", sameOrigin, partBodyLimit, async (c) => {
