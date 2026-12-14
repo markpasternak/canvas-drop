@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { accessModeOf, type Config } from "@canvas-drop/shared";
 import type { Canvas, CanvasStatus } from "@canvas-drop/shared/db";
 import { publicationState } from "@canvas-drop/shared/db";
@@ -6,7 +7,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AuditLog } from "../audit/audit-log.js";
 import { bearerToken, hashApiKey } from "../canvas/api-key.js";
-import { assetResponse } from "../canvas/asset-response.js";
+import { assetResponse, ifNoneMatchHits } from "../canvas/asset-response.js";
 import { liveManifest } from "../canvas/manifest.js";
 import { mimeFor } from "../canvas/mime.js";
 import { canvasUrl } from "../canvas/url.js";
@@ -278,7 +279,7 @@ export function deployApiRoutes(deps: DeployApiDeps) {
     if ("error" in auth) return c.json({ error: "unauthorized" }, auth.error);
     // Deployment coordination readback (R2 / R6): the current release identity and the
     // publication token a publisher passes back as its precondition.
-    return c.json({
+    const status = {
       id: auth.id,
       slug: auth.slug,
       url: canvasUrl(deps.config, auth.slug),
@@ -294,7 +295,15 @@ export function deployApiRoutes(deps: DeployApiDeps) {
       currentVersionId: auth.currentVersionId,
       publicationToken: auth.publicationToken,
       currentVersion: await currentVersionView(deps.versions, auth),
-    });
+    };
+    // Validate the entire view, including mutable metadata. Key verification
+    // and current-pointer resolution precede every conditional response.
+    const tag = `"${createHash("sha256").update(JSON.stringify(status)).digest("hex")}"`;
+    c.header("Cache-Control", "private, no-store");
+    c.header("ETag", tag);
+    c.header("Vary", "Authorization");
+    if (ifNoneMatchHits(c.req.header("If-None-Match"), tag)) return c.body(null, 304);
+    return c.json(status);
   });
 
   // Unpublish (agent-native parity with the dashboard Unpublish). Takes a published

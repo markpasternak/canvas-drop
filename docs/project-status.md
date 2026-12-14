@@ -1,6 +1,11 @@
 # Project status
 
-[File delivery performance](plans/2026-12-14-001-perf-file-delivery.md) is in progress under [#214](https://github.com/markpasternak/canvas-drop/issues/214).
+[File delivery performance](plans/2026-12-14-001-perf-file-delivery.md) is tracked in [#214](https://github.com/markpasternak/canvas-drop/issues/214).
+The six changes cover request metrics and scoped local storage, editor batches,
+private reads, ZIP streaming, adaptive uploads and range reads, plus cheaper
+status checks, activity queries, realtime revalidation and responsive images.
+See [measurements and limitations](solutions/2026-12-14-file-performance.md)
+and [the isolated capacity test](ops.md#isolated-capacity-test).
 
 [Workspace in chat](plans/2026-12-13-002-feat-chat-workspace.md) ships in eight PRs under [#205](https://github.com/markpasternak/canvas-drop/issues/205). The [workspace guide](site/agents/mcp.md#work-inside-a-conversation) covers navigation, sharing, files, offline previews, feedback, release recovery and usage. [Published views](site/agents/views.md) includes seven working projects. See the [integration notes](solutions/2026-12-13-chat-workspace.md).
 

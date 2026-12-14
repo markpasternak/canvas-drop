@@ -128,6 +128,18 @@ export function versionsRepository(client: DbClient) {
       return rows[0] as Version;
     },
 
+    /** Polling the live publication never needs to decode a file manifest. */
+    async publicationView(
+      id: string,
+    ): Promise<Pick<Version, "id" | "number" | "releaseId" | "createdAt"> | null> {
+      const rows = await db
+        .select({ id: t.id, number: t.number, releaseId: t.releaseId, createdAt: t.createdAt })
+        .from(t)
+        .where(eq(t.id, id))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
     async findById(id: string): Promise<Version | null> {
       const rows = await db.select().from(t).where(eq(t.id, id)).limit(1);
       return (rows[0] as Version | undefined) ?? null;

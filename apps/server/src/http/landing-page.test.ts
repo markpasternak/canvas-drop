@@ -188,6 +188,12 @@ describe("landing page — rendered content", () => {
       (match) => match[1],
     );
     expect(new Set(images).size).toBe(13);
+    expect(
+      tour.match(
+        /srcset="[^"]+-880\.webp\?v=[a-f0-9]{8} 880w, [^"]+-1440\.webp\?v=[a-f0-9]{8} 1440w, [^"]+ 2560w"/g,
+      ),
+    ).toHaveLength(13);
+    expect(tour.match(/sizes="\(max-width: 760px\) 90vw/g)).toHaveLength(13);
     for (const src of images) expect(tour).toContain(`href="${src}"`);
     expect(tour).toContain("data-embla-controls hidden");
     expect(tour).not.toContain('aria-hidden="true" role="group"');

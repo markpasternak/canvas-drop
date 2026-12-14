@@ -1,5 +1,5 @@
 import { type AllowedEmail, pgSchema, sqliteSchema } from "@canvas-drop/shared/db";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import type { DbClient } from "../factory.js";
 
@@ -32,6 +32,19 @@ export function allowedEmailsRepository(client: DbClient) {
 
     async remove(id: string): Promise<void> {
       await db.delete(t).where(eq(t.id, id));
+    },
+
+    /** Match a bounded set of room identities with the same normalization as isAllowed.
+     * Return the original inputs to avoid comparing raw addresses to database keys. */
+    async matching(emails: string[]): Promise<Set<string>> {
+      const normalized = (email: string) => email.trim().toLowerCase();
+      if (emails.length === 0) return new Set();
+      const rows = (await db
+        .select({ email: t.email })
+        .from(t)
+        .where(inArray(t.email, emails.map(normalized)))) as { email: string }[];
+      const allowed = new Set(rows.map((r) => r.email));
+      return new Set(emails.filter((email) => allowed.has(normalized(email))));
     },
 
     /** Whether an email is individually allowlisted. Emails are stored lowercased

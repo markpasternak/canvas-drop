@@ -75,6 +75,7 @@ export function canvasRealtimeRoutes(deps: CanvasRealtimeDeps): Hono<AppEnv> {
               isAdmin: user.isAdmin,
               orgIds: c.get("orgIds") ?? new Set<string>(),
               principal: requestPrincipal(c),
+              verifiedPasswordVersion: c.get("verifiedPasswordVersion"),
             },
             socket,
           );

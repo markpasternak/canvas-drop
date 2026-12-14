@@ -89,7 +89,7 @@ export function byteRange(
  * serve `*`, and a strong/weak distinction is irrelevant for a content-hash ETag, so a
  * value match is a content match.)
  */
-function ifNoneMatchHits(header: string | undefined, etag: string): boolean {
+export function ifNoneMatchHits(header: string | undefined, etag: string): boolean {
   if (!header) return false;
   if (header.trim() === "*") return true;
   const want = etagValue(etag);

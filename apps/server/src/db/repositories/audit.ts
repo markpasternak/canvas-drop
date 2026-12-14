@@ -93,6 +93,9 @@ export function auditRepository(client: DbClient) {
         and(isNull(t.targetType), inArray(t.action, [...CANVAS_AUDIT_ACTIONS])),
       );
       const filters: Array<SQL | undefined> = [inArray(t.action, [...query.actions])];
+      // Repeat the exact partial-index predicate for both planners. Never
+      // restrict callers which explicitly include denied sign-in attempts.
+      if (!query.actions.includes("auth_denied")) filters.push(sql`${t.action} <> 'auth_denied'`);
       if (query.actor) {
         filters.push(
           or(eq(t.actorId, query.actor), sql`lower(${users.email}) = ${query.actor.toLowerCase()}`),
@@ -154,12 +157,13 @@ export function auditRepository(client: DbClient) {
         .orderBy(desc(t.createdAt), desc(t.id))
         .limit(query.limit)
         .offset(query.offset)) as AuditDisplayRow[];
-      const counts = (await db
-        .select({ count: sql<number>`count(*)` })
-        .from(t)
-        .leftJoin(users, eq(users.id, t.actorId))
-        .leftJoin(canvases, and(isCanvas, eq(canvases.id, t.targetId)))
-        .where(where)) as Array<{ count: number }>;
+      // The unsearched total needs neither display-name join. Keep both
+      // for text search and only users for an exact actor/email filter.
+      let countQuery = db.select({ count: sql<number>`count(*)` }).from(t);
+      if (query.actor || query.q) countQuery = countQuery.leftJoin(users, eq(users.id, t.actorId));
+      if (query.q)
+        countQuery = countQuery.leftJoin(canvases, and(isCanvas, eq(canvases.id, t.targetId)));
+      const counts = (await countQuery.where(where)) as Array<{ count: number }>;
       return { items: rows, total: Number(counts[0]?.count ?? 0) };
     },
     async append(row: AuditRow): Promise<void> {

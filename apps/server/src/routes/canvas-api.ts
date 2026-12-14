@@ -150,6 +150,8 @@ export function canvasApiRoutes(deps: CanvasApiDeps): Hono<AppEnv> {
       ) {
         return c.json({ code: "PASSWORD_REQUIRED" }, 403);
       }
+      if (decision.needsPasswordGate)
+        c.set("verifiedPasswordVersion", (canvas as Canvas).passwordVersion);
       c.set("canvas", canvas as Canvas);
       c.set(
         "runtimeRole",

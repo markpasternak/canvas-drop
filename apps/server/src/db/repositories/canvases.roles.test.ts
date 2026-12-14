@@ -147,6 +147,48 @@ describe.each(DIALECTS)("canvas access roles — repository writes [%s]", (diale
     expect(await teams.listEditorTeamIds(canvas.id)).toEqual([design.id]);
   });
 
+  it("matches direct and team predicates across a live realtime room, including revocation", async () => {
+    const { users, canvases, teams, org, owner, colleague, other, canvas } = await seed();
+    const team = await teams.create({ orgId: org.id, name: "Room", createdBy: owner.id });
+    await teams.addMember(team.id, colleague.id);
+    await teams.setCanvasTeamRole(canvas.id, team.id, "editor");
+    await canvases.addAllowlistEntry({
+      canvasId: canvas.id,
+      principalKind: "member",
+      userId: other.id,
+      role: "editor",
+    });
+    const ids = [owner.id, colleague.id, other.id];
+    const load = () => canvases.realtimeMembers(canvas.id, ids, true);
+    const check = async () => {
+      const rows = await load();
+      for (const id of ids) {
+        const row = rows.get(id);
+        if (!row) throw new Error("Missing room member");
+        const scope = { tenancyActive: true, viewerOrgIds: row.orgIds };
+        expect(row.editor).toBe(await canvases.isEffectiveEditor(canvas.id, id, scope));
+        expect(row.listed).toBe(await canvases.isPrincipalAllowed(canvas.id, { userId: id }));
+        expect(row.team).toBe(await teams.teamMatch(canvas.id, id, row.orgIds));
+      }
+      return rows;
+    };
+    const first = await check();
+    expect(first.get(colleague.id)).toMatchObject({ team: true, listed: false, editor: true });
+    expect(first.get(other.id)).toMatchObject({ team: false, listed: true, editor: true });
+    await teams.setCanvasTeamRole(canvas.id, team.id, "viewer");
+    expect((await check()).get(colleague.id)?.editor).toBe(false);
+    await orgsRepository(client).ensureOrg({
+      name: "Acme",
+      slug: "acme",
+      domains: ["different.com"],
+    });
+    const gone = await check();
+    expect(gone.get(colleague.id)?.team).toBe(false);
+    expect(gone.get(other.id)?.editor).toBe(false);
+    await users.setBlocked(other.id, true);
+    expect((await load()).has(other.id)).toBe(false);
+  });
+
   it("isEffectiveEditor: live members of editor-role teams only, under the live org clause", async () => {
     const { canvases, teams, org, owner, colleague, other, canvas } = await seed();
     const live = { tenancyActive: true, viewerOrgIds: new Set([org.id]) };

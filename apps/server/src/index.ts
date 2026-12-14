@@ -160,6 +160,10 @@ async function main() {
   //    live re-authorization (revoke-drops-socket + heartbeat).
   const hub = createHub({
     config,
+    members: {
+      load: canvases.realtimeMembers,
+      individuallyAllowed: allowedEmails.matching,
+    },
     resolveCanvas: (id) => canvases.findById(id),
     // …and the account must still be admitted to sign in (block, delete, or a removed
     // sign-in permit), the same check the gateway applies per request.

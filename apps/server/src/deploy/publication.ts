@@ -90,18 +90,10 @@ export function currentVersionOf(
 
 /** The `currentVersion` readback field shared by the keyed API and MCP (R2). */
 export async function currentVersionView(
-  versions: Pick<VersionsRepository, "findById">,
+  versions: Pick<VersionsRepository, "publicationView">,
   canvas: Pick<Canvas, "currentVersionId">,
 ): Promise<{ id: string; number: number; releaseId: string | null; createdAt: number } | null> {
-  const current = await currentVersionOf(versions, canvas);
-  return current
-    ? {
-        id: current.id,
-        number: current.number,
-        releaseId: current.releaseId ?? null,
-        createdAt: current.createdAt,
-      }
-    : null;
+  return canvas.currentVersionId ? versions.publicationView(canvas.currentVersionId) : null;
 }
 
 /**

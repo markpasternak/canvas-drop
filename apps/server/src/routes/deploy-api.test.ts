@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { zipSync } from "fflate";
 import { Hono } from "hono";
 import { pino } from "pino";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAuditLog } from "../audit/audit-log.js";
 import { generateApiKey, hashApiKey } from "../canvas/api-key.js";
 import { blobKey } from "../canvas/storage-keys.js";
@@ -134,6 +134,44 @@ describe("deployApiRoutes (Bearer key)", () => {
     });
     expect(res.status).toBe(401);
   });
+
+  it.each(DIALECTS)(
+    "checks live access and mutable metadata before a conditional status read [%s]",
+    async (dialect) => {
+      const { app, canvases, versions, mkCanvas } = await setup(dialect);
+      const a = await mkCanvas();
+      const path = `/v1/canvases/${a.id}`;
+      const headers = { Authorization: `Bearer ${a.key}` };
+      const read = (tag: string) =>
+        app.request(path, { headers: { ...headers, "If-None-Match": tag } });
+      const draft = await read('"old"');
+      const initial = draft.headers.get("etag") ?? "";
+      expect(initial).toMatch(/^"[0-9a-f]{64}"$/);
+      expect((await read(initial)).status).toBe(304);
+      const sent = await app.request(`${path}/deploy?releaseId=trial`, {
+        method: "PUT",
+        headers,
+        body: zip(),
+      });
+      expect(sent.status).toBe(200);
+      const full = vi.spyOn(versions, "findById");
+      const live = await read(initial);
+      expect(live.status).toBe(200);
+      expect(await live.json()).toMatchObject({
+        currentVersion: { number: 1, releaseId: "trial" },
+      });
+      expect(live.headers.get("cache-control")).toContain("no-store");
+      const tag = live.headers.get("etag") ?? "";
+      const same = await read(`W/${tag}`);
+      expect(same.status).toBe(304);
+      expect(await same.text()).toBe("");
+      expect(full).not.toHaveBeenCalled();
+      await canvases.updateSettings(a.id, { title: "Changed title" });
+      expect((await read(tag)).status).toBe(200);
+      await canvases.regenerateApiKey(a.id, hashApiKey("new-key"));
+      expect((await read("*")).status).toBe(401);
+    },
+  );
 
   it("GET /:id returns the derived publicationState (draft → published after a deploy)", async () => {
     const { app, mkCanvas } = await setup();
