@@ -4,13 +4,11 @@ import type { DraftsRepository } from "../db/repositories/drafts.js";
 import type { UploadSessionsRepository } from "../db/repositories/upload-sessions.js";
 import type { UsersRepository } from "../db/repositories/users.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
+import { archiveStream } from "../deploy/archive.js";
 import type { DeployEngine } from "../deploy/engine.js";
 import type { StorageDriver } from "../storage/driver.js";
 import { mimeFor } from "./mime.js";
 import { blobKey } from "./storage-keys.js";
-
-/** Match the other storage fan-outs without exhausting the S3 client's socket pool. */
-const READ_CONCURRENCY = 8;
 
 export type VersionHistoryErrorCode = "VERSION_NOT_FOUND" | "BLOB_MISSING";
 
@@ -212,37 +210,20 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
       return { versionId, path, preview: "binary" as const };
     },
     /** Build an all-or-nothing ZIP for one ready version. */
-    async archive(
-      canvas: Pick<Canvas, "id" | "slug">,
-      number: number,
-    ): Promise<{ bytes: Uint8Array; filename: string }> {
+    async archive(canvas: Pick<Canvas, "id" | "slug">, number: number, signal?: AbortSignal) {
       const version = await deps.versions.findReadyByNumber(canvas.id, number);
       if (!version?.manifest) {
         throw new VersionHistoryError("VERSION_NOT_FOUND", `no ready version ${number}`);
       }
 
-      const manifestEntries = Object.entries(version.manifest as Manifest);
-      const entries: Record<string, Uint8Array> = {};
-      for (let i = 0; i < manifestEntries.length; i += READ_CONCURRENCY) {
-        const batch = manifestEntries.slice(i, i + READ_CONCURRENCY);
-        const results = await Promise.allSettled(
-          batch.map(([, entry]) => deps.storage.get(blobKey(canvas.id, entry.hash))),
-        );
-        for (const [offset, result] of results.entries()) {
-          if (result.status === "rejected") throw result.reason;
-          const path = batch[offset]?.[0];
-          if (!path || !result.value) {
-            throw new VersionHistoryError(
-              "BLOB_MISSING",
-              `version ${number} is missing the stored bytes for ${path ?? "an unknown file"}`,
-            );
-          }
-          entries[path] = new Uint8Array(result.value);
-        }
-      }
-
-      const { zipSync } = await import("fflate");
-      return { bytes: zipSync(entries), filename: `${canvas.slug}-v${number}.zip` };
+      const archive = await archiveStream(
+        deps.storage,
+        canvas.id,
+        version.manifest as Manifest,
+        (path) => new VersionHistoryError("BLOB_MISSING", `Missing bytes for ${path}`),
+        signal,
+      );
+      return { ...archive, filename: `${canvas.slug}-v${number}.zip` };
     },
 
     /**

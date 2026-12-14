@@ -1,4 +1,3 @@
-import { Buffer } from "node:buffer";
 import { accessModeOf, type Config } from "@canvas-drop/shared";
 import type { Canvas, CanvasStatus } from "@canvas-drop/shared/db";
 import { publicationState } from "@canvas-drop/shared/db";
@@ -15,7 +14,7 @@ import type { CanvasesRepository } from "../db/repositories/canvases.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import type { DeployEngine } from "../deploy/engine.js";
 import { DeployError } from "../deploy/errors.js";
-import { fromZip } from "../deploy/ingest.js";
+
 import { currentVersionView } from "../deploy/publication.js";
 import { type RateLimitStore, takeToken } from "../http/rate-limit.js";
 import { baseSecurityHeaders } from "../http/security-headers.js";
@@ -27,10 +26,11 @@ import {
   blobBodyLimit,
   coordinationBodyLimit,
   coordinationFrom,
-  deployBodyLimit,
   deployErrorResponse,
   deployResponse,
   partBodyLimit,
+  UploadRefused,
+  zipDeploy,
 } from "./deploy-common.js";
 
 export interface DeployApiDeps {
@@ -91,13 +91,11 @@ export function deployApiRoutes(deps: DeployApiDeps) {
     return c.json({ error: "rate_limited" }, 429);
   }
 
-  app.put("/:id/deploy", deployBodyLimit(deps.config.deployLimits), async (c) => {
+  app.put("/:id/deploy", async (c) => {
     const auth = await authCanvas(c);
     if ("error" in auth) return c.json({ error: "unauthorized" }, auth.error);
     const limited = deployThrottle(c, auth.id);
     if (limited) return limited;
-    const body = Buffer.from(await c.req.arrayBuffer());
-    if (body.byteLength === 0) return c.json({ code: "EMPTY_DEPLOY", message: "empty body" }, 400);
     // Deployment coordination (KTD5): the body is the raw ZIP, so the optional
     // `releaseId` / `expectedPublicationToken` ride on the query string.
     let coordination: ReturnType<typeof coordinationFrom>;
@@ -108,18 +106,31 @@ export function deployApiRoutes(deps: DeployApiDeps) {
       throw err;
     }
     // Key-authenticated deploy: attribute to the canvas owner (no user session).
-    return deployResponse(
-      c,
-      deps.engine,
-      deps.audit,
-      auth,
-      "api",
-      fromZip(body, deps.config.deployLimits.maxFileBytes),
-      auth.ownerId,
-      {
-        coordination,
-      },
-    );
+    return zipDeploy(c, deps.config.deployLimits, async (entries, signal) => {
+      const checkAccess = async () => {
+        const live = await authCanvas(c);
+        if ("error" in live || live.ownerId !== auth.ownerId)
+          throw new UploadRefused(c.json({ error: "unauthorized" }, 401));
+      };
+      await checkAccess();
+      const result = await deployResponse(
+        c,
+        deps.engine,
+        deps.audit,
+        auth,
+        "api",
+        entries,
+        auth.ownerId,
+        {
+          coordination,
+          signal,
+          authority: { kind: "key" },
+          checkAccess,
+        },
+      );
+      await checkAccess();
+      return result;
+    });
   });
 
   // --- Two-channel staging upload (plan 003) -----------------------------------

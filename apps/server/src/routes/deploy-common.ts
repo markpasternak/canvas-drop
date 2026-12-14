@@ -2,6 +2,7 @@ import type { Canvas, DeploySource } from "@canvas-drop/shared/db";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { AuditLog } from "../audit/audit-log.js";
+import { ArchiveBusy, ArchiveTooLarge, EmptyArchive, spoolUpload } from "../deploy/archive.js";
 import type { DeployCommitOptions, DeployEngine } from "../deploy/engine.js";
 import {
   conflictDetail,
@@ -10,11 +11,52 @@ import {
   type DeployLimits,
   PublicationConflictError,
 } from "../deploy/errors.js";
-import type { DeployEntry } from "../deploy/ingest.js";
+import { type DeployEntry, fromZip } from "../deploy/ingest.js";
 import type { AppEnv } from "../http/types.js";
 import { PART_BYTES } from "../upload/parts.js";
 import type { UploadService } from "../upload/service.js";
 
+/** The route reuses its ordinary authorization response if authority changes. */
+export class UploadRefused extends Error {
+  constructor(readonly response: Response) {
+    super("Upload authorization changed");
+  }
+}
+
+/** Stream ZIP bodies directly, including chunked uploads. Hono's generic
+ * request limit buffers chunked bodies, so count actual bytes here instead. */
+export async function zipDeploy(
+  c: Context<AppEnv>,
+  limits: DeployLimits,
+  apply: (files: AsyncIterable<DeployEntry>, signal: AbortSignal) => Promise<Response>,
+) {
+  const max = limits.maxCanvasBytes + DEPLOY_BODY_HEADROOM_BYTES;
+  try {
+    if (Number(c.req.header("content-length")) > max) throw new ArchiveTooLarge();
+    return await spoolUpload(c.req.raw, max, (path, signal) =>
+      apply(fromZip(path, limits.maxFileBytes, signal), signal),
+    );
+  } catch (error) {
+    if (error instanceof UploadRefused) return error.response;
+    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))
+      return c.json(
+        { code: "UPLOAD_INTERRUPTED", message: "Archive processing was interrupted." },
+        408,
+      );
+    if (error instanceof ArchiveTooLarge)
+      return c.json(
+        { code: "CANVAS_TOO_LARGE", message: "deploy body exceeds the size limit" },
+        413,
+      );
+    if (error instanceof EmptyArchive)
+      return c.json({ code: "EMPTY_DEPLOY", message: "empty body" }, 400);
+    if (error instanceof ArchiveBusy) {
+      c.header("Retry-After", "5");
+      return c.json({ code: "ARCHIVE_BUSY", message: error.message }, 503);
+    }
+    throw error;
+  }
+}
 /** Framing headroom above the canvas cap for ZIP/multipart overhead. */
 export const DEPLOY_BODY_HEADROOM_BYTES = 10 * 1024 * 1024;
 

@@ -53,6 +53,32 @@ describe("deployEngine", () => {
     return { engine, canvases, versions, drafts, storage, canvas: cv, ownerId: owner.id };
   }
 
+  it("cancels a ZIP during the final storage flush before making it ready", async () => {
+    const { engine, canvases, versions, canvas, storage, ownerId } = await setup();
+    await engine.deploy(canvas, "paste", folder({ "index.html": "old" }), ownerId);
+    const before = await canvases.findById(canvas.id);
+    const stop = new AbortController();
+    const put = storage.put.bind(storage);
+    storage.put = async (key, bytes) => {
+      await put(key, bytes);
+      stop.abort();
+    };
+    await expect(
+      engine.deploy(canvas, "zip", folder({ "index.html": "new" }), ownerId, {
+        signal: stop.signal,
+      }),
+    ).rejects.toThrow();
+    expect((await canvases.findById(canvas.id))?.currentVersionId).toBe(before?.currentVersionId);
+    expect(await versions.listByCanvas(canvas.id)).toHaveLength(1);
+  });
+
+  it("flags a credential split across digest windows", async () => {
+    const { engine, canvas, ownerId } = await setup();
+    const text = `${" ".repeat(2 * 1024 * 1024 - 10)}cd_${"a".repeat(43)}`;
+    const result = await engine.deploy(canvas, "zip", folder({ "index.html": text }), ownerId);
+    expect(result.warnings.join(" ")).toContain("API key");
+  });
+
   // --- ATOMICITY FIRST (execution note) ---
   it("a storage failure mid-deploy leaves current_version_id unchanged and no ready version", async () => {
     const { engine, canvases, versions, canvas, ownerId } = await setup(memStorage(2)); // fail on 2nd put

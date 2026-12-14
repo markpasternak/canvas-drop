@@ -65,6 +65,7 @@ import type { UsageEventsRepository } from "../db/repositories/usage-events.js";
 import type { UsersRepository } from "../db/repositories/users.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { isUniqueViolation, SLUG_UNIQUE } from "../db/unique-violation.js";
+import { ArchiveBusy } from "../deploy/archive.js";
 import type { DeployEngine } from "../deploy/engine.js";
 import { DeployError, resumableLimit } from "../deploy/errors.js";
 import { fromFilesArray, fromZip } from "../deploy/ingest.js";
@@ -772,14 +773,18 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
           // Buffer.from(..,"base64") never throws — it drops invalid chars — so a bad
           // string just yields fewer/zero bytes; the empty guard and the downstream
           // DeployError (caught below) cover malformed input.
+          const maxZip = deps.config.deployLimits.maxCanvasBytes + 10 * 1024 * 1024;
+          if ((zipBase64 as string).length > 4 * Math.ceil(maxZip / 3))
+            return fail("CANVAS_TOO_LARGE: archive exceeds deploy limit");
           const buffer = Buffer.from(zipBase64 as string, "base64");
+          if (buffer.length > maxZip) return fail("CANVAS_TOO_LARGE: archive exceeds deploy limit");
           if (buffer.byteLength === 0) return fail("empty deploy");
           result = await deps.engine.deploy(
             cv,
             "api",
             fromZip(buffer, deps.config.deployLimits.maxFileBytes),
             caller.userId,
-            commit,
+            { ...commit, authority: { kind: "editor", actor: caller.userId, scope: pinScope } },
           );
         }
         // An already_current result created and activated nothing (R3 / KTD7): no audit event.
@@ -793,6 +798,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
         }
         return ok(result);
       } catch (e) {
+        if (e instanceof ArchiveBusy) return fail(`ARCHIVE_BUSY: ${e.message}`);
         // A DeployError carries a stable .code → surface it; anything else is a real
         // bug/infra fault and must propagate (not be flattened into a vague user error).
         return failDeploy(e);

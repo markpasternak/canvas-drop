@@ -28,6 +28,7 @@ import { loadManagementGrant } from "../canvas/role.js";
 import { VersionHistoryError } from "../canvas/version-history.js";
 import type { AllowedEmailsRepository } from "../db/repositories/allowed-emails.js";
 import type { OauthRepository } from "../db/repositories/oauth.js";
+import { ArchiveBusy } from "../deploy/archive.js";
 import { errorResponse, wantsHtmlError } from "../http/error-pages.js";
 import { HOUR_MS, type RateLimitStore, takeToken } from "../http/rate-limit.js";
 import { smallFormLimit } from "../http/small-form.js";
@@ -237,18 +238,24 @@ export function mcpRoutes(deps: McpRoutesDeps): Hono<AppEnv> {
       return c.json({ error: "invalid_version" }, 400);
     }
     try {
-      const archive = await deps.versionHistory.archive(canvas, number);
-      return new Response(archive.bytes, {
+      const archive = await deps.versionHistory.archive(canvas, number, c.req.raw.signal);
+      const head = c.req.method === "HEAD";
+      if (head) await archive.body.cancel();
+      return new Response(head ? null : archive.body, {
         status: 200,
         headers: {
           "Content-Type": "application/zip",
           "Content-Disposition": `attachment; filename="${archive.filename}"`,
-          "Content-Length": String(archive.bytes.byteLength),
+          "Content-Length": String(archive.size),
           "Cache-Control": "private, no-store",
           "Referrer-Policy": "no-referrer",
         },
       });
     } catch (err) {
+      if (err instanceof ArchiveBusy) {
+        c.header("Retry-After", "5");
+        return c.json({ code: "ARCHIVE_BUSY", message: err.message }, 503);
+      }
       if (err instanceof VersionHistoryError) {
         if (err.code === "VERSION_NOT_FOUND") {
           return c.json({ code: "NOT_FOUND", message: err.message }, 404);
