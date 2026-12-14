@@ -1,4 +1,5 @@
 import { checkLocalReferences } from "../../../../packages/shared/src/canvas/check-local-references.js";
+import { prepareFile } from "./prepare-file.js";
 
 export { checkLocalReferences };
 
@@ -6,7 +7,6 @@ import { standaloneCandidate } from "../../../../packages/shared/src/canvas/draf
 import {
   archivePath,
   formatMb,
-  readUploadArchive,
   type UploadLimits,
   uploadArchiveMaxBytes,
 } from "./canvas-archive.js";
@@ -42,7 +42,11 @@ export function checkPaths(entries: ImportFile[], limits: UploadLimits) {
   return files;
 }
 
-export async function expandUpload(upload: SelectedUpload, limits: UploadLimits) {
+export async function expandUpload(
+  upload: SelectedUpload,
+  limits: UploadLimits,
+  signal = new AbortController().signal,
+) {
   const first = upload.files[0];
   if (upload.kind === "zip" && first) {
     if (first.size > uploadArchiveMaxBytes(limits))
@@ -53,11 +57,8 @@ export async function expandUpload(upload: SelectedUpload, limits: UploadLimits)
           formatMb(limits.maxCanvasBytes) +
           " of expanded canvas files.",
       );
-    const entries = readUploadArchive(new Uint8Array(await first.arrayBuffer()), limits);
-    return checkPaths(
-      entries.map(({ path, bytes }) => ({ path, body: new Blob([bytes]) })),
-      limits,
-    );
+    const files = await prepareFile({ kind: "zip", file: first, limits }, signal);
+    return checkPaths(files, limits);
   }
   return checkPaths(
     upload.files.map((body, i) => ({ path: upload.paths[i] ?? body.name, body })),

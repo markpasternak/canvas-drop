@@ -64,6 +64,12 @@ export function TransferStatus({
             {progress.count
               ? ` · ${progress.count}${progress.count === 1 ? " file" : " files"}`
               : ""}
+            {progress.retryAt && (
+              <span role="status">
+                {" "}
+                · Upload resumes at {new Date(progress.retryAt).toLocaleTimeString()}
+              </span>
+            )}
             {progress.reused ? ` · ${formatBytes(progress.reused)} resumed` : ""}
           </p>
         </div>

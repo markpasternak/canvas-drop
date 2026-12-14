@@ -159,8 +159,12 @@ const res = await fetch(canvasdrop.files.url(id), { credentials: "include" });
 const blob = await res.blob();
 ```
 
-Content responses use `Cache-Control: private, no-store`. A URL is not an access
-grant: the same file visibility rule is checked on each request. A content URL
+Content is streamed with `Cache-Control: private, no-store, no-transform`.
+Use `HEAD` to check the length and ETag, then send one `Range` such as
+`bytes=0-65535` for part of a file. A successful range returns `206` with
+`Content-Range`. An out-of-bounds offset returns `416`. To resume, send
+the previous ETag in `If-Range` and handle a full `200` if it differs.
+The same visibility rule applies to every request. A content URL
 for an id that does not exist or a private file hidden from you returns `404` with
 `{ "code": "NOT_FOUND" }`.
 

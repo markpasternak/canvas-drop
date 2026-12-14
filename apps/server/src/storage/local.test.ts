@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -42,6 +42,24 @@ describe("LocalDriver", () => {
     await expect(d.probeHashes("canvases/a/blobs/", ["../file"])).rejects.toMatchObject({
       code: "invalid_key",
     });
+  });
+
+  it("promotes a verified local blob without copying or aliasing later writes", async () => {
+    const d = new LocalDriver(dir);
+    const hash = "a".repeat(64),
+      staged = `draft-imports/a/${hash}`,
+      live = `canvases/a/blobs/${hash}`;
+    const bytes = new Uint8Array([5, 6]);
+    await d.put(staged, bytes);
+    await Promise.all([d.copy(staged, live), d.copy(staged, live)]);
+    const inode = (key: string) => stat(join(dir, key)).then((value) => value.ino);
+    expect(await inode(live)).toBe(await inode(staged));
+    expect(await d.list("", { includePendingWrites: true })).toEqual([live, staged]);
+    await d.copy(staged, `canvases/b/blobs/${hash}`);
+    expect(await inode(`canvases/b/blobs/${hash}`)).not.toBe(await inode(live));
+    await d.put(staged, new Uint8Array([42]));
+    await d.delete(staged);
+    expect([...((await d.get(live)) ?? [])]).toEqual([...bytes]);
   });
 
   it("never exposes a truncated staged file while another session commits the same bytes", async () => {

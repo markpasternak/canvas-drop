@@ -79,7 +79,12 @@ local check can flag missing references in HTML and CSS. It does not execute
 your build, download dependencies or prove that dynamic URLs will work.
 
 On HTTPS or localhost, Canvas Drop checks large files in small slices and uploads
-them in 8 MiB parts. It retries interrupted parts up to twice. After you reselect
+them in 8 MiB parts. Supported browsers prepare large file hashes and extract
+ZIP selections in a worker. Transfers start with one part and grow to at most
+three concurrent requests. Data Saver and slow connections keep a single
+request in flight when the browser reports those hints. If the server is busy,
+the uploader shows when it will retry and backs off to one part. It retries
+only missing parts on transient failures, up to twice. After you reselect
 the same recording it checks the file and skips the parts still on the server.
 Each accepted part keeps the transfer open for another 15 minutes. Small files
 travel in batches. The counter

@@ -3,6 +3,7 @@ import type { Dirent } from "node:fs";
 import {
   access,
   copyFile,
+  link,
   lstat,
   mkdir,
   open,
@@ -40,13 +41,19 @@ export class LocalDriver implements StorageDriver {
 
   // Duplicate batches and commit copies may race on the same content hash.
   // Never expose a truncating write or copy to another reader.
-  private async replace(target: string, write: (temporary: string) => Promise<void>) {
+  private async replace(
+    target: string,
+    write: (temporary: string) => Promise<void>,
+    linked = false,
+  ) {
     const dir = dirname(target);
     await mkdir(dir, { recursive: true });
     const temporary = join(dir, `.canvas-write-${randomUUID()}`);
     try {
       await write(temporary);
       await rename(temporary, target);
+      // POSIX rename is a successful no-op for names of the same inode.
+      if (linked) await rm(temporary, { force: true });
     } catch (error) {
       await rm(temporary, { force: true });
       throw error;
@@ -66,7 +73,31 @@ export class LocalDriver implements StorageDriver {
     const src = this.pathFor(srcKey);
     const dst = this.pathFor(dstKey);
     try {
-      await this.replace(dst, (temp) => copyFile(src, temp));
+      const match = /^draft-imports\/([a-zA-Z0-9_-]+)\/([a-f0-9]{64})$/.exec(srcKey);
+      // Only verified immutable bytes of exactly the same canvas and digest.
+      // All LocalDriver writes use atomic replacement. Neither unlink nor a
+      // racing new staging write can change the bytes behind the live name.
+      if (match && dstKey === `canvases/${match[1]}/blobs/${match[2]}`) {
+        await this.replace(
+          dst,
+          async (temp) => {
+            if (!(await lstat(src)).isFile())
+              throw new StorageError("Invalid staged file", "invalid_read");
+            try {
+              await link(src, temp);
+            } catch (error) {
+              if (
+                !["EXDEV", "EMLINK", "ENOTSUP", "EOPNOTSUPP", "EPERM", "ENOSYS", "EACCES"].includes(
+                  (error as NodeJS.ErrnoException).code ?? "",
+                )
+              )
+                throw error;
+              await copyFile(src, temp);
+            }
+          },
+          true,
+        );
+      } else await this.replace(dst, (temp) => copyFile(src, temp));
     } catch (err) {
       if (isNotFound(err)) {
         throw new StorageError(`source key does not exist: ${srcKey}`, "not_found");

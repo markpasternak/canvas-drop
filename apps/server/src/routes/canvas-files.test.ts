@@ -1,7 +1,7 @@
 import { type Config, loadConfig } from "@canvas-drop/shared";
 import { Hono } from "hono";
 import { pino } from "pino";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeProvider } from "../ai/testing.js";
 import { type AuditLog, createAuditLog } from "../audit/audit-log.js";
 import { filesService, MAX_CANVAS_BYTES } from "../canvas/files-service.js";
@@ -102,6 +102,44 @@ describe("canvas Files routes", () => {
     expect(
       (await usageEventsRepository(client).countByType(canvasId, null)).file_op,
     ).toBeGreaterThan(0);
+  });
+
+  it("streams only authorized bytes and never opens data for HEAD or rejected ranges", async () => {
+    client = await makeTestDb("sqlite");
+    const { ownerId } = await setup(client);
+    const storage = memStorage();
+    const app = buildApi(client, ownerId, storage);
+    const up = await app.request("/v1/c/app/files", upload("clip.mp4", "video/mp4", "0123456789"));
+    const { id } = (await up.json()) as { id: string };
+    const url = `/v1/c/app/files/${id}/content`;
+    const read = vi.spyOn(storage, "get"),
+      stream = vi.spyOn(storage, "openStream");
+    const head = await app.request(url, { method: "HEAD" });
+    expect(head.headers.get("Content-Length")).toBe("10");
+    expect(head.headers.get("Accept-Ranges")).toBe("bytes");
+    expect(await head.text()).toBe("");
+    const fetchRange = (range: string, tag?: string) =>
+      app.request(url, { headers: { Range: range, ...(tag ? { "If-Range": tag } : {}) } });
+    const bad = await fetchRange("bytes=10-");
+    expect(bad.status).toBe(416);
+    expect(bad.headers.get("content-range")).toBe("bytes */10");
+    expect(stream).not.toHaveBeenCalled();
+    const part = await fetchRange("bytes=2-4");
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe("bytes 2-4/10");
+    expect(part.headers.get("content-length")).toBe("3");
+    expect(part.headers.get("cache-control")).toContain("private, no-store");
+    expect(part.headers.get("content-disposition")).toMatch(/^attachment/);
+    expect(part.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await part.text()).toBe("234");
+    expect(await (await fetchRange("bytes=-2", head.headers.get("etag") ?? "missing")).text()).toBe(
+      "89",
+    );
+    expect(await (await fetchRange("bytes=-2", '"stale"')).text()).toBe("0123456789");
+    await app.request(`/v1/c/app/files/${id}`, { method: "DELETE" });
+    expect((await fetchRange("bytes=0-1")).status).toBe(404);
+    expect(stream).toHaveBeenCalledTimes(3);
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("content of a safe raster is inline; nosniff present", async () => {

@@ -265,7 +265,7 @@ export function useDeploy(
             return publishProject(id, files, uploadOptions(controls), me.id);
           });
         case "zip":
-          return api.deployZip(id, await input.file.arrayBuffer(), onProgress);
+          return api.deployZip(id, input.file, onProgress);
       }
     },
     onSuccess: () => {

@@ -513,21 +513,32 @@ export function uploadService(deps: UploadServiceDeps) {
       // unreferenced blobs, never a partial draft. Existing hashes need the
       // same physical length check as a newly staged object.
       const distinct = new Map(Object.values(manifest).map((f) => [f.hash, f.size]));
-      for (const [hash, size] of distinct) {
-        if (size > resumableLimit(deps.config.deployLimits))
-          throw new DeployError("FILE_TOO_LARGE", "File exceeds the current limit.");
-        const destination = blobKey(id, hash);
-        const existing = await deps.storage.size(destination);
-        const source = importPrefix(id) + hash;
-        const stored = existing ?? (await deps.storage.size(source));
-        if (stored === null)
-          throw new DeployError(
-            "UPLOAD_MISSING_BLOB",
-            "Inspect the import and resend missing bytes.",
-          );
-        if (stored !== size)
-          throw new DeployError("BLOB_HASH_MISMATCH", "Stored file size differs from manifest.");
-        if (existing === null) await deps.storage.copy(source, destination);
+      const objects = Array.from(distinct);
+      for (let offset = 0; offset < objects.length; offset += 8) {
+        const results = await Promise.allSettled(
+          objects.slice(offset, offset + 8).map(async ([hash, size]) => {
+            if (size > resumableLimit(deps.config.deployLimits))
+              throw new DeployError("FILE_TOO_LARGE", "File exceeds the current limit.");
+            const destination = blobKey(id, hash);
+            const existing = await deps.storage.size(destination);
+            const source = importPrefix(id) + hash;
+            const stored = existing ?? (await deps.storage.size(source));
+            if (stored === null)
+              throw new DeployError(
+                "UPLOAD_MISSING_BLOB",
+                "Inspect the import and resend missing bytes.",
+              );
+            if (stored !== size)
+              throw new DeployError(
+                "BLOB_HASH_MISMATCH",
+                "Stored file size differs from manifest.",
+              );
+            if (existing === null) await deps.storage.copy(source, destination);
+          }),
+        );
+        // No copy can outlive the finalize lease, even when a sibling fails.
+        const failed = results.find((result) => result.status === "rejected");
+        if (failed) throw failed.reason;
       }
       const fresh = await requireMutableActor(id, actorId);
       await requireStageable(draftKey(uploadId), actorId, id);

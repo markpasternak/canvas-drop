@@ -86,3 +86,28 @@ In three quiet local runs, exporting 32 MiB of random MP4-shaped data took
 maximum gap between 10 ms timer callbacks was 12 ms. Concurrent 1 KiB range
 reads completed during export. Verify extracted SHA-256 separately from the
 timer. Results depend on disk, CPU and competing work.
+
+## Large transfers and Files
+
+A wave waits for its siblings to settle. Count only server-confirmed parts.
+On a permanent failure, keep any confirmed siblings for resume and skip all
+retries. On a transient error wait for the longest requested delay. Retry
+only failed indices, one at a time. Never parallelize assembly or publication.
+When progress drops substantially, try a smaller wave. The scheduler respects
+reported data saving, constrained networks and low device memory.
+
+The browser proof used Chromium at 390 by 844 with a signed-in transfer
+handoff, local storage and an H.264 sample padded to 10, 100 and 500 MiB
+using an MP4 free box. All three SHA-256 digests matched after publication.
+The transfer used 2, 13 and 63 parts respectively, with at most three in
+flight. Playback started and seeking to 3.25 s succeeded. These loopback
+fixtures exercise byte integrity, cancellation paths and media handling.
+They do not measure upload bandwidth over a cellular connection.
+
+On local storage promote only matching staged and final immutable digests
+within one canvas. Hard links rely on every write using atomic replacement.
+If both paths already point to one inode, POSIX rename can leave both
+names in place. Explicitly remove the temporary link. Keep copy as the
+fallback for unsupported filesystems. Files uploads have independent
+identities. Check their runtime permissions on every new range and keep
+their existing attachment and MIME safety rules.

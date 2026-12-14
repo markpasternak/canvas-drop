@@ -1,5 +1,7 @@
 import { ApiError, api, type DraftView, type StageAction } from "./api.js";
+import { prepareFile } from "./prepare-file.js";
 import type { ImportFile } from "./project-inspection.js";
+import { uploadParts } from "./upload-parts.js";
 
 export interface ImportMarker {
   id: string;
@@ -13,6 +15,7 @@ export interface ImportProgress {
   total: number;
   path?: string;
   reused?: number;
+  retryAt?: number;
 }
 const key = (actor: string) => `canvas-drop:import:${actor}`;
 
@@ -69,22 +72,16 @@ export async function inspectFiles(files: ImportFile[], signal: AbortSignal, upd
     signal.throwIfAborted();
     let digest: string;
     if (body.size > BATCH_BYTES) {
-      const { sha256 } = await import("@noble/hashes/sha2.js");
-      const sum = sha256.create();
-      for (let pos = 0; pos < body.size; pos += BATCH_BYTES) {
-        signal.throwIfAborted();
-        const chunk = new Uint8Array(await body.slice(pos, pos + BATCH_BYTES).arrayBuffer());
-        signal.throwIfAborted();
-        sum.update(chunk);
+      const count = entries.length;
+      digest = await prepareFile({ kind: "hash", file: body }, signal, (n) =>
         update?.({
           phase: "Checking",
           path,
           total,
-          count: entries.length,
-          bytes: bytes + pos + chunk.length,
-        });
-      }
-      digest = Array.from(sum.digest(), (b) => b.toString(16).padStart(2, "0")).join("");
+          count,
+          bytes: bytes + n,
+        }),
+      );
     } else digest = await hash(await body.arrayBuffer());
     bytes += body.size;
     entries.push({ path, hash: digest, size: body.size, body });
@@ -106,33 +103,6 @@ interface Options {
   run: Run;
   // Undefined for legacy instances. A lower raw file cap still requires parts.
   partThreshold?: number;
-}
-
-// Only retry idempotent numbered writes. An ambiguous publication or commit
-// needs reconciliation, never an unconditional replay.
-async function sendPart(
-  send: () => Promise<{ acceptedIndex: number }>,
-  index: number,
-  signal: AbortSignal,
-) {
-  for (let attempt = 0; ; attempt++) {
-    signal.throwIfAborted();
-    try {
-      const answer = await send();
-      if (answer.acceptedIndex !== index)
-        throw new Error("Missing part confirmation. Retry to recheck the file.");
-      return;
-    } catch (error) {
-      signal.throwIfAborted();
-      if (
-        attempt >= 2 ||
-        !(error instanceof ApiError) ||
-        !(error.code === "network_error" || (error.status ?? 0) >= 500)
-      )
-        throw error;
-      await new Promise((resolve) => setTimeout(resolve, 300 * 2 ** attempt));
-    }
-  }
 }
 
 export async function transferProject(
@@ -244,7 +214,7 @@ export async function stageMissing(
   const missing = new Set(missingHashes);
   const total = manifest.reduce((sum, f) => sum + f.size, 0);
   let reused = 0;
-  const show = (phase: ImportProgress["phase"], partial = 0, path?: string) => {
+  const show = (phase: ImportProgress["phase"], partial = 0, path?: string, retryAt?: number) => {
     const done = manifest.filter((f) => !missing.has(f.hash));
     opts.update({
       phase,
@@ -252,6 +222,7 @@ export async function stageMissing(
       count: done.length,
       bytes: done.reduce((sum, f) => sum + f.size, partial),
       ...(path ? { path } : {}),
+      ...(retryAt ? { retryAt } : {}),
       ...(reused ? { reused } : {}),
     });
   };
@@ -275,24 +246,37 @@ export async function stageMissing(
     if (opts.partThreshold !== undefined && body.size > opts.partThreshold) {
       await flush();
       const { partBytes, received } = await control({ action: "parts", uploadId, hash });
-      if (!partBytes || partBytes < 1 || !received) throw new Error("Cannot check received parts.");
+      if (
+        !partBytes ||
+        !Number.isSafeInteger(partBytes) ||
+        partBytes < 1 ||
+        Math.ceil(body.size / partBytes) > 10000 ||
+        !received ||
+        received.some((i) => !Number.isSafeInteger(i) || i < 0 || i * partBytes >= body.size)
+      )
+        throw new Error("Cannot check received parts.");
       const known = new Set(received);
       const slice = (index: number) => body.slice(index * partBytes, (index + 1) * partBytes);
       let confirmed = 0;
       for (const index of known) confirmed += slice(index).size;
       reused += confirmed;
       show("Uploading", confirmed, path);
-      for (let i = 0; i * partBytes < body.size; i++) {
-        if (known.has(i)) continue;
-        const part = slice(i);
-        await sendPart(
-          () => run(() => api.uploadPart(id, channel, uploadId, hash, i, part, signal)),
-          i,
-          signal,
-        );
-        confirmed += part.size;
-        show("Uploading", confirmed, path);
-      }
+      const pending = Array.from({ length: Math.ceil(body.size / partBytes) }, (_, i) => i).filter(
+        (i) => !known.has(i),
+      );
+      await uploadParts(
+        pending,
+        signal,
+        (index) => api.uploadPart(id, channel, uploadId, hash, index, slice(index), signal),
+        (index) => {
+          confirmed += slice(index).size;
+          show("Uploading", confirmed, path);
+        },
+        {
+          size: (index) => slice(index).size,
+          waiting: (until) => show("Uploading", confirmed, path, until),
+        },
+      );
       signal.throwIfAborted();
       await control({ action: "assemble", uploadId, hash });
       missing.delete(hash);

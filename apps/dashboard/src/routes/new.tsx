@@ -172,9 +172,10 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
   const [diagnostics, setDiagnostics] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
+    const preparation = new AbortController();
     setAllFiles(null);
     if (upload)
-      void expandUpload(upload, uploadLimits).then(
+      void expandUpload(upload, uploadLimits, preparation.signal).then(
         (files) => {
           if (active) setAllFiles(files);
         },
@@ -184,6 +185,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
       );
     return () => {
       active = false;
+      preparation.abort();
     };
   }, [uploadLimits, upload]);
   const project = useMemo(
@@ -902,6 +904,12 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
             {transfer.count} of {pendingRef.current?.files.length ?? project?.files.length ?? 0}{" "}
             files {transfer.phase === "Checking" ? "checked" : "confirmed"} ·{" "}
             {formatBytes(transfer.bytes)} of {formatBytes(transfer.total)}
+            {transfer.retryAt && (
+              <span role="status">
+                {" "}
+                · Upload resumes at {new Date(transfer.retryAt).toLocaleTimeString()}
+              </span>
+            )}
             {transfer.reused ? ` · ${formatBytes(transfer.reused)} resumed` : ""}
           </p>
           {busy && !resumeTime && transfer.phase !== "Finishing" && (

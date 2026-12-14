@@ -84,7 +84,7 @@ function Destination({ id, reference }: { id: string; reference: string }) {
             `Choose a file matching ${details.path} or ask for a link with the correct extension. Uploads keep their original format.`,
           );
         const entries = site
-          ? await expandUpload({ kind: "zip", files: [file], paths: [file.name] }, limits)
+          ? await expandUpload({ kind: "zip", files: [file], paths: [file.name] }, limits, signal)
           : checkPaths([{ path: details.path, body: file }], { ...limits, maxFileBytes: max });
         const options = uploadOptions({
           signal,
