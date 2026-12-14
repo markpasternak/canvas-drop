@@ -232,3 +232,30 @@ to reclaim abandoned staging and expired sessions. Dry runs leave staging alone.
 A commit in progress defers permanent cleanup. A later maintenance pass can
 retry it. The restored backup verifier checks the hashes of both staged and
 permanent content-addressed objects.
+
+## Isolated capacity test
+
+Run the **Isolated performance** workflow manually, or run the command below
+from the repository root after installing the locked dependencies. The CI job
+runs inside a two-CPU, 4 GiB Linux container with the checkout mounted read-only
+and networking limited to loopback. A local run uses the resources of the host.
+
+```sh
+(cd apps/server && node --import tsx scripts/benchmark-capacity.mjs)
+```
+
+The test creates a temporary local store and SQLite database. It signs in
+150 synthetic sessions and joins six rooms of 25, staying within the canvas
+connection cap. Over 30 seconds it schedules 50 HTTP requests per second
+(HTML, conditional reads, ranges, identity and KV), a broadcast in each
+room each second, a paste and a 10 MiB ZIP deployment. It checks every
+delivery, range bytes and both published pages. The latency clock starts
+at the scheduled dispatch time so a stalled event loop cannot hide latency.
+The script exits nonzero on errors, missed throughput or a failed timing
+target. Inspect the reported p95, schedule lag, RSS and event loop delay.
+
+This is a short test of a single process including the load generator.
+It omits TLS, the external identity provider, screenshot workers, the
+minute heartbeat and long-running maintenance. Use a separate test host
+for longer soaks, cold clients or regional network measurements. Never
+point a load generator at a live instance.

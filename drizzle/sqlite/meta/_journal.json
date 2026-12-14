@@ -365,6 +365,13 @@
       "when": 1797151793666,
       "tag": "0051_chat_transfer",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 1797234394661,
+      "tag": "0052_audit_activity",
+      "breakpoints": true
     }
   ]
 }

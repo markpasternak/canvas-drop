@@ -67,6 +67,7 @@ export interface AppVariables {
   /** Static-only access (public_link rung, U3) — set by canvasAccess; the serve
    *  layer serves files but every primitive is refused (R17, enforced in U9/U11). */
   staticOnly?: boolean;
+  verifiedPasswordVersion?: number;
   /** Effective public-link switch and owner capability for this request. */
   publicLinkEnabled?: boolean;
   /** Resolved request role (set by the app's role middleware, U11/U19). */

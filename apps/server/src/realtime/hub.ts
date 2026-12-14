@@ -8,6 +8,7 @@ import {
   rightAllows,
 } from "@canvas-drop/shared";
 import type { Canvas } from "@canvas-drop/shared/db";
+import { isEmailDomainAllowed } from "../auth/identity-mapping.js";
 import {
   decideCanvasAccess,
   memberPrincipal,
@@ -15,7 +16,7 @@ import {
 } from "../canvas/authorization.js";
 import { assertCapability } from "../canvas/capability-guard.js";
 import { resolveManagementRole } from "../canvas/role.js";
-import type { EditorScope } from "../db/repositories/canvases.js";
+import type { CanvasesRepository, EditorScope } from "../db/repositories/canvases.js";
 import type { Principal } from "../http/types.js";
 import type { Logger } from "../log/logger.js";
 
@@ -71,6 +72,8 @@ export interface ConnUser {
   /** The full principal (U9) so live re-auth re-decides guests/anonymous correctly,
    *  not as a member. Defaults to a member principal for callers that omit it. */
   principal?: Principal;
+  /** Set only after the middleware verified a password grant for this connection. */
+  verifiedPasswordVersion?: number;
 }
 
 export interface Conn {
@@ -92,6 +95,12 @@ export interface HubDeps {
   log?: Logger;
   /** Re-fetch the canvas for live re-authorization. */
   resolveCanvas(canvasId: string): Promise<Canvas | null>;
+  /** A batch loader and the ordinary live sign-in check must be wired together.
+   * Legacy guests still use the per-principal path. */
+  members?: {
+    load: CanvasesRepository["realtimeMembers"];
+    individuallyAllowed: (emails: string[]) => Promise<Set<string>>;
+  };
   /** Optional liveness check — false drops the socket (blocked / deleted user). */
   isUserActive?(userId: string): Promise<boolean>;
   /** People-list membership for live re-auth, consulted at EVERY rung (U3/U9; restricted
@@ -158,13 +167,19 @@ export function createHub(deps: HubDeps) {
    * HTTP and MCP gates use (KTD1). Fail-closed: a resolver error reads as `none`, so a
    * transient DB error drops the socket rather than leaving a stale editor grant alive.
    */
-  async function roleOf(canvas: Canvas, conn: Conn): Promise<"owner" | "editor" | "none"> {
+  async function roleOf(
+    canvas: Canvas,
+    conn: Conn,
+    editor?: boolean,
+  ): Promise<"owner" | "editor" | "none"> {
     if (conn.user.principal && conn.user.principal.kind !== "member") return "none";
     try {
       return await resolveManagementRole(
         canvas,
         memberPrincipal(conn.user, conn.user.orgIds),
-        roleDeps,
+        editor === undefined
+          ? roleDeps
+          : { ...roleDeps, canvases: { isEffectiveEditor: async () => editor } },
       );
     } catch (err) {
       deps.log?.error(
@@ -344,6 +359,191 @@ export function createHub(deps: HubDeps) {
     if (set.size === 0) byCanvas.delete(conn.canvasId);
   }
 
+  const sweeps = new Map<string, Promise<void>>();
+  async function sweep(canvasId: string, only?: Conn): Promise<void> {
+    const live = only ? [only] : [...(byCanvas.get(canvasId) ?? [])];
+    if (live.length === 0) return;
+    // Fail closed: if the canvas lookup errors, drop every live socket rather than
+    // abandoning the sweep and leaving stale grants alive.
+    let canvas: Canvas | null;
+    try {
+      canvas = await deps.resolveCanvas(canvasId);
+    } catch {
+      for (const conn of live) dropConn(conn, CLOSE_UNAUTHORIZED, "revalidation_error");
+      return;
+    }
+    const memberIds = [
+      ...new Set(
+        live
+          .filter((c) => !c.closed && (!c.user.principal || c.user.principal.kind === "member"))
+          .map((c) => c.user.id),
+      ),
+    ];
+    let batch: Awaited<ReturnType<CanvasesRepository["realtimeMembers"]>> | undefined;
+    const source = deps.members;
+    let policy: RuntimePolicy | undefined;
+    try {
+      if (canvas) {
+        policy = parseRuntimePolicy(canvas.runtimePolicy);
+        if (source && memberIds.length) {
+          batch = await source.load(canvasId, memberIds, !!deps.config.org.name);
+          const external = [...batch].filter(
+            ([, m]) => !isEmailDomainAllowed(m.email, deps.config),
+          );
+          if (external.length) {
+            const allowed = await source.individuallyAllowed(external.map(([, m]) => m.email));
+            for (const [id, m] of external) if (!allowed.has(m.email)) batch.delete(id);
+          }
+        }
+      }
+    } catch (err) {
+      deps.log?.error({ err, canvasId }, "realtime: membership or policy lookup failed");
+      for (const conn of live) dropConn(conn, CLOSE_UNAUTHORIZED, "revalidation_error");
+      return;
+    }
+    const now = Date.now();
+    for (const conn of live) {
+      if (conn.closed) continue;
+      if (!canvas) {
+        dropConn(conn, CLOSE_UNAUTHORIZED, "canvas gone");
+        continue;
+      }
+      const member = !conn.user.principal || conn.user.principal.kind === "member";
+      const fresh = member ? batch?.get(conn.user.id) : undefined;
+      if (
+        member &&
+        batch &&
+        (!fresh ||
+          (conn.user.email && fresh.email !== conn.user.email) ||
+          (conn.user.principal?.kind === "member" && conn.user.principal.id !== conn.user.id))
+      ) {
+        dropConn(conn, CLOSE_UNAUTHORIZED, "user inactive");
+        continue;
+      }
+      // The org set is LIVE per sweep (review #5), like HTTP/MCP per request.
+      if (fresh) {
+        conn.user.orgIds = new Set(fresh.orgIds);
+        if (conn.user.principal?.kind === "member") conn.user.principal.orgIds = conn.user.orgIds;
+      } else if (!(await refreshOrgIds(conn))) {
+        dropConn(conn, CLOSE_UNAUTHORIZED, "revalidation_error");
+        continue;
+      }
+      // Re-decide against the socket's actual principal (member or guest, U9) so a
+      // guest isn't mistaken for a member.
+      const principal: Principal = conn.user.principal ?? {
+        kind: "member",
+        id: conn.user.id,
+        isAdmin: conn.user.isAdmin,
+        orgIds: conn.user.orgIds,
+      };
+      // The people-and-teams list applies at EVERY rung (restricted access model): the
+      // same two lookups `resolveAccessContext` runs for an HTTP request, so the socket
+      // verdict can't drift from the request verdict — a direct grant for a member (by
+      // id) or this canvas's OWN guest (by email), and team membership for a member.
+      const canBeListed =
+        principal.kind === "member" ||
+        (principal.kind === "guest" && principal.canvasId === canvas.id);
+      let isAllowed = fresh?.listed ?? false;
+      if (!fresh && canBeListed && deps.isPrincipalAllowed) {
+        try {
+          isAllowed = await deps.isPrincipalAllowed(canvas.id, principalLookupKey(principal));
+        } catch (err) {
+          // A failed lookup reads as "not on the list" — the strictest value for a list
+          // that only ever WIDENS access — so the rung alone decides, exactly as before the
+          // lookups ran at every rung: a restricted canvas drops the socket, a wide rung
+          // keeps the member it admits anyway. Never abort the rest of the sweep.
+          deps.log?.error(
+            { err, canvasId, userId: conn.user.id },
+            "realtime: isPrincipalAllowed error — treating as no list match",
+          );
+          isAllowed = false;
+        }
+      }
+      let teamMatch = fresh?.team ?? false;
+      if (!fresh && deps.teamMatch && principal.kind === "member") {
+        try {
+          teamMatch = await deps.teamMatch(canvas.id, principal.id, principal.orgIds);
+        } catch (err) {
+          // Same as the allowlist guard above: no match, the rung decides.
+          deps.log?.error(
+            { err, canvasId, userId: conn.user.id },
+            "realtime: teamMatch error — treating as no team match",
+          );
+          teamMatch = false;
+        }
+      }
+      // Editors stay connected at any rung (editor-roles plan, KD6/R22) — resolved
+      // through the shared role resolver; a demoted editor needs a remaining viewer grant.
+      const role = await roleOf(canvas, conn, fresh?.editor);
+      conn.runtimeRole = role === "none" ? "viewer" : role;
+      conn.runtimePolicy = policy;
+      for (const channel of [...conn.channels]) {
+        if (!channelAllows(conn, channel, "subscribe")) {
+          doUnsubscribe(conn, channel);
+          send(conn, {
+            type: "error",
+            code: "PERMISSION_DENIED",
+            channel,
+            message: "Channel subscription revoked",
+          });
+        }
+      }
+      const editorMatch = role === "editor";
+      const decision = decideCanvasAccess(canvas, principal, now, {
+        isAllowed,
+        teamMatch,
+        editorMatch,
+        tenancyActive: !!deps.config.org.name,
+      });
+      if (decision.action === "deny") {
+        dropConn(conn, CLOSE_UNAUTHORIZED, decision.reason);
+        continue;
+      }
+      // A public_link canvas is static-only for every non-owner (members and
+      // guests): no realtime. The decision allows the slug (files serve) but
+      // staticOnly marks that primitives — including this socket — are refused,
+      // so drop a live socket the instant a rung change makes it static-only
+      // (§12.0 #5 lifecycle; owners hit the owner bypass with staticOnly:false).
+      if (
+        decision.needsPasswordGate &&
+        (conn.user.verifiedPasswordVersion === undefined ||
+          conn.user.verifiedPasswordVersion !== canvas.passwordVersion)
+      ) {
+        dropConn(conn, CLOSE_UNAUTHORIZED, "password required");
+        continue;
+      }
+      if (decision.staticOnly) {
+        dropConn(conn, CLOSE_UNAUTHORIZED, "static_only");
+        continue;
+      }
+      if (!assertCapability(canvas, "realtime", deps.config)) {
+        dropConn(conn, CLOSE_CAPABILITY_DISABLED, "realtime disabled");
+        continue;
+      }
+      // Fail closed on a transient error too: drop the socket and keep sweeping
+      // the rest, never abort the loop (mirrors the isPrincipalAllowed guard above).
+      // Members only: a guest's conn.user.id is the synthetic `guest:<inviteId>`,
+      // which the users table can never resolve — checking it would drop every
+      // legacy-guest socket as "user inactive" on the first sweep. Guest liveness
+      // is already re-decided above (allowlist match + decideCanvasAccess).
+      let isActive = true;
+      if (!fresh && deps.isUserActive && principal.kind === "member") {
+        try {
+          isActive = await deps.isUserActive(conn.user.id);
+        } catch (err) {
+          deps.log?.error(
+            { err, canvasId, userId: conn.user.id },
+            "realtime: isUserActive error — failing closed",
+          );
+          isActive = false;
+        }
+      }
+      if (!isActive) {
+        dropConn(conn, CLOSE_UNAUTHORIZED, "user inactive");
+      }
+    }
+  }
+
   return {
     /** Register a connection, or null if the per-canvas limit is reached. */
     connect(canvasId: string, user: ConnUser, socket: Socket): Conn | null {
@@ -461,139 +661,25 @@ export function createHub(deps: HubDeps) {
      * realtime capability (4403), or whose user is no longer active (4401).
      */
     async revalidateCanvas(canvasId: string, only?: Conn): Promise<void> {
-      const live = only ? [only] : [...conns(canvasId)];
-      if (live.length === 0) return;
-      // Fail closed: if the canvas lookup errors, drop every live socket rather than
-      // abandoning the sweep and leaving stale grants alive.
-      let canvas: Canvas | null;
+      // Never let an earlier membership read overwrite a newer revoke. Every
+      // caller gets a fresh lookup, and unrelated canvases remain independent.
+      const prior = sweeps.get(canvasId);
+      const current = (prior ?? Promise.resolve())
+        .catch(() => {})
+        .then(() => sweep(canvasId, only));
+      sweeps.set(canvasId, current);
       try {
-        canvas = await deps.resolveCanvas(canvasId);
-      } catch {
-        for (const conn of live) dropConn(conn, CLOSE_UNAUTHORIZED, "revalidation_error");
-        return;
-      }
-      const now = Date.now();
-      for (const conn of live) {
-        if (conn.closed) continue;
-        if (!canvas) {
-          dropConn(conn, CLOSE_UNAUTHORIZED, "canvas gone");
-          continue;
+        // A revocation can arrive during any outstanding membership check.
+        // Wait for the tail to stabilize before returning to the publisher.
+        let tail = current;
+        for (;;) {
+          await tail;
+          const pending = sweeps.get(canvasId);
+          if (!pending || pending === tail) break;
+          tail = pending;
         }
-        // The org set is LIVE per sweep (review #5), like HTTP/MCP per request.
-        if (!(await refreshOrgIds(conn))) {
-          dropConn(conn, CLOSE_UNAUTHORIZED, "revalidation_error");
-          continue;
-        }
-        // Re-decide against the socket's actual principal (member or guest, U9) so a
-        // guest isn't mistaken for a member.
-        const principal: Principal = conn.user.principal ?? {
-          kind: "member",
-          id: conn.user.id,
-          isAdmin: conn.user.isAdmin,
-          orgIds: conn.user.orgIds,
-        };
-        // The people-and-teams list applies at EVERY rung (restricted access model): the
-        // same two lookups `resolveAccessContext` runs for an HTTP request, so the socket
-        // verdict can't drift from the request verdict — a direct grant for a member (by
-        // id) or this canvas's OWN guest (by email), and team membership for a member.
-        const canBeListed =
-          principal.kind === "member" ||
-          (principal.kind === "guest" && principal.canvasId === canvas.id);
-        let isAllowed = false;
-        if (canBeListed && deps.isPrincipalAllowed) {
-          try {
-            isAllowed = await deps.isPrincipalAllowed(canvas.id, principalLookupKey(principal));
-          } catch (err) {
-            // A failed lookup reads as "not on the list" — the strictest value for a list
-            // that only ever WIDENS access — so the rung alone decides, exactly as before the
-            // lookups ran at every rung: a restricted canvas drops the socket, a wide rung
-            // keeps the member it admits anyway. Never abort the rest of the sweep.
-            deps.log?.error(
-              { err, canvasId, userId: conn.user.id },
-              "realtime: isPrincipalAllowed error — treating as no list match",
-            );
-            isAllowed = false;
-          }
-        }
-        let teamMatch = false;
-        if (deps.teamMatch && principal.kind === "member") {
-          try {
-            teamMatch = await deps.teamMatch(canvas.id, principal.id, principal.orgIds);
-          } catch (err) {
-            // Same as the allowlist guard above: no match, the rung decides.
-            deps.log?.error(
-              { err, canvasId, userId: conn.user.id },
-              "realtime: teamMatch error — treating as no team match",
-            );
-            teamMatch = false;
-          }
-        }
-        // Editors stay connected at any rung (editor-roles plan, KD6/R22) — resolved
-        // through the shared role resolver; a demoted editor needs a remaining viewer grant.
-        const role = await roleOf(canvas, conn);
-        conn.runtimeRole = role === "none" ? "viewer" : role;
-        try {
-          conn.runtimePolicy = parseRuntimePolicy(canvas.runtimePolicy);
-        } catch {
-          dropConn(conn, CLOSE_UNAUTHORIZED, "invalid_policy");
-          continue;
-        }
-        for (const channel of [...conn.channels]) {
-          if (!channelAllows(conn, channel, "subscribe")) {
-            doUnsubscribe(conn, channel);
-            send(conn, {
-              type: "error",
-              code: "PERMISSION_DENIED",
-              channel,
-              message: "Channel subscription revoked",
-            });
-          }
-        }
-        const editorMatch = role === "editor";
-        const decision = decideCanvasAccess(canvas, principal, now, {
-          isAllowed,
-          teamMatch,
-          editorMatch,
-          tenancyActive: !!deps.config.org.name,
-        });
-        if (decision.action === "deny") {
-          dropConn(conn, CLOSE_UNAUTHORIZED, decision.reason);
-          continue;
-        }
-        // A public_link canvas is static-only for every non-owner (members and
-        // guests): no realtime. The decision allows the slug (files serve) but
-        // staticOnly marks that primitives — including this socket — are refused,
-        // so drop a live socket the instant a rung change makes it static-only
-        // (§12.0 #5 lifecycle; owners hit the owner bypass with staticOnly:false).
-        if (decision.staticOnly) {
-          dropConn(conn, CLOSE_UNAUTHORIZED, "static_only");
-          continue;
-        }
-        if (!assertCapability(canvas, "realtime", deps.config)) {
-          dropConn(conn, CLOSE_CAPABILITY_DISABLED, "realtime disabled");
-          continue;
-        }
-        // Fail closed on a transient error too: drop the socket and keep sweeping
-        // the rest, never abort the loop (mirrors the isPrincipalAllowed guard above).
-        // Members only: a guest's conn.user.id is the synthetic `guest:<inviteId>`,
-        // which the users table can never resolve — checking it would drop every
-        // legacy-guest socket as "user inactive" on the first sweep. Guest liveness
-        // is already re-decided above (allowlist match + decideCanvasAccess).
-        let isActive = true;
-        if (deps.isUserActive && principal.kind === "member") {
-          try {
-            isActive = await deps.isUserActive(conn.user.id);
-          } catch (err) {
-            deps.log?.error(
-              { err, canvasId, userId: conn.user.id },
-              "realtime: isUserActive error — failing closed",
-            );
-            isActive = false;
-          }
-        }
-        if (!isActive) {
-          dropConn(conn, CLOSE_UNAUTHORIZED, "user inactive");
-        }
+      } finally {
+        if (sweeps.get(canvasId) === current) sweeps.delete(canvasId);
       }
     },
 

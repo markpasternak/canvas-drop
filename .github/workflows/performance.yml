@@ -1,0 +1,35 @@
+name: Isolated performance
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/performance.yml"
+      - "apps/server/scripts/benchmark-capacity.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  capacity:
+    name: Mixed traffic on two CPUs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26.15.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run against disposable local storage and SQLite
+        run: |
+          docker run --rm --network none --cpus=2 --memory=4g --memory-swap=4g \
+            --cap-drop=ALL --security-opt=no-new-privileges --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo/apps/server \
+            node:26.15.0-slim node --import tsx scripts/benchmark-capacity.mjs

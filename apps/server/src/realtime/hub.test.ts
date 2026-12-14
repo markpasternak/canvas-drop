@@ -44,6 +44,7 @@ function fakeCanvas(over: Partial<Canvas> = {}): Canvas {
     access: "whole_org",
     sharedExpiresAt: null,
     passwordHash: null,
+    passwordVersion: 0,
     backendEnabled: true,
     capKv: true,
     capFiles: true,
@@ -239,6 +240,75 @@ describe("RealtimeHub", () => {
       JSON.stringify({ type: "publish", channel: "participants:room", event: "x", data: big }),
     );
     expect(s.ofType("error").some((e) => e.code === "MESSAGE_TOO_LARGE")).toBe(true);
+  });
+
+  it("rechecks room admission, grants and guests on each sweep, failing closed", async () => {
+    const active = new Set(["a", "b", "c", "d"]);
+    const admitted = new Set(["a@x.com", "b@x.com", "c@x.com", "d@x.com"]);
+    const listed = new Set(active);
+    let fail = false;
+    let guest = true;
+    const batches: string[][] = [];
+    const hub = createHub({
+      config,
+      resolveCanvas: async () => fakeCanvas({ access: "private" }),
+      members: {
+        load: async (_, ids) => {
+          batches.push(ids);
+          if (fail) throw new Error("SQL failed");
+          return new Map(
+            ids
+              .filter((id) => active.has(id))
+              .map((id) => [
+                id,
+                {
+                  email: `${id}@x.com`,
+                  orgIds: new Set<string>(),
+                  listed: listed.has(id),
+                  team: false,
+                  editor: false,
+                },
+              ]),
+          );
+        },
+        individuallyAllowed: async () => admitted,
+      },
+      isPrincipalAllowed: async (_, p) => guest && p.email === "g@x.com",
+    });
+    const [a, b, c, d, other] = ["a", "b", "c", "d", "d"].map((id) => {
+      const s = new FakeSocket();
+      mc(hub, "c1", { ...user(id), email: `${id}@x.com` }, s);
+      return s;
+    });
+    const g = new FakeSocket();
+    mc(
+      hub,
+      "c1",
+      {
+        ...user("guest:inv1"),
+        principal: {
+          kind: "guest",
+          id: "guest:inv1",
+          inviteId: "inv1",
+          canvasId: "c1",
+          email: "g@x.com",
+        },
+      },
+      g,
+    );
+    await hub.revalidateCanvas("c1");
+    expect(batches).toEqual([["a", "b", "c", "d"]]);
+    for (const s of [a, b, c, d, other, g]) expect(s?.closed).toBeNull();
+    admitted.delete("a@x.com");
+    active.delete("b");
+    listed.delete("c");
+    guest = false;
+    await hub.revalidateCanvas("c1");
+    for (const s of [a, b, c, g]) expect(s?.closed?.code).toBe(CLOSE_UNAUTHORIZED);
+    for (const s of [d, other]) expect(s?.closed).toBeNull();
+    fail = true;
+    await hub.revalidateCanvas("c1");
+    for (const s of [d, other]) expect(s?.closed?.code).toBe(CLOSE_UNAUTHORIZED);
   });
 
   it("revalidateCanvas drops a non-owner when the canvas is un-shared, keeps the owner", async () => {
@@ -599,6 +669,93 @@ describe("RealtimeHub — editor role", () => {
     expect(editorSock.closed).toBeNull();
   });
 
+  it("requires a real password grant after editor demotion, including before the first sweep", async () => {
+    const canvas = fakeCanvas({ access: "whole_org", passwordHash: "h", passwordVersion: 2 });
+    const editors = new Set(["editor", "early"]);
+    const hub = editorHub(canvas, editors);
+    const valid = new FakeSocket(),
+      editor = new FakeSocket(),
+      early = new FakeSocket();
+    mc(hub, "c1", { ...user("viewer"), verifiedPasswordVersion: 2 }, valid);
+    mc(hub, "c1", user("editor"), editor);
+    mc(hub, "c1", user("early"), early);
+    editors.delete("early");
+    await hub.revalidateCanvas("c1");
+    expect(early.closed?.code).toBe(CLOSE_UNAUTHORIZED);
+    expect(editor.closed).toBeNull();
+    editors.clear();
+    await hub.revalidateCanvas("c1");
+    expect(editor.closed?.code).toBe(CLOSE_UNAUTHORIZED);
+    expect(valid.closed).toBeNull();
+    canvas.passwordVersion++;
+    await hub.revalidateCanvas("c1");
+    expect(valid.closed?.code).toBe(CLOSE_UNAUTHORIZED);
+  });
+
+  it("waits for a queued demotion before returning from an older room check", async () => {
+    let editor = true;
+    let checks = 0;
+    let releaseSecond!: () => void;
+    let markSecond!: () => void;
+    const secondPending = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    const secondStarted = new Promise<void>((resolve) => {
+      markSecond = resolve;
+    });
+    let release!: () => void;
+    let markStarted!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const hub = createHub({
+      config,
+      resolveCanvas: async () => fakeCanvas(),
+      members: {
+        load: async () => {
+          const captured = editor;
+          if (++checks === 1) {
+            markStarted();
+            await pending;
+          } else if (checks === 2) {
+            markSecond();
+            await secondPending;
+          }
+          return new Map([
+            [
+              "a",
+              {
+                email: "a@x.com",
+                orgIds: new Set<string>(),
+                listed: true,
+                team: false,
+                editor: captured,
+              },
+            ],
+          ]);
+        },
+        individuallyAllowed: async (emails) => new Set(emails),
+      },
+    });
+    const conn = mc(hub, "c1", user("a"), new FakeSocket());
+    const publish = hub.revalidateCanvas("c1");
+    await started;
+    const heartbeat = hub.revalidateCanvas("c1");
+    release();
+    await secondStarted;
+    editor = false;
+    const revoke = hub.revalidateCanvas("c1");
+    releaseSecond();
+    await publish;
+    expect(conn.runtimeRole).toBe("viewer");
+    await Promise.all([heartbeat, revoke]);
+    expect(checks).toBe(3);
+    expect(conn.runtimeRole).toBe("viewer");
+  });
+
   it("fails closed when the editor probe throws: the would-be editor is dropped, the owner is kept", async () => {
     const hub = createHub({
       config,
@@ -955,6 +1112,9 @@ describe("RealtimeHub — verdict parity with decideCanvasAccess over one fixtur
         isAdmin: principal.kind === "member" && principal.isAdmin,
         orgIds: principal.kind === "member" ? principal.orgIds : new Set(),
         principal,
+        verifiedPasswordVersion: testCase.passwordGatePassed
+          ? testCase.canvas.passwordVersion
+          : undefined,
       };
       const sock = new FakeSocket();
       mc(hub, "c1", connUser, sock);

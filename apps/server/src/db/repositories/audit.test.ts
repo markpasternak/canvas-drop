@@ -33,6 +33,23 @@ describe.each(DIALECTS)("auditRepository [%s]", (dialect) => {
     expect(typeof rows[0]?.createdAt).toBe("number");
   });
 
+  it("keeps denied sign-ins queryable and counts filtered rows without display joins", async () => {
+    client = await makeTestDb(dialect);
+    const repo = auditRepository(client);
+    await repo.append({ action: "auth_denied" });
+    await repo.append({ action: "deploy", actorId: "gone", targetId: "old", targetType: "canvas" });
+    const query = { actions: ["deploy"], offset: 0, limit: 1 };
+    expect((await repo.listFiltered(query)).total).toBe(1);
+    expect((await repo.listFiltered({ ...query, actor: "gone" })).total).toBe(1);
+    expect((await repo.listFiltered({ ...query, q: "old" })).total).toBe(1);
+    expect((await repo.listFiltered({ ...query, actions: ["deploy", "auth_denied"] })).total).toBe(
+      2,
+    );
+    expect((await repo.listFiltered({ ...query, actions: ["auth_denied"] })).items[0]?.action).toBe(
+      "auth_denied",
+    );
+  });
+
   it("append tolerates omitted optional fields (nulls persisted)", async () => {
     client = await makeTestDb(dialect);
     const repo = auditRepository(client);

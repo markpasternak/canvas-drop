@@ -306,6 +306,19 @@ that was never published or was unpublished; `currentVersion` is `null` then, an
 otherwise names the live version, its immutable id and the `releaseId` it was
 deployed under (`null` when none was supplied).
 
+### Check for changes without fetching files
+
+The keyed status response includes a private ETag for its complete JSON view.
+A client can keep the validator in memory and send it as `If-None-Match`
+with the same key. A current view returns `304` with no body. A change to
+the title, access mode, or publication can produce a new `200`. Always handle
+authorization failures. Stop frequent checks while idle, back off after
+errors and check immediately on returning to an active session.
+
+Use the publication token for conditional writes. Keep periodic full content
+verification when you need to verify deployed bytes. This ETag describes
+only the status view.
+
 ## List versions
 
 ```

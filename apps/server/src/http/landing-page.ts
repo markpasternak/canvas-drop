@@ -342,6 +342,13 @@ function assetSrc(img: string): string {
   return assetFileSrc(`${img}.webp`);
 }
 
+function responsiveImages(img: string, sizes: number[], fullWidth: number) {
+  return [
+    ...sizes.map((width) => `${assetSrc(`${img}-${width}`)} ${width}w`),
+    `${assetSrc(img)} ${fullWidth}w`,
+  ].join(", ");
+}
+
 /** A complete, readable slide also works with native horizontal scrolling and no JavaScript. */
 function tourSlide(t: (typeof TOUR)[number], index: number): string {
   return `<figure class="slide" id="tour-screen-${index + 1}" role="group" aria-roledescription="slide" aria-label="${index + 1} of ${TOUR.length}: ${escapeHtml(t.label)}">
@@ -350,7 +357,7 @@ function tourSlide(t: (typeof TOUR)[number], index: number): string {
     <p>${escapeHtml(t.caption)}</p>
     <a class="text-link" href="${assetSrc(t.img)}" target="_blank" rel="noopener">View full-size screenshot <span class="sr-only">of ${escapeHtml(t.label)} (opens in a new tab)</span>${arrow}</a>
   </figcaption>
-  <div class="shot"><img src="${assetSrc(t.img)}" width="2560" height="1600" alt="Canvas-drop: ${escapeHtml(t.label)}" loading="${index === 0 ? "eager" : "lazy"}"${index === 0 ? ' fetchpriority="high"' : ""} decoding="async"></div>
+  <div class="shot"><img src="${assetSrc(t.img)}" srcset="${responsiveImages(t.img, [880, 1440], 2560)}" sizes="(max-width: 760px) 90vw, (max-width: 960px) calc(90vw - 232px), min(850px, calc(90vw - 280px))" width="2560" height="1600" alt="Canvas-drop: ${escapeHtml(t.label)}" loading="${index === 0 ? "eager" : "lazy"}"${index === 0 ? ' fetchpriority="high"' : ""} decoding="async"></div>
 </figure>`;
 }
 
@@ -505,7 +512,7 @@ ${siteHeader({ action: { href: cta.href, label: cta.short } })}
         </div>
       </div>
       <figure class="chat-example">
-        <img src="${assetSrc("chat-calculator")}" width="932" height="744" alt="The published Team pricing calculator shows 24 Studio seats at $19 each, totaling $456 a month." loading="lazy" decoding="async">
+        <img src="${assetSrc("chat-calculator")}" srcset="${responsiveImages("chat-calculator", [720], 932)}" sizes="(max-width: 760px) 90vw, min(520px, 45vw)" width="932" height="692" alt="The published Team pricing calculator shows 24 Studio seats at $19 each, totaling $456 a month." loading="lazy" decoding="async">
         <figcaption>Canvas Drop in an MCP Apps view · Example pricing</figcaption>
       </figure>
     </div>
@@ -513,7 +520,7 @@ ${siteHeader({ action: { href: cta.href, label: cta.short } })}
   <section class="section" aria-labelledby="feedback-heading">
     <div class="wrap split chat-story feedback-story">
       <figure class="chat-example">
-        <a href="${assetSrc("chat-feedback630")}" aria-label="View a full-size example of visual feedback"><img src="${assetSrc("chat-feedback630")}" width="1228" height="2078" alt="A reviewer marks the revenue row in a draft preview and asks to see last month’s revenue." loading="lazy" decoding="async"></a>
+        <a href="${assetSrc("chat-feedback630")}" aria-label="View a full-size example of visual feedback"><img src="${assetSrc("chat-feedback630")}" srcset="${responsiveImages("chat-feedback630", [720], 1228)}" sizes="(max-width: 760px) 90vw, min(520px, 45vw)" width="1228" height="2078" alt="A reviewer marks the revenue row in a draft preview and asks to see last month’s revenue." loading="lazy" decoding="async"></a>
         <figcaption>Feedback on a draft · Sample store report</figcaption>
       </figure>
       <div>

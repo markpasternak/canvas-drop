@@ -166,7 +166,12 @@ export interface Harness {
 
 export function makeHarness(
   client: DbClient,
-  opts: { config?: Config; aiProvider?: ModelProvider; storage?: Harness["storage"] } = {},
+  opts: {
+    config?: Config;
+    aiProvider?: ModelProvider;
+    strategy?: AuthStrategy;
+    storage?: Harness["storage"];
+  } = {},
 ): Harness {
   const config = opts.config ?? scenarioConfig();
   const users = usersRepository(client);
@@ -178,6 +183,10 @@ export function makeHarness(
   const engine = deployEngine({ config, canvases, versions, drafts, storage, log: silent });
   const hub = createHub({
     config,
+    members: {
+      load: canvases.realtimeMembers,
+      individuallyAllowed: allowedEmailsRepository(client).matching,
+    },
     resolveCanvas: (id) => canvases.findById(id),
     isUserActive: async (id) => {
       const u = await users.findById(id);
@@ -199,7 +208,7 @@ export function makeHarness(
     config,
     db: client,
     rootLogger: silent,
-    strategy: headerStrategy(),
+    strategy: opts.strategy ?? headerStrategy(),
     users,
     canvases,
     versions,

@@ -153,7 +153,13 @@ export const auditLog = pgTable(
     ip: c.text("ip"),
     createdAt: c.epochMs("created_at").notNull(),
   },
-  (t) => [index("audit_log_created_at_idx").on(t.createdAt)],
+  (t) => [
+    index("audit_log_created_at_idx").on(t.createdAt),
+    // Keep frequent sign-in refusals out of the admin activity index.
+    index("audit_activity_action_time_idx")
+      .on(t.action, t.createdAt, t.id)
+      .where(sql`${t.action} <> 'auth_denied'`),
+  ],
 );
 
 // Tenancy (plan 002, Tenancy P1). An org is a member boundary; membership is DERIVED

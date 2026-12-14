@@ -1,0 +1,1 @@
+CREATE INDEX "audit_activity_action_time_idx" ON "audit_log" USING btree ("action","created_at","id") WHERE "audit_log"."action" <> 'auth_denied';

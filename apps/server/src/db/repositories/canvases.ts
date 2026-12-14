@@ -429,7 +429,11 @@ export function canvasesRepository(client: DbClient) {
    * when it has one. Shared by {@link listEditedCanvasIds} and the owned-or-edited list
    * so the two can never drift.
    */
-  const grantPredicates = (userId: string, scope: EditorScope, editOnly: boolean) => {
+  const grantPredicates = (
+    userId: string | typeof usersT.id,
+    scope: EditorScope,
+    editOnly: boolean,
+  ) => {
     const orgIds = [...scope.viewerOrgIds];
     const direct = exists(
       db
@@ -461,7 +465,7 @@ export function canvasesRepository(client: DbClient) {
     );
     return { direct, team };
   };
-  const editedByPredicate = (userId: string, scope: EditorScope): SQL => {
+  const editedByPredicate = (userId: string | typeof usersT.id, scope: EditorScope): SQL => {
     const orgIds = [...scope.viewerOrgIds];
     const { direct, team } = grantPredicates(userId, scope, true);
     const grant = or(direct, team) as SQL;
@@ -1902,6 +1906,76 @@ export function canvasesRepository(client: DbClient) {
         .where(and(eq(t.id, canvasId), editedByPredicate(userId, scope)))
         .limit(1)) as Array<{ id: string }>;
       return rows.length > 0;
+    },
+
+    /** Recompute the same predicates for a bounded room, grouped by live
+     * membership. Every result lives for this one revalidation sweep only.
+     * Derive domains from the current user row, never the materialized roster. */
+    async realtimeMembers(canvasId: string, ids: string[], tenancyActive: boolean) {
+      const result = new Map<
+        string,
+        { email: string; orgIds: Set<string>; listed: boolean; team: boolean; editor: boolean }
+      >();
+      if (!ids.length) return result;
+      const domains = client.dialect === "sqlite" ? sqliteSchema.orgDomains : pgSchema.orgDomains;
+      const orgs = client.dialect === "sqlite" ? sqliteSchema.orgs : pgSchema.orgs;
+      const users = (await db
+        .select({ id: usersT.id, email: usersT.email })
+        .from(usersT)
+        .where(and(inArray(usersT.id, ids), eq(usersT.isBlocked, false)))) as {
+        id: string;
+        email: string;
+      }[];
+      const names = [
+        ...new Set(
+          users.map((u) => domainOfEmail(u.email)).filter((name): name is string => !!name),
+        ),
+      ];
+      const mapped = names.length
+        ? ((await db
+            .select({ id: orgs.id, name: domains.domain })
+            .from(domains)
+            .innerJoin(orgs, eq(domains.orgId, orgs.id))
+            .where(inArray(domains.domain, names))) as { id: string; name: string }[])
+        : [];
+      const byDomain = new Map(mapped.map((row) => [row.name, row.id]));
+      const groups = new Map<string | undefined, Map<string, string>>();
+      for (const user of users) {
+        const org = byDomain.get(domainOfEmail(user.email) ?? "");
+        const group = groups.get(org) ?? new Map<string, string>();
+        group.set(user.id, user.email);
+        groups.set(org, group);
+      }
+      for (const [org, group] of groups) {
+        const viewerOrgIds = new Set(org ? [org] : []);
+        const scope = { tenancyActive, viewerOrgIds };
+        const { direct, team } = grantPredicates(usersT.id, scope, false);
+        const editor = editedByPredicate(usersT.id, scope);
+        const rows = (await db
+          .select({ id: usersT.id, email: usersT.email, listed: direct, team, editor })
+          .from(usersT)
+          .innerJoin(t, eq(t.id, canvasId))
+          .where(
+            and(inArray(usersT.id, [...group.keys()]), eq(usersT.isBlocked, false)),
+          )) as Array<{
+          id: string;
+          email: string;
+          listed: boolean | number;
+          team: boolean | number;
+          editor: boolean | number;
+        }>;
+        for (const row of rows) {
+          if (group.get(row.id) !== row.email) continue;
+          result.set(row.id, {
+            email: row.email,
+            orgIds: viewerOrgIds,
+            listed: !!row.listed,
+            team: !!row.team,
+            editor: !!row.editor,
+          });
+        }
+      }
+      return result;
     },
 
     /**

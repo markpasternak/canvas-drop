@@ -24,6 +24,10 @@ describe.each(DIALECTS)("allowedEmailsRepository [%s]", (dialect) => {
     expect(await repo.isAllowed("PARTNER@external.com")).toBe(true);
     expect(await repo.isAllowed(" partner@external.com ")).toBe(true);
     expect(await repo.isAllowed("someone@external.com")).toBe(false);
+    expect(await repo.matching([])).toEqual(new Set());
+    expect(await repo.matching(["someone@external.com", " Partner@external.com "])).toEqual(
+      new Set([" Partner@external.com "]),
+    );
   });
 
   it("add is idempotent on the unique email index (no duplicate, no crash)", async () => {

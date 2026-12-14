@@ -111,3 +111,44 @@ names in place. Explicitly remove the temporary link. Keep copy as the
 fallback for unsupported filesystems. Files uploads have independent
 identities. Check their runtime permissions on every new range and keep
 their existing attachment and MIME safety rules.
+
+## Polling and SQL
+
+Read only the current version ID, number, release ID and timestamp for
+deploy status. Authenticate and resolve the current publication before
+comparing the ETag of the complete JSON response. A status validator cannot
+replace a publication token or prove that the bytes still match. When idle,
+check infrequently, verify fully on a schedule and recheck on activity.
+
+On a synthetic history of 137,134 rows with about 94% denied sign-ins, the
+partial activity index used 580 KiB on SQLite and 1,120 KiB on PGlite.
+Both planners used it for a single action. Median list-and-count times
+fell on both engines in the mixed and single-action samples. The filtered
+totals stayed at 4,113 and 2,742. Keep the matching literal predicate on
+eligible queries. Preserve queries including denied sign-ins and all
+existing audit events. A rollout builds the index once. Rehearse on a copy
+before restarting a large installation and budget for the index build lock.
+
+## Realtime
+
+In the mixed traffic test, one publish in each of six rooms meant checking
+150 recipients at once. Reuse the live domain, allowlist, team and editor
+rules with bounded queries by room and organization. Parse the policy once
+per check. Grant results expire with that check. Legacy guests still use
+their own principal. Serialize overlapping checks per room and wait for any
+queued revocation before completing a publish. A former editor must prove
+the current password version, just like a new viewer. Only the authenticated
+upgrade middleware can attach that proof.
+
+See the [isolated capacity test](../ops.md#isolated-capacity-test) for
+limits. Compare the same hardware and traffic. Concurrent compilers and
+swapping on a developer laptop can dominate tail latency, even when all
+messages arrive.
+
+## Landing page
+
+Regenerate narrow WebP candidates with `pnpm landing:images` after
+replacing full-size artwork. The standard chat and landing capture scripts
+do this automatically. Keep full-size links, image dimensions and native
+lazy loading. Measure cold navigation on mobile and desktop, then check
+later slides and the no-script flow.
