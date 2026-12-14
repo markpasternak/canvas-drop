@@ -28,7 +28,7 @@ import { TabContentFrame, TabEmptyState } from "../components/CanvasDetail.js";
 import { CodeEditor } from "../components/CodeEditor.js";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { CopyButton } from "../components/CopyButton.js";
-import { canvasRelativePaths } from "../components/DeployFiles.js";
+import { editorFiles } from "../components/DeployFiles.js";
 import { Dialog } from "../components/Dialog.js";
 import { DraftPreview } from "../components/DraftPreview.js";
 import { EmptyState } from "../components/EmptyState.js";
@@ -591,30 +591,44 @@ function EditorWorkspace({ id }: { id: string }) {
 
   async function uploadFiles(files: File[]) {
     if (files.length === 0 || !(await flush())) return;
-    const paths = canvasRelativePaths(files);
-    // Each upload carries the hash we last saw for its path (review #2): a new path has
-    // none; an existing one is replaced only against the version we loaded.
-    const items = files.map((file, i) => {
-      const path = paths[i] as string;
-      return { path, file, expectedHash: hashesRef.current.get(path) };
-    });
+    let visible: ReturnType<typeof editorFiles>;
+    try {
+      visible = editorFiles(files);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Check the selected paths.", "error");
+      return;
+    }
+    if (!visible.length) {
+      toast("Choose files outside hidden folders.", "error");
+      return;
+    }
+    const items = visible.map(({ file, path }) => ({
+      file,
+      path,
+      expectedHash: hashesRef.current.get(path) ?? "none",
+    }));
     try {
       await uploadMany.mutateAsync(items);
+      const saved = qc.getQueryData<DraftView>(keys.draft(id));
+      if (saved) trackHashes(saved);
       if (selectedRef.current === selected && !dirtyRef.current)
         setSelected(items[items.length - 1]?.path ?? selected);
       setRefreshKey((k) => k + 1);
-      toast(`Uploaded ${files.length} ${files.length === 1 ? "file" : "files"}`);
+      const skipped = files.length - items.length;
+      toast(
+        `Uploaded ${items.length} ${items.length === 1 ? "file" : "files"}${skipped ? ` · Skipped ${skipped} hidden` : ""}`,
+      );
     } catch (err) {
-      if (!(await refuseIfLockedOut(err))) toast(uploadErrorHint(err), "error");
+      if (!(await refuseIfLockedOut(err))) toast(uploadErrorHint(err, true), "error");
     }
   }
 
   /** A binary write has no text buffer to compare, so a stale-save refusal is explained
    *  (who saved, when) and the draft is refreshed so the next attempt carries the current
    *  hash — never retried blindly, never silently overwriting (KTD14). */
-  function uploadErrorHint(err: unknown): string {
+  function uploadErrorHint(err: unknown, refreshed = false): string {
     if (err instanceof ApiError && err.code === "DRAFT_CONFLICT") {
-      void qc.invalidateQueries({ queryKey: keys.draft(id) });
+      if (!refreshed) void qc.invalidateQueries({ queryKey: keys.draft(id) });
       const who = typeof err.details.updatedByName === "string" ? err.details.updatedByName : null;
       return `${who ?? "Someone else"} changed this file since you loaded it — the draft was refreshed; check it and upload again.`;
     }

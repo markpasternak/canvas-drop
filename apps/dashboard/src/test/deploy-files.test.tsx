@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canvasRelativePaths } from "../components/DeployFiles.js";
+import { canvasRelativePaths, editorFiles } from "../components/DeployFiles.js";
 
 function makeFile(name: string, opts: { path?: string; webkitRelativePath?: string } = {}): File {
   const file = new File(["x"], name);
@@ -16,6 +16,13 @@ function makeFile(name: string, opts: { path?: string; webkitRelativePath?: stri
 }
 
 describe("canvasRelativePaths", () => {
+  it("removes hidden editor paths before hashing, including a hidden wrapper", () => {
+    const page = makeFile("index.html", { path: "/site/index.html" });
+    const secret = makeFile(".env", { path: "/site/.env" });
+    expect(editorFiles([page, secret])).toEqual([{ path: "index.html", file: page }]);
+    expect(editorFiles([makeFile("config", { path: "/.git/config" })])).toEqual([]);
+    expect(() => editorFiles([makeFile("bad", { path: "/site/../bad" })])).toThrow();
+  });
   it("strips a single shared wrapper folder so its contents land at the canvas root", () => {
     const files = [
       makeFile("index.html", { path: "/site/index.html" }),

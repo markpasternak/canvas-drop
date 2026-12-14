@@ -359,9 +359,9 @@ export function useUploadDraftFile(id: string, transfer: RunTransfer) {
 }
 
 /**
- * Large selections commit together against the observed hashes. Legacy writes are sequential:
+ * Selections commit together against the observed hashes. Legacy writes are sequential:
  * each draft write is a full-manifest overwrite server-side, so parallel uploads
- * would race and lose entries. Returns the count uploaded; invalidates the draft.
+ * would race and lose entries. Reuse the verified readback to avoid another GET.
  */
 export function useUploadDraftFiles(id: string, transfer: RunTransfer) {
   const qc = useQueryClient();
@@ -371,12 +371,19 @@ export function useUploadDraftFiles(id: string, transfer: RunTransfer) {
       return transfer(
         files.map((f) => f.file),
         (controls) => sendDraftSelection(id, files, controls),
+        "draft",
       );
     },
-    onSettled: async (_count, _err, files) => {
+    onSettled: async (draft, _err, files) => {
       for (const f of files) qc.removeQueries({ queryKey: keys.draftFile(id, f.path) });
-      // Keep publish disabled until the editor has the replacement hashes.
-      await qc.invalidateQueries({ queryKey: keys.draft(id) });
+      const queryKey = keys.draft(id);
+      // An interrupted legacy import can have saved a prefix. An uncertain
+      // commit must also reconcile with the server before publishing.
+      if (!draft) return qc.invalidateQueries({ queryKey });
+      await qc.cancelQueries({ queryKey, exact: true }, { revert: false });
+      qc.setQueryData<DraftView>(queryKey, (current) =>
+        current && current.updatedAt > draft.updatedAt ? current : draft,
+      );
     },
   });
 }

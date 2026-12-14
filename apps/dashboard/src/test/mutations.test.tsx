@@ -1,16 +1,19 @@
+import { createHash, webcrypto } from "node:crypto";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useFileTransfer } from "../components/TransferStatus.js";
 import type { Canvas } from "../lib/api.js";
-import { api } from "../lib/api.js";
+import { api, type DraftView } from "../lib/api.js";
 import {
   useArchiveCanvas,
   useUnarchiveCanvas,
   useUpdateCapabilities,
   useUpdateSettings,
+  useUploadDraftFiles,
 } from "../lib/mutations.js";
-import { keys } from "../lib/queries.js";
+import { keys, useDraft } from "../lib/queries.js";
 
 const CANVAS: Canvas = {
   id: "c1",
@@ -288,5 +291,90 @@ describe("useArchiveCanvas / useUnarchiveCanvas", () => {
 
     await waitFor(() => expect(api.unarchiveCanvas).toHaveBeenCalledWith("c1"));
     await waitFor(() => expect(qc.getQueryData<Canvas>(keys.canvas("c1"))?.status).toBe("active"));
+  });
+});
+
+describe("editor selections", () => {
+  it("uses conditional PUTs on servers that predate replacement support", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    qc.setQueryData(keys.me, { id: "user", draftImports: true });
+    const old = "a".repeat(64);
+    const send = vi.spyOn(api, "importDraft");
+    const put = vi.spyOn(api, "uploadDraftFile").mockResolvedValue({
+      files: [],
+      stale: false,
+      dirty: true,
+      updatedAt: 2,
+      baseVersionId: null,
+    });
+    const { result } = renderHook(() => useUploadDraftFiles("c1", useFileTransfer().run), {
+      wrapper: wrapper(qc),
+    });
+    await act(async () => {
+      await result.current.mutateAsync([
+        { path: "old.txt", file: new File(["abc"], "old.txt"), expectedHash: old },
+        { path: "new.txt", file: new File(["def"], "new.txt"), expectedHash: "none" },
+      ]);
+    });
+    expect(put.mock.calls.map((c) => c[3])).toEqual([old, "none"]);
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("checks all 100 small files with three writes and just one verified read", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    qc.setQueryData(keys.me, {
+      id: "user",
+      draftImports: true,
+      resumableUploads: { maxFileBytes: 2048 },
+    });
+    const files = Array.from({ length: 100 }, (_, i) => {
+      const bytes = new Uint8Array(1024).fill(i);
+      const file = new File([bytes], `${i}.txt`);
+      Object.defineProperty(file, "arrayBuffer", { value: async () => bytes.buffer });
+      return {
+        path: file.name,
+        file,
+        expectedHash: i === 0 ? "a".repeat(64) : "none",
+        hash: createHash("sha256").update(bytes).digest("hex"),
+      };
+    });
+    const saved: DraftView = {
+      files: files.map(({ path, hash }) => ({ path, size: 1024, mime: "text/plain", hash })),
+      stale: false,
+      baseVersionId: null,
+      updatedAt: 2,
+      dirty: true,
+    };
+    qc.setQueryData(keys.draft("c1"), { ...saved, files: [], updatedAt: 1 });
+    const hashes = files.map((f) => f.hash);
+    const send = vi
+      .spyOn(api, "importDraft")
+      .mockResolvedValueOnce({ uploadId: "session", revision: 1, missingHashes: hashes })
+      .mockResolvedValueOnce({ accepted: hashes })
+      .mockResolvedValueOnce({ added: 100 });
+    const get = vi.spyOn(api, "getDraft").mockResolvedValue(saved);
+    const put = vi.spyOn(api, "uploadDraftFile");
+    const { result } = renderHook(
+      () => {
+        useDraft("c1");
+        return useUploadDraftFiles("c1", useFileTransfer().run);
+      },
+      { wrapper: wrapper(qc) },
+    );
+    await act(async () => {
+      await result.current.mutateAsync(files);
+    });
+    expect(send.mock.calls.map((c) => c[1].action)).toEqual(["begin", "batch", "commit"]);
+    expect(send.mock.calls[2]?.[1]).toMatchObject({
+      replacements: [{ path: "0.txt", hash: "a".repeat(64) }],
+    });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(put).not.toHaveBeenCalled();
+    expect(qc.getQueryData(keys.draft("c1"))).toEqual(saved);
   });
 });

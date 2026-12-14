@@ -152,6 +152,16 @@ Default limits per canvas (your instance may set others): **25 MB per file** (`F
 limit is rejected with the reason. A text file that looks like it embeds a canvas API
 key is saved but logged as a warning on the server; keys belong server-side only.
 
+### Upload several files
+
+On HTTPS or localhost, select several files or drop a folder onto **Files**.
+The editor skips hidden paths before hashing, groups small files and skips bytes already
+stored for this canvas. It saves the selection together and checks the
+saved file hashes. If someone changed a file or the draft changed during
+the transfer, review the latest draft before trying again. Rename files
+with duplicate paths first. Older servers and browsers without secure
+hashing can save files individually. Check the draft if interrupted.
+
 ### Resume an upload
 
 On HTTPS or localhost, large files upload in parts. Use **Pause upload**,

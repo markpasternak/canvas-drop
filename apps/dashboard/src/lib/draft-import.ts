@@ -88,6 +88,8 @@ export async function inspectFiles(files: ImportFile[], signal: AbortSignal, upd
     } else digest = await hash(await body.arrayBuffer());
     bytes += body.size;
     entries.push({ path, hash: digest, size: body.size, body });
+    if (entries.length % 32 === 0)
+      update?.({ phase: "Checking", path, total, count: entries.length, bytes });
   }
   const manifest = entries
     .map(({ path, hash, size }) => ({ path, hash, size }))
@@ -150,7 +152,8 @@ export async function transferProject(
     const present = new Map(draft.files.map((f) => [f.path, f.hash]));
     const mismatch = manifest.find((f) => present.get(f.path) !== f.hash);
     if (mismatch)
-      throw new Error(
+      throw new ApiError(
+        "draft_changed",
         `The saved draft changed at ${mismatch.path}. Open the draft and compare before making further changes.`,
       );
     return draft;
@@ -347,9 +350,20 @@ export async function sendDraftSelection(
   files: DraftInput[],
   controls?: UploadControls,
 ) {
+  const paths = new Set<string>();
+  for (const { path } of files) {
+    if (paths.has(path))
+      throw new ApiError(
+        "duplicate_path",
+        "Two files have the same path. Rename one and try again.",
+        path,
+      );
+    paths.add(path);
+  }
   if (!controls) {
-    for (const f of files) await sendDraftFile(id, f);
-    return files.length;
+    let draft: DraftView | undefined;
+    for (const f of files) draft = await sendDraftFile(id, f);
+    return draft;
   }
   const project = await inspectFiles(
     files.map((f) => ({ path: f.path, body: f.file })),
@@ -359,12 +373,11 @@ export async function sendDraftSelection(
   const replacements = files.flatMap((f) =>
     f.expectedHash && f.expectedHash !== "none" ? [{ path: f.path, hash: f.expectedHash }] : [],
   );
-  await transferProject(
+  return transferProject(
     project,
     { id, digest: project.digest },
     { ...uploadOptions(controls), started: () => {}, replacements },
   );
-  return files.length;
 }
 
 export async function sendDraftFile(id: string, input: DraftInput, controls?: UploadControls) {

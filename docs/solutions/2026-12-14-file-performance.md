@@ -25,3 +25,18 @@ component before jumping to the subtree. A partial leaf still filters the
 entries inside it. A full backup and the purge option for interrupted writes
 retain their original scope. Probe at most eight distinct hashes on local
 storage. S3 retains paginated prefix listing rather than one HEAD per key.
+
+## Editor multi-select
+
+For 100 distinct 1 KiB files the editor uses begin, one batch, commit and
+one verifying read. Reuse that verified draft in the query cache. If a
+network failure leaves the result uncertain, reload the current draft.
+Never send concurrent single-file writes to a manifest. Preserve the hash
+for every observed replacement and require missing paths to remain absent.
+A post-commit mismatch needs a review message, even if the save succeeded.
+
+A local authenticated fixture on SQLite counted 101 versus 4 requests,
+1,110 versus 56 statements and 1,551,471 versus 43,466 response bytes.
+The batch sends 157,319 bytes instead of 102,400 due to base64 and metadata.
+Keep a direct binary upload for a single small file. Use the existing
+numbered binary protocol for large files.

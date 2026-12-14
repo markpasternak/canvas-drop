@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api, type Canvas, type DraftView } from "../lib/api.js";
-import { publishProject, readMarker, saveMarker, transferProject } from "../lib/draft-import.js";
+import {
+  publishProject,
+  readMarker,
+  saveMarker,
+  sendDraftSelection,
+  transferProject,
+} from "../lib/draft-import.js";
 
 afterEach(() => {
   sessionStorage.clear();
@@ -30,6 +36,22 @@ function options() {
   };
 }
 describe("import recovery", () => {
+  it("rejects duplicate paths before staging or a legacy write", async () => {
+    const file = new Blob(["abc"]);
+    const selection = [
+      { path: "a.txt", file },
+      { path: "a.txt", file },
+    ];
+    const send = vi.spyOn(api, "importDraft");
+    const put = vi.spyOn(api, "uploadDraftFile");
+    for (const opts of [undefined, { ...options(), partThreshold: 1000 }]) {
+      await expect(sendDraftSelection("id", selection, opts)).rejects.toMatchObject({
+        code: "duplicate_path",
+      });
+    }
+    expect(send).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
+  });
   it("stores just the safe destination and project fingerprint per account", () => {
     const extra = { ...marker, files: ["hidden.html"], uploadId: "di_secret", password: "secret" };
     saveMarker("one", extra);
@@ -130,6 +152,20 @@ describe("import recovery", () => {
     expect(read).toHaveBeenCalledTimes(2);
     expect(stage.mock.calls[1]?.[1]).toMatchObject({ expectedPublicationToken: "before" });
     expect(finalize).not.toHaveBeenCalled();
+  });
+
+  it("reports the changed path when another writer edits after commit", async () => {
+    const p = project(2);
+    const send = vi
+      .spyOn(api, "importDraft")
+      .mockResolvedValueOnce({ uploadId: "session", revision: 1, missingHashes: [] })
+      .mockResolvedValueOnce({ added: 2 });
+    vi.spyOn(api, "getDraft").mockResolvedValue({ files: p.manifest.slice(0, 1) } as DraftView);
+    await expect(transferProject(p, marker, options())).rejects.toMatchObject({
+      code: "draft_changed",
+      message: expect.stringContaining("1.txt"),
+    });
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it("keeps a later deletion or edit intact when a commit reply was lost", async () => {

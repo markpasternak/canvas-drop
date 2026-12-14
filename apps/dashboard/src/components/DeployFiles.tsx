@@ -1,6 +1,7 @@
 import type { ChangeEvent, ReactNode } from "react";
 import { useCallback, useRef } from "react";
 import { useDropzone } from "react-dropzone";
+import { archivePath } from "../lib/archive-path.js";
 import { cn } from "../lib/cn.js";
 
 /** The raw upload path for a file (leading slashes stripped). react-dropzone's
@@ -29,6 +30,15 @@ export function canvasRelativePaths(files: File[]): string[] {
   const wrapper = raws.length > 0 ? topSegment(raws[0] as string) : null;
   const sharedWrapper = wrapper !== null && raws.every((p) => topSegment(p) === wrapper);
   return sharedWrapper ? raws.map((p) => p.slice(p.indexOf("/") + 1)) : raws;
+}
+
+// Inspect the raw wrapper too. Dropping .git/ alone must never expose its contents.
+export function editorFiles(files: File[]) {
+  const paths = canvasRelativePaths(files);
+  return files.flatMap((file, index) => {
+    const path = archivePath(rawUploadPath(file)) && archivePath(paths[index] ?? "");
+    return path ? [{ file, path }] : [];
+  });
 }
 
 export function folderFormFromFiles(files: File[]): FormData {
