@@ -8,6 +8,7 @@ import { Button } from "./Button.js";
 export type RunTransfer = <T>(
   files: Blob[],
   send: (controls?: UploadControls) => Promise<T>,
+  mode?: "draft",
 ) => Promise<T>;
 
 export function useFileTransfer() {
@@ -15,11 +16,15 @@ export function useFileTransfer() {
   const controller = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
-  const run: RunTransfer = async (files, send) => {
+  const run: RunTransfer = async (files, send, mode) => {
     if (controller.current) throw new ApiError("busy", "A file transfer is already in progress.");
     const cap = me?.resumableUploads;
     const threshold = Math.min(BATCH_BYTES, me?.deployLimits?.maxFileBytes ?? BATCH_BYTES);
-    if (!cap || !globalThis.crypto?.subtle || !files.some((f) => f.size > threshold)) return send();
+    const batch = mode === "draft" && me?.draftImports && files.length > 1;
+    const large = files.some((f) => f.size > threshold);
+    // Older servers advertised draftImports before they understood per-path
+    // replacements. The resumable release introduced both capabilities together.
+    if (!cap || !globalThis.crypto?.subtle || (!large && !batch)) return send();
     if (files.some((f) => f.size > cap.maxFileBytes))
       throw new ApiError("large_file", `Choose files up to ${formatBytes(cap.maxFileBytes)} each.`);
     const current = new AbortController();
@@ -29,7 +34,7 @@ export function useFileTransfer() {
       return await send({ signal, update: setProgress, partThreshold: threshold });
     } catch (err) {
       if (signal.aborted)
-        throw new ApiError("paused", "Upload paused. Select the same file again to resume.");
+        throw new ApiError("paused", "Upload paused. Select the same files again to resume.");
       throw err;
     } finally {
       controller.current = null;
@@ -56,6 +61,9 @@ export function TransferStatus({
           </p>
           <p className="text-xs text-muted tabular-nums">
             {formatBytes(progress.bytes)} of {formatBytes(progress.total)}
+            {progress.count
+              ? ` · ${progress.count}${progress.count === 1 ? " file" : " files"}`
+              : ""}
             {progress.reused ? ` · ${formatBytes(progress.reused)} resumed` : ""}
           </p>
         </div>
