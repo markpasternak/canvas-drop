@@ -51,6 +51,8 @@ export interface StorageDriver {
   exists(key: string): Promise<boolean>;
   /** Byte length of the object at `key`, or `null` if it does not exist. */
   size(key: string, signal?: AbortSignal): Promise<number | null>;
+  /** Optional cheap stats for a small batch of immutable hashes in a flat prefix. */
+  probeHashes?(prefix: string, hashes: string[]): Promise<Map<string, number>>;
   /** Keys beginning with `prefix`. */
   list(prefix: string, options?: { includePendingWrites?: boolean }): Promise<string[]>;
 }

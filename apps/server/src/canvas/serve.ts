@@ -55,7 +55,9 @@ export function serveCanvas(deps: ServeDeps) {
     const canvas = c.get("canvas") as Canvas;
     if (!canvas.currentVersionId) return notFound(c, "unpublished"); // never deployed
 
+    c.get("timing")?.("accessMs");
     const version = await deps.versions.findById(canvas.currentVersionId);
+    c.get("timing")?.("manifestMs");
     if (version?.status !== "ready" || !version.manifest) return notFound(c, "unpublished");
     const manifest = version.manifest as Manifest;
 
@@ -125,10 +127,9 @@ export function serveCanvas(deps: ServeDeps) {
       headers.set("Content-Disposition", `attachment; filename*=UTF-8''${name}`);
     }
     securityHeaders(headers, deps.config);
-    return (
-      (await assetResponse(c.req, deps.storage, canvas.id, entry, headers)) ??
-      notFound(c, "missing")
-    );
+    const response = await assetResponse(c.req, deps.storage, canvas.id, entry, headers);
+    c.get("timing")?.("openMs");
+    return response ?? notFound(c, "missing");
   });
 }
 

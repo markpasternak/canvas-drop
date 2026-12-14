@@ -442,6 +442,31 @@ describe.each(DIALECTS)("uploadService (%s)", (dialect) => {
     expect(await storage.list(importPrefix(canvas.id))).toHaveLength(0);
     expect(await storage.exists(blobKey(canvas.id, sha("hi")))).toBe(false);
   });
+  it("probes only requested hashes for a short live or draft selection", async () => {
+    const t = await importFixture();
+    const list = vi.spyOn(t.storage, "list");
+    const probe = vi.fn(async (prefix: string, hashes: string[]) => {
+      const result = new Map<string, number>();
+      for (const hash of hashes) {
+        const size = await t.storage.size(prefix + hash);
+        if (size !== null) result.set(hash, size);
+      }
+      return result;
+    });
+    t.storage.probeHashes = probe;
+    const uploadId = await t.start();
+    await t.storage.put(importPrefix(t.canvas.id) + sha("hi"), enc("x"));
+    expect(await t.send({ action: "inspect", uploadId })).toMatchObject({
+      missingHashes: [sha("hi")],
+    });
+    await t.batch(uploadId);
+    expect(await t.send({ action: "inspect", uploadId })).toMatchObject({ missingHashes: [] });
+    const live = await t.svc.begin(t.canvas, t.ownerId, manifestFor({ "a.txt": "hi" }));
+    expect(live.missingHashes).toEqual([sha("hi")]);
+    expect(probe).toHaveBeenCalledTimes(7);
+    expect(list).not.toHaveBeenCalled();
+  });
+
   it("re-stages interrupted bytes and preserves a stale draft when a deploy lands", async () => {
     const { canvas, storage, repo, send, start, batch } = await importFixture();
     const uploadId = await start();

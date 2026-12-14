@@ -31,6 +31,7 @@ import { versionsRepository } from "./db/repositories/versions.js";
 import { deployEngine } from "./deploy/engine.js";
 import { seedDefaultTemplates } from "./email/templates.js";
 import { createLogger } from "./log/logger.js";
+import { observeEventLoop } from "./log/middleware.js";
 import { runOpsCli } from "./ops/cli.js";
 import { createHub } from "./realtime/hub.js";
 import { CAPTURE_VIEWPORT, type CaptureContext } from "./screenshots/capture.js";
@@ -226,6 +227,7 @@ async function main() {
   // Attach the WebSocket upgrade handler to the underlying http.Server (realtime
   // primitive). MUST run after serve() returns the server.
   injectWebSocket?.(server);
+  const stopObserving = observeEventLoop(rootLogger);
 
   // Idempotent boot-time `search_text` backfill (plan 2026-06-19, KTD1): the column
   // is maintained on every write, but rows that predate it carry NULL and would be
@@ -331,6 +333,7 @@ async function main() {
   // in-flight requests.
   let shuttingDown = false;
   const shutdown = async () => {
+    stopObserving();
     if (shuttingDown) return;
     shuttingDown = true;
     clearInterval(heartbeat);
