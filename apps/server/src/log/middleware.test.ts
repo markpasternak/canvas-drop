@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { Hono } from "hono";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
@@ -42,13 +43,13 @@ describe("requestLogger", () => {
     expect(lines.every((l) => l.correlationId === id)).toBe(true);
   });
 
-  it("emits a completion log with method, path, status, and duration", async () => {
+  it("emits a completion log with method, group, status, and duration", async () => {
     const { logger, lines } = captureLogger();
     await buildApp(logger).request("/hello");
     const end = lines.find((l) => l.msg === "request:end");
     expect(end).toBeDefined();
     expect(end?.method).toBe("GET");
-    expect(end?.path).toBe("/hello");
+    expect(end?.group).toBe("other");
     expect(end?.status).toBe(200);
     expect(typeof end?.durationMs).toBe("number");
   });
@@ -60,6 +61,46 @@ describe("requestLogger", () => {
     expect(lines.some((l) => l.msg === "request:start" || l.msg === "request:end")).toBe(false);
   });
 
+  it.each([true, false])("records the final transport outcome, complete=%s", async (complete) => {
+    const { logger, lines } = captureLogger();
+    const app = buildApp(logger);
+    app.get("/c/*", (c) => {
+      c.set("role", "canvas");
+      c.get("timing")?.("accessMs");
+      return c.body("ok", 206, { "Content-Length": "2" });
+    });
+    const outgoing = Object.assign(new EventEmitter(), {
+      headersSent: true,
+      statusCode: 206,
+      writableFinished: complete,
+    });
+    await app.request("/c/private-id/secret.mp4?token=hidden", {}, { outgoing });
+    expect(lines).toHaveLength(2);
+    outgoing.emit("close");
+    expect(lines.at(-1)).toMatchObject({
+      msg: "request:transfer",
+      status: 206,
+      complete,
+      group: "asset",
+      size: "small",
+    });
+    expect(lines.at(-1)?.bytes).toBe(complete ? 2 : undefined);
+    expect(lines[1]?.accessMs).toEqual(expect.any(Number));
+    expect(JSON.stringify(lines)).not.toMatch(/secret|private-id|hidden/);
+  });
+  it("separates manifest polling from file readback without logging IDs or queries", async () => {
+    const { logger, lines } = captureLogger();
+    const app = buildApp(logger);
+    await app.request("/v1/canvases/private-id/files");
+    await app.request("/v1/canvases/private-id/files?path=secret.json");
+    expect(lines.map((l) => l.group)).toEqual([
+      "deploy-files",
+      "deploy-files",
+      "deploy-blob",
+      "deploy-blob",
+    ]);
+    expect(JSON.stringify(lines)).not.toMatch(/secret|private-id/);
+  });
   it("emits parseable JSON lines (no throw during capture)", async () => {
     const { logger, lines } = captureLogger();
     await buildApp(logger).request("/hello");

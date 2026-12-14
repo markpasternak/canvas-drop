@@ -273,6 +273,10 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
   // before errorPageMiddleware so it's present when that middleware post-processes.
   app.use("*", async (c, next) => {
     c.set("config", deps.config);
+    c.set(
+      "route",
+      resolveRequest({ host: c.req.header("host") ?? "", pathname: c.req.path }, deps.config),
+    );
     await next();
   });
 
@@ -615,10 +619,8 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
 
   // Classify the request once; canvas middlewares key off the role.
   app.use("*", async (c, next) => {
-    const { role, canvasSlug } = resolveRequest(
-      { host: c.req.header("host") ?? "", pathname: c.req.path },
-      deps.config,
-    );
+    const { role, canvasSlug } = c.get("route");
+    c.get("timing")?.("gatewayMs");
     c.set("role", role);
     if (canvasSlug) c.set("canvasSlug", canvasSlug);
     await next();

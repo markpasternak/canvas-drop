@@ -1,7 +1,7 @@
 import type { Config } from "@canvas-drop/shared";
 import type { Canvas, User } from "@canvas-drop/shared/db";
 import type { Logger } from "../log/logger.js";
-import type { RequestRole } from "../routing/resolve-request.js";
+import type { RequestRole, ResolvedRequest } from "../routing/resolve-request.js";
 
 /**
  * The principal a canvas-facing request acts as (D4 access ladder, U3). Three
@@ -34,6 +34,7 @@ export type Principal =
 export interface AppVariables {
   log: Logger;
   correlationId: string;
+  timing?: (stage: "gatewayMs" | "accessMs" | "manifestMs" | "openMs") => void;
   /** The instance's typed config, stashed on the context by an early middleware so
    *  surfaces that render outside a route closure (the branded error pages) can
    *  resolve the dashboard origin + auth mode without a parallel env read (§8.1). */
@@ -68,6 +69,7 @@ export interface AppVariables {
   publicLinkEnabled?: boolean;
   /** Resolved request role (set by the app's role middleware, U11/U19). */
   role?: RequestRole;
+  route: ResolvedRequest;
   /** Canvas slug from resolveRequest (canvas + platform-api roles). */
   canvasSlug?: string;
   /** The authorized canvas — set by canvasAccess (U15) on allow. */

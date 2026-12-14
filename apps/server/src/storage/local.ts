@@ -3,6 +3,7 @@ import type { Dirent } from "node:fs";
 import {
   access,
   copyFile,
+  lstat,
   mkdir,
   open,
   readdir,
@@ -153,16 +154,63 @@ export class LocalDriver implements StorageDriver {
     }
   }
 
+  // Check every component before jumping into a subtree. A prefix is a
+  // literal object-key prefix, never a path to normalize or a symlink to follow.
+  private async directory(parts: string[]) {
+    let dir = this.root;
+    for (const part of parts) {
+      if (
+        !part ||
+        part === "." ||
+        part === ".." ||
+        part.includes("\0") ||
+        (sep !== "/" && part.includes(sep))
+      )
+        return null;
+      dir = join(dir, part);
+      try {
+        if (!(await lstat(dir)).isDirectory()) return null;
+      } catch (err) {
+        if (isNotFound(err)) return null;
+        throw new StorageError("Cannot inspect storage directory", "list_failed");
+      }
+    }
+    return dir;
+  }
+
+  async probeHashes(prefix: string, hashes: string[]) {
+    const sizes = new Map<string, number>();
+    if (!prefix.endsWith("/") || hashes.some((h) => !/^[a-f0-9]{64}$/.test(h)))
+      throw new StorageError("Invalid blob lookup", "invalid_key");
+    const dir = await this.directory(prefix.split("/").slice(0, -1));
+    if (dir)
+      await Promise.all(
+        hashes.map(async (hash) => {
+          try {
+            const info = await lstat(join(dir, hash));
+            if (info.isFile()) sizes.set(hash, info.size);
+          } catch (err) {
+            if (!isNotFound(err)) throw err;
+          }
+        }),
+      );
+    return sizes;
+  }
+
   async list(prefix: string, options?: { includePendingWrites?: boolean }): Promise<string[]> {
     const out: string[] = [];
-    for await (const full of this.walk(this.root, options?.includePendingWrites ?? false)) {
+    const parts = prefix.split("/");
+    const leaf = parts.pop() ?? "";
+    const dir = await this.directory(parts);
+    if (!dir) return out;
+    for await (const full of this.walk(dir, options?.includePendingWrites ?? false, leaf)) {
       const key = relative(this.root, full).split(sep).join("/");
       if (key.startsWith(prefix)) out.push(key);
     }
     return out.sort();
   }
 
-  private async *walk(dir: string, includePending: boolean): AsyncGenerator<string> {
+  private async *walk(dir: string, includePending: boolean, leaf = ""): AsyncGenerator<string> {
     let entries: Dirent[];
     try {
       entries = await readdir(dir, { withFileTypes: true });
@@ -175,6 +223,7 @@ export class LocalDriver implements StorageDriver {
       throw new StorageError(`readdir failed for ${dir}: ${(err as Error).message}`, "list_failed");
     }
     for (const entry of entries) {
+      if (!entry.name.startsWith(leaf)) continue;
       if (!includePending && entry.isFile() && /^\.canvas-write-[a-f0-9-]{36}$/.test(entry.name))
         continue;
       const full = join(dir, entry.name);

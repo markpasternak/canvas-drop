@@ -284,6 +284,17 @@ export function uploadService(deps: UploadServiceDeps) {
 
   async function missingDraft(canvasId: string, manifest: Manifest) {
     const prefix = importPrefix(canvasId);
+    const sizes = new Map(Object.values(manifest).map((m) => [m.hash, m.size]));
+    if (deps.storage.probeHashes && sizes.size <= SIZE_CONCURRENCY) {
+      const hashes = [...sizes.keys()];
+      const [live, pending] = await Promise.all([
+        deps.storage.probeHashes(canvasBlobPrefix(canvasId), hashes),
+        deps.storage.probeHashes(prefix, hashes),
+      ]);
+      return hashes.filter((h) =>
+        pending.has(h) ? pending.get(h) !== sizes.get(h) : !live.has(h),
+      );
+    }
     const [existing, staged] = await Promise.all([
       deps.storage.list(canvasBlobPrefix(canvasId)),
       deps.storage.list(prefix),
@@ -292,7 +303,6 @@ export function uploadService(deps: UploadServiceDeps) {
       ...existing.map((k) => hashFromBlobKey(canvasId, k)),
       ...staged.map((k) => k.slice(prefix.length)),
     ]);
-    const sizes = new Map(Object.values(manifest).map((m) => [m.hash, m.size]));
     const missing: string[] = [];
     const temporary = new Set(staged.map((k) => k.slice(prefix.length)));
     for (const [hash, size] of sizes) {
@@ -763,16 +773,6 @@ export function uploadService(deps: UploadServiceDeps) {
       options?: { strictPaths?: boolean },
     ): Promise<BeginResult> {
       const manifest = canonicalManifest(input, options?.strictPaths);
-      // Content-addressed diff: only request hashes not already in this canvas's
-      // blob store (one list + set-diff, cheaper than N× exists).
-      const present = new Set(
-        (await deps.storage.list(canvasBlobPrefix(canvas.id))).map((k) =>
-          hashFromBlobKey(canvas.id, k),
-        ),
-      );
-      const wanted = new Set(Object.values(manifest).map((m) => m.hash));
-      const missingHashes = [...wanted].filter((h) => !present.has(h));
-
       // Deployment coordination (KTD11 / R12): validate the fields and answer the cheap
       // cases before a session exists — a live release needs no upload at all, and a
       // token that is already stale needs no staging. Captured values ride on the session
@@ -786,6 +786,16 @@ export function uploadService(deps: UploadServiceDeps) {
           alreadyCurrent: deps.engine.toResult(canvas, early),
         };
       }
+
+      const wanted = [...new Set(Object.values(manifest).map((m) => m.hash))];
+      const prefix = canvasBlobPrefix(canvas.id);
+      const present =
+        deps.storage.probeHashes && wanted.length <= SIZE_CONCURRENCY
+          ? await deps.storage.probeHashes(prefix, wanted)
+          : new Set(
+              (await deps.storage.list(prefix)).map((key) => hashFromBlobKey(canvas.id, key)),
+            );
+      const missingHashes = wanted.filter((hash) => !present.has(hash));
 
       const uploadId = generateUploadId();
       await deps.uploadSessions.create({

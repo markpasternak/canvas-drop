@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -16,6 +16,33 @@ describe("LocalDriver", () => {
   });
 
   storageContract(() => new LocalDriver(dir));
+
+  it("matches complete and partial literal prefixes without following symlinks", async () => {
+    const d = new LocalDriver(dir);
+    const hash = "a".repeat(64);
+    await d.put(`canvases/a/blobs/${hash}`, new Uint8Array(0));
+    await d.put("canvases/b/file", new Uint8Array(9));
+    await symlink(join(dir, "canvases/a"), join(dir, "alias"));
+    expect(await d.list("canvases/a/blobs/aaa")).toEqual([`canvases/a/blobs/${hash}`]);
+    expect(await d.list("canvases/b")).toEqual(["canvases/b/file"]);
+    for (const prefix of [
+      "alias/blobs/",
+      "canvases/b/file/",
+      "canvases/b/../a/",
+      "/canvases/",
+      "canvases//",
+      "absent/",
+    ]) {
+      expect(await d.list(prefix)).toEqual([]);
+    }
+    expect(await d.probeHashes("alias/blobs/", [hash])).toEqual(new Map());
+    expect(await d.probeHashes("canvases/a/blobs/", [hash, "b".repeat(64)])).toEqual(
+      new Map([[hash, 0]]),
+    );
+    await expect(d.probeHashes("canvases/a/blobs/", ["../file"])).rejects.toMatchObject({
+      code: "invalid_key",
+    });
+  });
 
   it("never exposes a truncated staged file while another session commits the same bytes", async () => {
     const d = new LocalDriver(dir);
