@@ -89,13 +89,88 @@ function confirm(box, title, detail, action, accept, cancel) {
   status("");
   back.focus();
 }
+const policies = {
+  automatic: [
+    "Automatic cover",
+    "automatic",
+    "Anyone with the URL can see the title, description and current cover without signing in. Future published screenshots appear unless a custom cover is pinned.",
+  ],
+  cover: [
+    "Custom cover only",
+    true,
+    "Anyone with the URL can see the title, description and a pinned or uploaded cover. Automatic screenshots stay private.",
+  ],
+  title: [
+    "Title and description",
+    "title",
+    "Anyone with the URL can see the title and description. New previews omit the cover.",
+  ],
+  off: ["Hidden", false, "A generic card can still include the name in the URL."],
+};
+function previewControl(card, change) {
+  const section = el("div", "stack");
+  if (!Object.hasOwn(card, "linkPreview") || (card.access === "public_link" && !card.hasPassword))
+    return section;
+  const org = card.access === "whole_org";
+  const automatic = org && !card.hasPassword;
+  const inherited =
+    !org || (!automatic && card.linkPreviewDefault === "automatic")
+      ? "off"
+      : card.linkPreviewDefault;
+  if (!Object.hasOwn(policies, inherited)) throw Error(changed);
+  const selected =
+    card.linkPreview === null
+      ? "inherit"
+      : Object.keys(policies).find((k) => policies[k][1] === card.linkPreview);
+  if (!selected) throw Error(changed);
+  const choices = [["inherit", `Default · ${policies[inherited][0]}`]];
+  for (const [key, [label]] of Object.entries(policies)) {
+    if (key !== "automatic" || automatic) choices.push([key, label]);
+    else if (selected === key) choices.push([key, "Automatic cover (paused)"]);
+  }
+  const input = field("Link preview", choices, selected);
+  if (!automatic && selected === "automatic")
+    input.querySelector('option[value="automatic"]').disabled = true;
+  const effect = (choice) => {
+    const policy = choice === "inherit" ? inherited : choice;
+    if (policy === "automatic" && card.previewMode === "off")
+      return "Anyone with the URL can see the title and description. Turn on screenshots or add a custom cover to show an image.";
+    if (policy === "automatic" && card.previewMode === "custom")
+      return "Anyone with the URL can see the title, description and custom cover. Removing it will share future screenshots.";
+    return policies[policy][2];
+  };
+  input.disabled = !card.versionId || card.status !== "active";
+  input.onchange = () =>
+    run(async () => {
+      const choice = input.value;
+      input.value = selected;
+      const label = choices.find(([key]) => key === choice)[1];
+      await change(
+        `Use ${label.toLowerCase()}?`,
+        `${effect(choice)} Chat apps may keep copies. Access to the canvas stays the same.`,
+        "Save link preview",
+        "update_canvas",
+        { linkPreview: choice === "inherit" ? null : policies[choice][1] },
+      );
+    });
+  const detail =
+    selected === "automatic" && !automatic
+      ? "Automatic previews are hidden until whole-organization access resumes without a password."
+      : effect(selected);
+  section.append(
+    el("div", "bar", el("strong", "grow", "Link preview"), input),
+    el("small", "", detail),
+  );
+  return section;
+}
 export async function share(c, file) {
   const id = c.id;
-  const [{ entries }, card, { teams }] = await Promise.all([
+  const [{ entries }, response, { teams }] = await Promise.all([
     read("list_access", { id }),
-    read("get_link_card", { id }),
+    call("get_link_card", { id, includeCover: true }),
     read("list_teams", {}),
   ]);
+  const card = response.structuredContent;
   if (card.versionId !== c.versionId || !Array.isArray(entries) || !Array.isArray(teams))
     throw Error(changed);
   if (card.files?.length && !file) {
@@ -151,7 +226,10 @@ export async function share(c, file) {
         const result = await read(tool, { id, ...input });
         if (
           tool === "update_canvas"
-            ? result.id !== id || result.access !== input.access
+            ? result.id !== id ||
+              (Object.hasOwn(input, "linkPreview")
+                ? result.linkPreview !== input.linkPreview || result.access !== card.access
+                : result.access !== input.access)
             : result.ok !== true
         )
           throw Error("Check the sharing result in the dashboard.");
@@ -200,7 +278,12 @@ export async function share(c, file) {
         (access === "public_link"
           ? "Anyone with the link can request every published file, including the chat view definition. "
           : access === "whole_org"
-            ? "Your entire organization can view this canvas. "
+            ? "Your entire organization can view this canvas. " +
+              (!card.hasPassword &&
+              (card.linkPreview === "automatic" ||
+                (card.linkPreview === null && card.linkPreviewDefault === "automatic"))
+                ? "Anyone with the URL can see the title, description and available cover without signing in. Choose Hidden in Link preview to opt out. "
+                : "")
             : "Only people and teams with access will keep it. ") +
           [
             "Named grants stay in place.",
@@ -227,6 +310,25 @@ export async function share(c, file) {
       ["Link card", card.source, card.title, card.description].filter(Boolean).join(" · "),
     ),
   );
+  if (file) preview.append(el("small", "", "Direct files may use the receiving app’s preview."));
+  else if (card.image === "cover" || card.image === "custom") {
+    const thumb = response._meta?.cover;
+    if (typeof thumb === "string" && thumb.startsWith("data:image/webp;base64,")) {
+      const img = el("img", "link-cover");
+      img.alt = "Shared cover";
+      img.src = thumb;
+      preview.append(img);
+    }
+    preview.append(
+      el(
+        "small",
+        "",
+        card.image === "custom" || card.previewMode === "custom"
+          ? "Custom cover"
+          : "Published screenshot",
+      ),
+    );
+  } else if (card.image === "brand") preview.append(el("small", "", "Canvas Drop logo"));
   if (card.sharedExpiresAt)
     preview.append(el("small", "", `Expiry · ${new Date(card.sharedExpiresAt).toLocaleString()}`));
   const list = el("div", "stack");
@@ -374,10 +476,11 @@ export async function share(c, file) {
         ? `Link to ${file.path} · Grants cover the whole canvas.`
         : "Applies to the canvas and its published chat view.",
     ),
+    previewControl(card, change),
+    box,
     preview,
     el("strong", "", "People and teams"),
     el("div", "bar invite", target, input, role, add),
-    box,
     list,
     directory,
     link(

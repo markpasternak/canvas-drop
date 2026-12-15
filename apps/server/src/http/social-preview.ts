@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { BRAND_TOKENS, type Config } from "@canvas-drop/shared";
 import type { Canvas, Manifest } from "@canvas-drop/shared/db";
 import { getCookie } from "hono/cookie";
@@ -13,10 +14,11 @@ import {
 import {
   type LinkPreviewDefault,
   type LinkPreviewLevel,
+  linkPreviewChoice,
   linkPreviewLevel,
 } from "../canvas/link-preview.js";
 import { liveManifest, manifestFiles, rootEntry } from "../canvas/manifest.js";
-import { blobKey } from "../canvas/storage-keys.js";
+import { blobKey, screenshotKey } from "../canvas/storage-keys.js";
 import { canvasUrl } from "../canvas/url.js";
 import type { CanvasesRepository } from "../db/repositories/canvases.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
@@ -53,7 +55,7 @@ import type { AppEnv } from "./types.js";
  *     canvas that does not exist): the sharer already pasted that text. Real humans
  *     are redirected straight on to `/auth/login` (parity with the gateway).
  *
- * A gated canvas can also unfurl with its own title (and custom cover) when its link
+ * A gated canvas can also unfurl with its title and a permitted cover when its link
  * preview resolves above `none`: the per-canvas choice, or for a whole-org canvas the
  * admin's instance default (see `canvas/link-preview.ts`).
  *
@@ -90,7 +92,7 @@ function cardText(canvas: Canvas) {
 }
 
 /** Manager-only projection. Never return the raw HTML, external image URLs,
- * credentials, or an automatic screenshot of a gated canvas. */
+ * credentials, or image bytes. */
 type CardDeps = PreviewHintDeps & {
   config: Config;
   canvases: CanvasesRepository;
@@ -99,6 +101,54 @@ type CardDeps = PreviewHintDeps & {
   versions: VersionsRepository;
   storage: StorageDriver;
 };
+/** Existing dashboard hints can refer to an older publication. A shared
+ * screenshot must belong to this version, including during a queued refresh. */
+export async function automaticCoverRevision(
+  canvas: Canvas,
+  deps: PreviewHintDeps & { storage: Pick<StorageDriver, "exists"> },
+  verifyFile = true,
+): Promise<string | null> {
+  if (
+    canvas.previewMode !== "auto" ||
+    canvas.access !== "whole_org" ||
+    canvas.passwordHash ||
+    !canvas.currentVersionId
+  )
+    return null;
+  try {
+    if (!(await deps.screenshotsEnabled?.())) return null;
+    const job = await deps.screenshots?.findByCanvas?.(canvas.id);
+    if (job?.status !== "done" || job.versionId !== canvas.currentVersionId) return null;
+    // The image handler reads the object itself. Avoid extra object-store HEADs there.
+    if (verifyFile && !(await deps.storage.exists(screenshotKey(canvas.id, "og")))) return null;
+    // Do not publish internal IDs. A recapture of the same version also changes the URL.
+    return (
+      "a-" +
+      createHash("sha256")
+        .update(JSON.stringify([canvas.id, job.versionId, job.updatedAt]))
+        .digest("hex")
+        .slice(0, 24)
+    );
+  } catch {
+    return null;
+  }
+}
+
+type AutomaticRevision = (canvas: Canvas, verifyFile: boolean) => Promise<string | null>;
+async function gatedImage(
+  canvas: Canvas,
+  level: LinkPreviewLevel,
+  revision?: AutomaticRevision,
+  verifyFile = true,
+) {
+  if (level !== "cover" && level !== "automatic") return null;
+  if (canvas.previewMode === "custom")
+    return { kind: "custom", revision: String(canvas.updatedAt) } as const;
+  if (level !== "automatic" || canvas.previewMode !== "auto") return null;
+  const current = await revision?.(canvas, verifyFile).catch(() => null);
+  return current ? ({ kind: "cover", revision: current } as const) : null;
+}
+
 export async function signedOutCard(canvas: Canvas, deps: CardDeps) {
   const live = await liveManifest(deps.versions, canvas.currentVersionId);
   if (canvas.currentVersionId && !live) throw new Error("Published version unavailable");
@@ -115,7 +165,11 @@ export async function signedOutCard(canvas: Canvas, deps: CardDeps) {
     canvas,
     deps.publicLinksEnabled,
   );
+  const defaultPolicy = (await deps.linkPreviewDefault?.().catch(() => "off" as const)) ?? "off";
   return {
+    linkPreview: linkPreviewChoice(canvas),
+    linkPreviewDefault: defaultPolicy,
+    previewMode: canvas.previewMode,
     versionId: canvas.currentVersionId,
     url,
     files,
@@ -125,10 +179,15 @@ export async function signedOutCard(canvas: Canvas, deps: CardDeps) {
     sharedExpiresAt: canvas.sharedExpiresAt,
     publicLinkEnabled,
     status: canvas.status,
-    ...(await cardContents(canvas, deps, publicLinkEnabled)),
+    ...(await cardContents(canvas, deps, publicLinkEnabled, defaultPolicy)),
   };
 }
-async function cardContents(canvas: Canvas, deps: CardDeps, publicLinkEnabled: boolean) {
+async function cardContents(
+  canvas: Canvas,
+  deps: CardDeps,
+  publicLinkEnabled: boolean,
+  defaultPolicy: LinkPreviewDefault,
+) {
   if (deps.config.auth.mode === "proxy") return { source: "gateway", image: "none" };
   const now = Date.now();
   const reachable =
@@ -146,21 +205,25 @@ async function cardContents(canvas: Canvas, deps: CardDeps, publicLinkEnabled: b
     return {
       ...cardText(canvas),
       source: "public",
-      image: canvas.previewMode !== "off" && ids.has(canvas.id) ? "cover" : "brand",
+      image:
+        canvas.previewMode === "custom" || (canvas.previewMode === "auto" && ids.has(canvas.id))
+          ? "cover"
+          : "brand",
     };
   }
   if (!reachable && deps.config.auth.mode !== "oidc") return { source: "gateway", image: "none" };
-  const level = linkPreviewLevel(
-    canvas,
-    (await deps.linkPreviewDefault?.().catch(() => "off" as const)) ?? "off",
-    now,
-  );
+  const level = linkPreviewLevel(canvas, defaultPolicy, now);
   if (level === "none")
     return reachable
       ? { source: "password", image: "none" }
       : { source: "generic", title: canvas.slug, description: PRIVATE_CANVAS_DESC, image: "brand" };
-  const custom = level === "cover" && canvas.previewMode === "custom";
-  return { ...cardText(canvas), source: "gated", image: custom ? "custom" : "brand" };
+  const image = await gatedImage(canvas, level, (cv) => automaticCoverRevision(cv, deps));
+  return {
+    ...cardText(canvas),
+    source: "gated",
+    image: image?.kind ?? "brand",
+    ...(image && { imageRevision: image.revision }),
+  };
 }
 const PREVIEW_TITLE = "canvas-drop";
 const PREVIEW_DESC =
@@ -236,13 +299,15 @@ export function socialPreview(
    *  tags we serve it verbatim instead of a generated card, so an author who ships
    *  their own OG/Twitter metadata is never overridden. */
   homeHtml?: (canvas: Canvas) => Promise<string | null>,
-  /** Reads the canvas's stored `og` cover rendition. Served to a signed-out unfurler
-   *  only for a link-preview opted-in canvas with a CUSTOM cover, which the regular
-   *  (access-gated) preview route would refuse. */
-  coverBytes?: (canvas: Canvas) => Promise<Uint8Array | null>,
+  /** Recheck disclosure under the same lock as the cover writer. */
+  coverBytes?: (
+    canvas: Canvas,
+    authorize: (current: Canvas) => Promise<boolean>,
+  ) => Promise<Uint8Array | null>,
   /** The admin's link-preview default for whole-org canvases (`off` when absent).
    *  Read only for a crawler or cover request on a gated canvas. */
   linkPreviewDefault?: () => Promise<LinkPreviewDefault>,
+  automaticRevision?: AutomaticRevision,
 ) {
   // The branded card image lives on the instance origin only. On a canvas subdomain
   // `/og.png` is the canvas's own (gated) path, so an unfurler fetching it there got
@@ -287,34 +352,44 @@ export function socialPreview(
     return linkPreviewLevel(canvas, instanceDefault, Date.now());
   }
 
-  /**
-   * The link preview for a gated canvas, or null to fall through. The cover request
-   * gets the custom `og` bytes (level `cover` only); a crawler's page fetch gets the
-   * canvas card. Everything else (other images, human visitors) is left to the normal
-   * chain.
-   */
+  // Resolve the card and the subsequent image independently. Sharing or
+  // publication may change between the two requests. No user agent grants access.
   async function gatedPreview(
     path: string,
     host: string,
     ua: string,
     canvas: Canvas,
+    query: Record<string, string>,
   ): Promise<Response | null> {
+    const fetchingImage = isPreviewPath(path);
+    if (!fetchingImage && (IMAGE_PATH.test(path) || !CRAWLER_UA.test(ua))) return null;
     const level = await previewLevel(canvas);
     if (level === "none") return null;
-    const custom = level === "cover" && canvas.previewMode === "custom";
-    if (isPreviewPath(path)) {
-      if (!custom || !coverBytes) return null;
-      let bytes: Uint8Array | null = null;
+    const cover = await gatedImage(canvas, level, automaticRevision, !fetchingImage);
+    if (fetchingImage) {
+      if (!cover || !coverBytes) return null;
+      if (cover.kind === "cover" && (query.rendition !== "og" || query.v !== cover.revision))
+        return null;
+      // Preserve unversioned custom cover URLs, never reuse an automatic URL.
+      if (cover.kind === "custom" && query.v !== undefined && query.v !== cover.revision)
+        return null;
       try {
-        bytes = await coverBytes(canvas);
+        const bytes = await coverBytes(canvas, async (current) => {
+          const allowed = await gatedImage(
+            current,
+            await previewLevel(current),
+            automaticRevision,
+            false,
+          );
+          return allowed?.kind === cover.kind && allowed.revision === cover.revision;
+        });
+        return bytes ? imageResponse(bytes) : null;
       } catch {
-        bytes = null;
+        return null;
       }
-      return bytes ? imageResponse(bytes) : null;
     }
-    if (IMAGE_PATH.test(path) || !CRAWLER_UA.test(ua)) return null;
-    const image = custom
-      ? `${canvasUrl(config, canvas.slug)}${PREVIEW_ASSET_PATH}?rendition=og&v=${canvas.updatedAt}`
+    const image = cover
+      ? `${canvasUrl(config, canvas.slug)}${PREVIEW_ASSET_PATH}?rendition=og&v=${cover.revision}`
       : brandImage;
     return canvasCard(publicOrigin(config, host), path, canvas, image);
   }
@@ -376,7 +451,7 @@ export function socialPreview(
         }
         return canvasCard(publicOrigin(config, host), path, canvas, image ?? brandImage);
       }
-      const res = await gatedPreview(path, host, ua, canvas);
+      const res = await gatedPreview(path, host, ua, canvas, c.req.query());
       return res ?? next();
     }
 
@@ -389,12 +464,11 @@ export function socialPreview(
     // A session cookie means a (possibly signed-in) human — let the gateway decide.
     if (getCookie(c, SESSION_COOKIE)) return next();
     // A gated canvas whose link preview is on (its own choice, or the admin default
-    // for a whole-org canvas) unfurls with its own card and, at level `cover`, its
-    // custom cover. Looked up only for a crawler or the cover request itself.
+    // for a whole-org canvas) can show its own card. Only look up crawler and image requests.
     if (isPreviewPath(path) || CRAWLER_UA.test(ua)) {
       const canvas = await targetCanvas(host, path);
       if (canvas) {
-        const res = await gatedPreview(path, host, ua, canvas);
+        const res = await gatedPreview(path, host, ua, canvas, c.req.query());
         if (res) return res;
       }
     }
@@ -424,13 +498,13 @@ export function socialPreview(
   });
 }
 
-/** The opted-in custom cover. Shared-cacheable: the URL is cache-busted by the canvas's
- *  `updatedAt`, and the owner chose to make this image public. */
+/** Third-party copies cannot be recalled. Avoid caching gated bytes at our edge. */
 function imageResponse(bytes: Uint8Array): Response {
   const headers = new Headers();
   baseSecurityHeaders(headers);
   headers.set("Content-Type", "image/webp");
-  headers.set("Cache-Control", "public, max-age=300");
+  headers.set("Cache-Control", "private, no-store");
+  headers.set("X-Robots-Tag", "noindex");
   return new Response(new Uint8Array(bytes), { status: 200, headers });
 }
 

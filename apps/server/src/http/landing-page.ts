@@ -526,7 +526,7 @@ ${siteHeader({ action: { href: cta.href, label: cta.short } })}
       <div>
         <h2 class="s-head" id="feedback-heading">Point to the change you mean.</h2>
         <p class="s-sub">Open a draft in chat. Check the phone layout, mark the spot and describe the edit. Your assistant gets the location and the version you reviewed.</p>
-        <p class="s-sub">Resume a pinned project, swap a file or check who can open the link. Compare releases, recover a single file and see how page views changed.</p>
+        <p class="s-sub">Resume a pinned project, swap a file or check who can open a link. Choose what appears in chat previews, from a current cover to a generic card. Compare releases, recover a file and track page views.</p>
         <div class="starter-links">
           <a class="text-link section-link" href="/docs/agents/mcp#work-inside-a-conversation">Explore the workspace ${arrow}</a>
         </div>

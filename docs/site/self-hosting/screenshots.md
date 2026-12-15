@@ -23,10 +23,9 @@ even when automatic capture is off.
   and is reused across captures (a fresh, isolated browser context per job, recycled
   periodically). Jobs are drained from a small database queue one at a time by default
   (`CANVAS_DROP_SCREENSHOTS_CONCURRENCY`), so a burst of publishes just queues up.
-- **Access and link previews.** Dashboard covers follow canvas access. For a gated
-  canvas, a signed-out chat app can see a title, description or custom cover only
-  when the [link preview settings](#link-previews-for-non-public-canvases) allow it.
-  An automatic screenshot is never included in a gated link preview.
+- **Access and link previews.** Dashboard covers follow canvas access. The
+  [link preview policy](#link-previews-for-non-public-canvases) controls what a
+  signed-out app can see. An automatic screenshot can contain real content.
 - **Capture has network and API restrictions.** While a canvas is being captured, its backend primitives
   (AI, realtime, network) are neutered — a capture makes no AI spend and no outbound
   network calls. Dialogs are dismissed and a hard timeout bounds a slow/looping canvas.
@@ -64,36 +63,41 @@ Owners and editors control the cover from **Settings → Cover image** (and over
 
 ## Link previews for non-public canvases
 
-A link to a canvas that isn't an open public link unfurls (Slack, iMessage, …) with a
-generic canvas-drop sign-in card: the unfurler fetches the link signed out, so by default
-nothing about the canvas leaves the instance. The card is titled with the canvas name
-from the link itself (`workshop-planner`, for example), which the sharer already pasted.
-The name is read from the URL, so an unknown name gets the same card. Its
-image is the instance's own `/og.png` on the base URL.
+In OIDC mode, Canvas Drop serves Open Graph and Twitter card metadata at the
+canvas URL. Slack and other apps can read these tags without an integration.
+Opening the canvas still requires the usual permissions. Anyone with the URL can
+read the preview, including people outside the organization. Apps may save copies.
 
-The owner or an editor can turn a canvas's preview on or off with **Settings → Cover
-image → Show in link previews** (MCP: `update_canvas` `linkPreview: true` or `false`;
-`null` follows the instance default again). An admin can also set an instance default
-for **whole-org canvases** under **Admin → Configuration → Access → Link previews for
-whole-org canvases** (`access.linkPreviewDefault`): `off` (the default), `title` (title
-and description, branded image) or `cover` (also the custom cover). It applies to
-whole-org canvases that have no choice of their own; restricted canvases and
-password-protected public links show a preview only when turned on per canvas. Anyone
-holding the link can see what the default allows, in any app, not just your own
-workspace's chat.
+Under **Admin → Configuration → Access → Link previews for whole-org canvases**,
+choose the default for existing and future whole-org canvases. New installations
+start with **Hidden**. The setting is stored as `access.linkPreviewDefault`.
 
-A live, published, unexpired canvas whose preview is on unfurls with its **title,
-description and custom cover**. An automatic
-screenshot is never shown, because it can capture real content: without a custom cover
-the card uses the branded image. If the screenshot looks right, the owner or an editor
-can press **Settings → Cover image → Use as custom cover** (MCP: `set_canvas_preview`
-`keepScreenshot: true`). That keeps the current screenshot as the custom cover, exactly
-as if it had been uploaded: publishes stop replacing it and link previews may show it.
-**Remove custom image** (or switching automatic previews back on) returns the canvas to
-automatic and captures a fresh screenshot of the live version right away; the cover
-shows the generated placeholder until that capture finishes. The canvas itself stays behind sign-in, and turning the
-setting on or off is audited as a `share_change`. This applies in `oidc` auth mode, where
-signed-out unfurls are answered at all.
+| Default | What someone with the URL can see without signing in |
+| --- | --- |
+| Hidden (`off`) | A generic card with the slug from the address and the instance image. |
+| Title and description (`title`) | The canvas title and description with the instance image. |
+| Custom cover only (`cover`) | Title and description plus a cover the owner or an editor pinned or uploaded, if present. |
+| Automatic cover (`automatic`) | Title and description plus the pinned or uploaded cover, otherwise a screenshot of the current publication. Password protection pauses this option. |
+
+Automatic mode uses an existing capture. Opening a link never starts a browser
+or publishes a draft. While capture is pending, disabled, missing or failed, the
+card uses the instance image. A new publication gets a new image URL after
+capture. Changing access, adding a password, hiding the preview or expiring a link
+blocks further requests for the automatic image. Cached copies can remain.
+
+An owner or editor can change **Share → Link preview** or the same control in
+**Settings**. Explicit choices survive a change of default. Restricted canvases
+inherit Hidden. They can explicitly share text or a custom cover. Automatic
+covers require Whole org and no password. On an open public page, the page's
+own social tags take precedence. External authentication gateways can handle
+requests before Canvas Drop sees them.
+
+To keep the current image across publishes, choose **Settings → Cover image →
+Use as custom cover** or use `set_canvas_preview` with `keepScreenshot: true`.
+Removing that cover requests a fresh capture when enabled. With Automatic cover
+selected, future screenshots can then appear in shared links. Link preview
+changes are recorded as `share_change`. See [sharing](/docs/authoring/sharing#link-previews)
+and [MCP controls](/docs/agents/mcp).
 
 ## Turning it on
 

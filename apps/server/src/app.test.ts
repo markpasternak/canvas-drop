@@ -13,7 +13,9 @@ import { canvasesRepository } from "./db/repositories/canvases.js";
 import { connectionsRepository } from "./db/repositories/connections.js";
 import { draftsRepository } from "./db/repositories/drafts.js";
 import { orgsRepository } from "./db/repositories/orgs.js";
+import { screenshotsRepository } from "./db/repositories/screenshots.js";
 import { sessionsRepository } from "./db/repositories/sessions.js";
+import { settingsRepository } from "./db/repositories/settings.js";
 import { usersRepository } from "./db/repositories/users.js";
 import { versionsRepository } from "./db/repositories/versions.js";
 import { makeTestDb } from "./db/testing.js";
@@ -663,10 +665,11 @@ describe("buildApp", () => {
     ).toBeGreaterThanOrEqual(400);
   });
 
-  it("oidc: a PASSWORD-PROTECTED public_link shows its password gate to an anonymous visitor (not an org sign-in redirect)", async () => {
+  async function oidcPublishedPage() {
     client = await makeTestDb("sqlite");
     const oidcConfig = loadConfig({
       CANVAS_DROP_AUTH_MODE: "oidc",
+      CANVAS_DROP_SCREENSHOTS: "on",
       CANVAS_DROP_URL_MODE: "subdomain",
       CANVAS_DROP_BASE_URL: "https://canvases.example.com",
       CANVAS_DROP_SESSION_SECRET: "x".repeat(40),
@@ -675,8 +678,6 @@ describe("buildApp", () => {
       CANVAS_DROP_OIDC_CLIENT_ID: "id",
       CANVAS_DROP_OIDC_CLIENT_SECRET: "secret",
     });
-    const { sessionBackedStrategy } = await import("./auth/session.js");
-    const { hashPassword } = await import("./canvas/password.js");
     const users = usersRepository(client);
     const owner = await users.upsert({
       providerSub: "owner",
@@ -703,8 +704,6 @@ describe("buildApp", () => {
       folder({ "index.html": "<h1>protected content</h1>" }),
       owner.id,
     );
-    await canvases.setAccess(cv.id, "public_link");
-    await canvases.setPassword(cv.id, await hashPassword("hunter2"));
     const a = buildApp({
       config: oidcConfig,
       db: client,
@@ -724,6 +723,52 @@ describe("buildApp", () => {
     });
 
     const host = "secret-demo.canvases.example.com";
+
+    return { a, host, cv, storage, canvases };
+  }
+
+  it("oidc: Slack gets only the current, permitted whole-org screenshot and never the document", async () => {
+    const { a, host, cv, storage, canvases } = await oidcPublishedPage();
+    await canvases.setAccess(cv.id, "whole_org");
+    await settingsRepository(client).set("config.screenshots.enabled", true);
+    await settingsRepository(client).set("access.linkPreviewDefault", "automatic");
+    const jobs = screenshotsRepository(client);
+    const version = (await canvases.findById(cv.id))?.currentVersionId;
+    if (!version) throw new Error("Missing version");
+    await jobs.enqueue(cv.id, version);
+    const job = await jobs.claimNext(Date.now(), 0);
+    if (!job?.leasedAt) throw new Error("Missing lease");
+    const bytes = new Uint8Array([5, 4, 3]);
+    await storage.put(`screenshots/${cv.id}/og.webp`, bytes, { contentType: "image/webp" });
+    await jobs.markDone(job.id, job.leasedAt);
+    const headers = { host, "user-agent": "Slackbot-LinkExpanding 1.0", accept: "text/html" };
+    const card = await (await a.request("/", { headers })).text();
+    expect(card).not.toContain("protected content");
+    expect(card).toContain("?rendition=og&amp;v=a-");
+    const image = new URL(
+      card.match(/property="og:image" content="([^"]+)"/)?.[1]?.replaceAll("&amp;", "&") ?? "",
+    );
+    const read = () => a.request(image.pathname + image.search, { headers: { host } });
+    const preview = await read();
+    expect(preview.headers.get("content-type")).toContain("image/webp");
+    expect(new Uint8Array(await preview.arrayBuffer())).toEqual(bytes);
+    const visitor = await (await a.request("/", { headers: { host, accept: "text/html" } })).text();
+    expect(visitor).toContain("/auth/login");
+    expect(visitor).not.toContain("protected content");
+    await canvases.updateSettings(cv.id, { linkPreview: false });
+    expect((await read()).headers.get("content-type")).not.toContain("image/webp");
+    expect(await (await a.request("/", { headers })).text()).not.toContain("?rendition=og");
+    await canvases.updateSettings(cv.id, { linkPreview: null });
+    expect((await read()).status).toBe(200);
+    await canvases.setAccess(cv.id, "private");
+    expect((await read()).headers.get("content-type")).not.toContain("image/webp");
+  });
+
+  it("oidc: a PASSWORD-PROTECTED public_link shows its password gate to an anonymous visitor (not an org sign-in redirect)", async () => {
+    const { a, host, cv, canvases } = await oidcPublishedPage();
+    const { hashPassword } = await import("./canvas/password.js");
+    await canvases.setAccess(cv.id, "public_link");
+    await canvases.setPassword(cv.id, await hashPassword("hunter2"));
 
     // Anonymous (no session cookie): the carve-out lets the request reach the gate.
     // Before this fix it 302'd to /auth/login and the password prompt was unreachable.

@@ -197,6 +197,11 @@ export function screenshotsRepository(client: DbClient) {
       return (rows[0] as ScreenshotJob | undefined) ?? null;
     },
 
+    /** These keys no longer contain verified capture bytes. Preserve newer leases. */
+    async discardCompleted(canvasId: string): Promise<void> {
+      await db.delete(t).where(and(eq(t.canvasId, canvasId), eq(t.status, "done")));
+    },
+
     /** Hard-delete the job row for a canvas (purge cleanup, U10). */
     async deleteByCanvas(canvasId: string): Promise<void> {
       await db.delete(t).where(eq(t.canvasId, canvasId));

@@ -1256,6 +1256,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
                 <ApiDeployPreview apiBaseUrl={me?.apiBaseUrl} />
               ) : (
                 <CreateAudience
+                  automaticPreview={me?.linkPreviewDefault === "automatic"}
                   workspaceName={orgs.find((org) => org.id === homeOrgId)?.name}
                   canPublishPublic={me?.canPublishPublic ?? false}
                   audience={audience}
@@ -1398,6 +1399,7 @@ function CreateCanvasForm({ accountId }: { accountId: string | undefined }) {
 }
 
 function CreateAudience({
+  automaticPreview,
   workspaceName,
   canPublishPublic,
   audience,
@@ -1409,6 +1411,7 @@ function CreateAudience({
   workspaceName?: string;
   canPublishPublic: boolean;
   audience: CreateAudienceState;
+  automaticPreview: boolean;
   onChoice: (choice: CreateAudienceChoice) => void;
   onListed: (listed: boolean) => void;
   onRequirePassword: (required: boolean) => void;
@@ -1436,7 +1439,9 @@ function CreateAudience({
             value: widerChoice,
             label: widerLabel,
             description: workspaceName
-              ? "Anyone in this workspace with the link can open it."
+              ? automaticPreview
+                ? "Workspace members can open it. Anyone with the link can see the published cover. To hide it first, start Restricted and choose Hidden in Share."
+                : "Anyone in this workspace with the link can open it."
               : "Anyone with the link can open it.",
             disabled: publicDisabled,
           },

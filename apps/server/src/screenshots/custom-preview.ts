@@ -3,7 +3,7 @@ import { SCREENSHOT_RENDITIONS, screenshotKey } from "../canvas/storage-keys.js"
 import type { CanvasesRepository } from "../db/repositories/canvases.js";
 import type { StorageDriver } from "../storage/driver.js";
 import type { CaptureResult } from "./capture.js";
-import { previewVisible } from "./preview-ids.js";
+import { type PreviewHintDeps, previewVisible } from "./preview-ids.js";
 
 /** The supported deployment has one process. Serialize the final cover writes,
  *  settings changes and gated reads for one canvas only. Rendering and encoding
@@ -26,10 +26,13 @@ export async function withPreviewLock<T>(id: string, task: () => Promise<T>): Pr
 type PreviewDeps = {
   canvases: Pick<CanvasesRepository, "findById" | "updateSettings">;
   storage: StorageDriver;
+  screenshots?: PreviewHintDeps["screenshots"];
 };
 
 export function uploadCover(deps: PreviewDeps, id: string, renditions: CaptureResult) {
   return withPreviewLock(id, async () => {
+    // A partial upload must never inherit an automatic publication's proof.
+    await deps.screenshots?.discardCompleted?.(id);
     for (const rendition of SCREENSHOT_RENDITIONS) {
       await deps.storage.put(screenshotKey(id, rendition), renditions[rendition], {
         contentType: "image/webp",
@@ -39,18 +42,31 @@ export function uploadCover(deps: PreviewDeps, id: string, renditions: CaptureRe
   });
 }
 
-/** Read the mode under the same lock as the worker to avoid returning an
- *  automatic screenshot to an unauthenticated link unfurler during a reset. */
-export function readGatedCover(deps: PreviewDeps, canvas: Canvas) {
+/** Serialize reads with the writers. Reauthorize after the storage read so a
+ * request waiting on the lock, storage or a republish cannot disclose old bytes. */
+export function readGatedCover(
+  deps: PreviewDeps,
+  canvas: Canvas,
+  authorize: (current: Canvas) => Promise<boolean> = async (current) =>
+    current.previewMode === "custom",
+) {
   return withPreviewLock(canvas.id, async () => {
+    const bytes = await deps.storage.get(screenshotKey(canvas.id, "og"));
+    if (!bytes || !(await authorize(canvas))) return null;
     const current = await deps.canvases.findById(canvas.id);
     if (
       current?.status !== "active" ||
-      current.previewMode !== "custom" ||
-      current.updatedAt !== canvas.updatedAt
+      current.currentVersionId !== canvas.currentVersionId ||
+      current.previewMode !== canvas.previewMode ||
+      current.access !== canvas.access ||
+      current.linkPreviewMode !== canvas.linkPreviewMode ||
+      current.updatedAt !== canvas.updatedAt ||
+      current.passwordHash !== canvas.passwordHash ||
+      current.sharedExpiresAt !== canvas.sharedExpiresAt ||
+      (current.sharedExpiresAt !== null && current.sharedExpiresAt <= Date.now())
     )
       return null;
-    return deps.storage.get(screenshotKey(canvas.id, "og"));
+    return bytes;
   });
 }
 
@@ -58,6 +74,7 @@ export function clearCustomCover(deps: PreviewDeps, cv: Canvas) {
   return withPreviewLock(cv.id, async () => {
     const latest = await deps.canvases.findById(cv.id);
     if (latest?.previewMode !== "custom") return { changed: false, canvas: latest ?? cv };
+    await deps.screenshots?.discardCompleted?.(cv.id);
     const canvas = await deps.canvases.updateSettings(cv.id, { previewMode: "auto" });
     await deletePreviewRenditions(deps.storage, cv.id);
     return { changed: true, canvas };
@@ -75,6 +92,8 @@ export async function applyPreviewSettings(
   if (mode === undefined) return { canvas: await apply(), recapture: false };
   return withPreviewLock(id, async () => {
     const previous = await deps.canvases.findById(id);
+    if (mode === "auto" && previous?.previewMode !== "auto")
+      await deps.screenshots?.discardCompleted?.(id);
     const canvas = await apply();
     if (previous?.previewMode === "custom" && canvas.previewMode !== "custom")
       await deletePreviewRenditions(deps.storage, id);
@@ -101,7 +120,7 @@ async function deletePreviewRenditions(storage: StorageDriver, canvasId: string)
  * copied: flipping `previewMode` to `custom` pins the stored renditions exactly as an
  * upload would. From then on a publish never re-captures over it, it is served while the
  * screenshot pipeline is off, and it counts as the owner-approved cover for link
- * previews (an automatic screenshot never does).
+ * previews even under a custom-only policy.
  *
  * Only a screenshot the owner can actually see qualifies: `auto` mode with a captured
  * (`done`) preview under the effective pipeline gate (`previewVisible`), and the `og`

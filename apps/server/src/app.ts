@@ -72,7 +72,11 @@ import {
 import { restrictedResourcePolicy } from "./http/resource-policy.js";
 import { securityHeadersMiddleware } from "./http/security-headers.js";
 import { smallFormLimit } from "./http/small-form.js";
-import { publishedSocialHtml, socialPreview } from "./http/social-preview.js";
+import {
+  automaticCoverRevision,
+  publishedSocialHtml,
+  socialPreview,
+} from "./http/social-preview.js";
 import type { AppEnv } from "./http/types.js";
 import { workshopDownload } from "./http/workshop.js";
 import { inviteService } from "./invites/service.js";
@@ -592,10 +596,18 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
       // ships its own OG/Twitter tags. Bounded to the <head>-bearing prefix (64 KiB)
       // so a large HTML doc can't turn a crawler unfurl into a big read/decode.
       (canvas) => publishedSocialHtml(canvas, deps.versions, deps.storage),
-      // The custom cover a gated canvas unfurls with when its link preview is `cover`.
-      (canvas) => readGatedCover(deps, canvas),
-      // The admin's link-preview default for whole-org canvases.
+      (canvas, authorize) => readGatedCover(deps, canvas, authorize),
       () => settingsSvc.effectiveLinkPreviewDefault(),
+      (canvas, verifyFile) =>
+        automaticCoverRevision(
+          canvas,
+          {
+            storage: deps.storage,
+            screenshots,
+            screenshotsEnabled: () => settingsSvc.effectiveScreenshotsEnabled(),
+          },
+          verifyFile,
+        ),
     ),
   );
 

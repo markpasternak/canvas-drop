@@ -224,14 +224,14 @@ describe("settings route", () => {
     });
     renderSettings();
     const user = userEvent.setup();
-    const preview = await screen.findByRole("switch", { name: /show in link previews/i });
+    const preview = await screen.findByRole("combobox", { name: "Link preview" });
     const app = screen.getByRole("switch", { name: /single-page app mode/i });
-    await user.click(preview);
+    await user.selectOptions(preview, "off");
     expect(app).toBeDisabled();
     await user.click(app);
     finish(json({ code: "VALIDATION", message: "Change denied." }, 422));
     await waitFor(() => expect(app).toBeEnabled());
-    expect(preview).toHaveAttribute("aria-checked", "true");
+    expect(preview).toHaveValue("cover");
     expect(calls.filter((call) => call.method === "PATCH")).toHaveLength(1);
     expect(screen.queryByText("Canvas settings saved")).toBeNull();
     expect(await screen.findByRole("button", { name: /Dismiss notification/ })).toBeVisible();
@@ -264,7 +264,10 @@ describe("settings route", () => {
     const user = userEvent.setup();
     renderSettings();
 
-    await user.click(await screen.findByRole("switch", { name: /show in link previews/i }));
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Link preview" }),
+      "cover",
+    );
 
     await vi.waitFor(() => {
       const patch = calls.find(
@@ -288,11 +291,9 @@ describe("settings route", () => {
       "GET /api/canvases/c1": () => json({ ...CANVAS, access: "whole_org", linkPreview: null }),
     });
     renderSettings();
-    const toggle = await screen.findByRole("switch", { name: /show in link previews/i });
-    await vi.waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
-    expect(screen.getByText(/on by your organization's default/i)).toBeInTheDocument();
-    // Following the default already: no reset offered.
-    expect(screen.queryByRole("button", { name: /use your organization's default/i })).toBeNull();
+    const toggle = await screen.findByRole("combobox", { name: "Link preview" });
+    await vi.waitFor(() => expect(toggle).toHaveDisplayValue("Default · Title and description"));
+    expect(screen.getByText(/New previews omit the cover/i)).toBeInTheDocument();
   });
 
   it("lets an owner who turned previews off go back to the admin default", async () => {
@@ -312,11 +313,9 @@ describe("settings route", () => {
     });
     const user = userEvent.setup();
     renderSettings();
-    const toggle = await screen.findByRole("switch", { name: /show in link previews/i });
-    expect(toggle).toHaveAttribute("aria-checked", "false");
-    await user.click(
-      await screen.findByRole("button", { name: /use your organization's default/i }),
-    );
+    const toggle = await screen.findByRole("combobox", { name: "Link preview" });
+    expect(toggle).toHaveValue("off");
+    await user.selectOptions(toggle, "inherit");
     await vi.waitFor(() => {
       const patch = calls.find(
         (c) => c.method === "PATCH" && c.url === "/api/canvases/c1/settings",
@@ -339,9 +338,9 @@ describe("settings route", () => {
       "GET /api/canvases/c1": () => json({ ...CANVAS, linkPreview: null }),
     });
     renderSettings();
-    const toggle = await screen.findByRole("switch", { name: /show in link previews/i });
-    expect(toggle).toHaveAttribute("aria-checked", "false");
-    expect(screen.queryByText(/on by your organization's default/i)).toBeNull();
+    const toggle = await screen.findByRole("combobox", { name: "Link preview" });
+    expect(toggle).toHaveDisplayValue("Default · Hidden");
+    expect(within(toggle).queryByRole("option", { name: "Automatic cover" })).toBeNull();
   });
 
   it("keeps the automatic screenshot as the custom cover", async () => {
@@ -367,11 +366,11 @@ describe("settings route", () => {
     expect(screen.queryByRole("button", { name: "Use as custom cover" })).toBeNull();
   });
 
-  it("hides the link-preview toggle on an open public link (it already unfurls)", async () => {
+  it("hides the link-preview selector on an open public link (it already unfurls)", async () => {
     mockFetch({ "GET /api/canvases/c1": () => json({ ...CANVAS, access: "public_link" }) });
     renderSettings();
     await screen.findByRole("switch", { name: /single-page app mode/i });
-    expect(screen.queryByRole("switch", { name: /show in link previews/i })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Link preview" })).toBeNull();
   });
 
   it("hides Unpublish for a Draft canvas", async () => {

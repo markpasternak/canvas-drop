@@ -28,7 +28,8 @@ export type AuthMode = "proxy" | "oidc" | "dev";
  * is added. */
 export type DesignSkin = "editorial" | "studio" | "workshop" | "canvas";
 
-export type LinkPreviewDefault = "off" | "title" | "cover";
+export type LinkPreviewDefault = "off" | "title" | "cover" | "automatic";
+export type LinkPreviewChoice = boolean | "automatic" | "title" | null;
 
 export type PinAction = "pin" | "unpin" | "up" | "down";
 export interface PinsPage {
@@ -195,11 +196,8 @@ export interface Canvas {
   /** Preview policy (plan 004): "auto" screenshots on publish, "off" uses a generative
    *  cover, "custom" is an owner-uploaded image that survives publishes. */
   previewMode: PreviewMode;
-  /** Link preview choice for a non-public canvas: true = unfurl with its title,
-   *  description and custom cover instead of the generic sign-in card; false = always
-   *  the generic card; null = follow the admin default (`Me.linkPreviewDefault`, which
-   *  applies to whole-org canvases only). */
-  linkPreview: boolean | null;
+  /** Legacy true allows custom covers only. Null uses the whole-org default. */
+  linkPreview: LinkPreviewChoice;
   galleryListed: boolean;
   /** Opt-in "others may clone this as a template" flag (plan 002); only true when listed. */
   galleryTemplatable: boolean;
@@ -431,7 +429,7 @@ export interface CanvasSettings {
    *  by uploading an image via `uploadPreview`, never through settings. */
   previewMode?: "auto" | "off";
   /** true / false, or null to follow the admin default again. */
-  linkPreview?: boolean | null;
+  linkPreview?: LinkPreviewChoice;
   galleryListed?: boolean;
   galleryTemplatable?: boolean;
   tags?: string[];
@@ -478,6 +476,9 @@ export interface LinkCard
   title?: string;
   description?: string;
   image: "none" | "cover" | "custom" | "brand";
+  imageRevision?: string;
+  linkPreview?: LinkPreviewChoice;
+  previewMode?: Canvas["previewMode"];
 }
 export interface AccessExplanation {
   kind: AllowlistEntry["kind"];

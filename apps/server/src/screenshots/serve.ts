@@ -115,7 +115,7 @@ export function servePreview(deps: ServePreviewDeps) {
  * captured version cache-busts the URL.
  */
 export async function previewOgImageUrl(
-  canvas: Pick<Canvas, "id" | "slug" | "previewMode">,
+  canvas: Pick<Canvas, "id" | "slug" | "previewMode" | "updatedAt">,
   deps: {
     config: Config;
     enabled: () => Promise<boolean>;
@@ -123,6 +123,8 @@ export async function previewOgImageUrl(
   },
 ): Promise<string | null> {
   if (canvas.previewMode === "off") return null;
+  if (canvas.previewMode === "custom")
+    return `${canvasUrl(deps.config, canvas.slug)}${PREVIEW_ASSET_PATH}?rendition=og&v=${canvas.updatedAt}`;
   if (!(await deps.enabled())) return null;
   const job = await deps.findJob(canvas.id);
   if (job?.status !== "done") return null;

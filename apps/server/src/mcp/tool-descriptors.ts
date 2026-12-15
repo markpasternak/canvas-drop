@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { CANVAS_MAX_TAG_LENGTH, CANVAS_MAX_TAGS, runtimePolicySchema } from "@canvas-drop/shared";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+import { linkPreviewInput } from "../canvas/link-preview.js";
 import { pinChange } from "../canvas/pins.js";
 import { accessRoleSchema } from "../canvas/role.js";
 import { searchShape } from "../canvas/search.js";
@@ -566,16 +567,12 @@ const descriptors = {
             "(the preview URL returns 404 and the dashboard falls back to a procedurally generated " +
             "cover). Upload a custom image with set_canvas_preview.",
         ),
-      linkPreview: z
-        .boolean()
-        .nullable()
+      linkPreview: linkPreviewInput
         .optional()
         .describe(
-          "Link preview for a canvas that is not an open public link: true = a shared link " +
-            "unfurls (Slack, iMessage, …) with the canvas title, description and custom cover " +
-            "instead of the generic sign-in card; false = always the generic card; null = follow " +
-            "the admin default (whoami.linkPreviewDefault), which applies to whole-org canvases " +
-            "only. Never exposes an auto screenshot. Default null.",
+          "Signed-out link card. false hides details, 'title' shows title and description, true adds a custom cover only. " +
+            "'automatic' adds the current cover including future published screenshots (whole_org without password only). " +
+            "Anyone with the URL can see this information. null follows the whole-org default in whoami.linkPreviewDefault. Open public pages control their own card.",
         ),
       guestAiEnabled: z.boolean().optional(),
       guestAiCap: z.number().min(0).optional(),
@@ -625,8 +622,8 @@ const descriptors = {
   get_link_card: {
     annotations: read,
     description:
-      "Check the signed-out link card for the live canvas. Returns the effective preview source and permitted metadata.",
-    inputSchema: z.object({ id: z.string() }),
+      "Check the signed-out link card, preview choice and whole-org default. includeCover adds an eligible thumbnail to app metadata only.",
+    inputSchema: z.object({ id: z.string(), includeCover: z.boolean().optional() }),
   },
   explain_access: {
     annotations: read,

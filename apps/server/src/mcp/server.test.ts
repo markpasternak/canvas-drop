@@ -93,7 +93,7 @@ async function connect(
     orgIds?: Set<string>;
     tenancyActive?: boolean;
     publicLinksEnabled?: boolean;
-    linkPreviewDefault?: "off" | "title" | "cover";
+    linkPreviewDefault?: "off" | "title" | "cover" | "automatic";
   },
   screenshotsEnabled = false,
   // Config the MCP server runs under. Defaults to the org-less config; team-grant tests
@@ -423,6 +423,9 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
       payload(await mcp.callTool({ name: "get_canvas", arguments: { id: created.id } }));
     // Restricted: the default does not apply.
     expect((await read()).linkPreviewShows).toBe("none");
+    const preview = (value: string) =>
+      mcp.callTool({ name: "update_canvas", arguments: { id: created.id, linkPreview: value } });
+    expect((await preview("automatic")).isError).toBe(true);
     await mcp.callTool({
       name: "deploy_canvas",
       arguments: { id: created.id, zipBase64: zip({ "index.html": "<h1>x</h1>" }) },
@@ -432,6 +435,10 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
       arguments: { id: created.id, access: "whole_org" },
     });
     expect((await read()).linkPreviewShows).toBe("title");
+    for (const choice of ["automatic", "title"]) {
+      expect(payload(await preview(choice)).linkPreview).toBe(choice);
+      expect((await read()).linkPreviewShows).toBe(choice);
+    }
     // An explicit off wins; null goes back to the default.
     const off = payload(
       await mcp.callTool({
@@ -1957,6 +1964,47 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
       arguments: { id: made.id, keepScreenshot: true, image: await pngBase64() },
     });
     expect(isError(both)).toBe(true);
+  });
+
+  it("only sends the eligible cover thumbnail to the Share app, separately from model output", async () => {
+    client = await makeTestDb(dialect);
+    const userId = await seedUser(client, "owner@example.com");
+    const storage = memStorage();
+    const mcp = await connect(
+      client,
+      { userId, linkPreviewDefault: "automatic" },
+      true,
+      { ...config, auth: { ...config.auth, mode: "oidc" } },
+      storage,
+    );
+    const { id } = payload(await mcp.callTool({ name: "create_canvas", arguments: {} }));
+    await mcp.callTool({
+      name: "deploy_canvas",
+      arguments: { id, zipBase64: zip({ "index.html": "<h1>Test</h1>" }) },
+    });
+    const cv = payload(
+      await mcp.callTool({ name: "update_canvas", arguments: { id, access: "whole_org" } }),
+    );
+    expect(cv.linkPreviewShows).toBe("automatic");
+    const jobs = screenshotsRepository(client);
+    await jobs.enqueue(id, cv.currentVersionId);
+    const job = await jobs.claimNext(Date.now(), 0);
+    if (!job?.leasedAt) throw new Error("Missing lease");
+    for (const r of ["og", "thumb"])
+      await storage.put(`screenshots/${id}/${r}.webp`, new Uint8Array([9]), {
+        contentType: "image/webp",
+      });
+    await jobs.markDone(job.id, job.leasedAt);
+    const card = (includeCover = false) =>
+      mcp.callTool({ name: "get_link_card", arguments: { id, includeCover } });
+    expect((await card())._meta?.cover).toBeUndefined();
+    const rich = await card(true);
+    expect(payload(rich).image).toBe("cover");
+    expect(rich._meta?.cover).toBe("data:image/webp;base64,CQ==");
+    expect(JSON.stringify(rich.content)).not.toContain("base64");
+    expect(JSON.stringify(rich.structuredContent ?? null)).not.toContain("base64");
+    await mcp.callTool({ name: "update_canvas", arguments: { id, linkPreview: false } });
+    expect((await card(true))._meta?.cover).toBeUndefined();
   });
 
   it("update_canvas response reflects a changed access (read-your-writes)", async () => {

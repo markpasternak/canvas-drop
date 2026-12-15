@@ -41,7 +41,7 @@ import { resolveSettingsUpdate } from "../canvas/settings-update.js";
 import { listSharedCanvases } from "../canvas/shared-list.js";
 import { resolveCreateSlug } from "../canvas/slug.js";
 import { addCanvasAlias, removeCanvasAlias, renameCanvasSlug } from "../canvas/slug-aliases.js";
-import { blobKey } from "../canvas/storage-keys.js";
+import { blobKey, screenshotKey } from "../canvas/storage-keys.js";
 import { canvasUrl, deployEndpoints } from "../canvas/url.js";
 import { fetchCanvasUsage } from "../canvas/usage-stats.js";
 import {
@@ -1446,10 +1446,27 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     return ok({ people: result.people });
   });
 
-  server.registerTool(...tool("get_link_card"), async ({ id }) => {
+  server.registerTool(...tool("get_link_card"), async ({ id, includeCover }) => {
     const gate = await requireRole("get_link_card", id);
     if ("error" in gate) return gate.error;
-    return ok(await signedOutCard(gate.canvas, deps));
+    const card = await signedOutCard(gate.canvas, deps);
+    const result = ok(card);
+    // Only the manager's app receives a bounded inline thumbnail. No bearer URL,
+    // draft content or externally hosted artwork is copied into the conversation.
+    if (includeCover && (card.image === "custom" || card.image === "cover")) {
+      const bytes = await deps.storage.get(screenshotKey(id, "thumb")).catch(() => null);
+      if (bytes && bytes.length <= 65536) {
+        const fresh = await requireRole("get_link_card", id);
+        if ("error" in fresh) return fresh.error;
+        if (JSON.stringify(card) !== JSON.stringify(await signedOutCard(fresh.canvas, deps)))
+          return fail("Sharing changed. Reopen Share.");
+        return {
+          ...result,
+          _meta: { cover: `data:image/webp;base64,${Buffer.from(bytes).toString("base64")}` },
+        };
+      }
+    }
+    return result;
   });
   server.registerTool(...tool("explain_access"), async ({ id, entryId, memberId }) => {
     const gate = await requireRole("explain_access", id);

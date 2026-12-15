@@ -240,10 +240,13 @@ Working notes:
   Whole-org canvas in Shared and makes a Whole-org canvas gallery-eligible),
   `teamIds`, `password` (or `null` to clear), `sharedExpiresAt` (unix ms, or `null`),
   `spaFallback`, `previewMode` (`auto` or `off`; `set_canvas_preview` with an image,
-  or `keepScreenshot: true` to keep the current screenshot, sets `custom`), `linkPreview` (`true`: a non-public canvas unfurls with its title,
-  description and custom cover instead of the sign-in card; `false`: always the sign-in
-  card; `null`: follow the admin default `whoami.linkPreviewDefault`, whole-org canvases
-  only; `get_canvas` reports the outcome as `linkPreviewShows`), `galleryListed`, `galleryTemplatable`, and the owner-only
+  or `keepScreenshot: true` to keep the current screenshot, sets `custom`), `linkPreview`
+  (`"automatic"` shares text and a custom cover or the current published screenshot
+  for Whole org without a password, `true` permits text and a custom cover only,
+  `"title"` shares text only, `false` hides details, `null` inherits
+  `whoami.linkPreviewDefault` for Whole org or Hidden elsewhere).
+  Anyone with the URL can see previews. Check `get_canvas.linkPreviewShows` for
+  policy and `get_link_card` for the live card. Other settings include `galleryListed`, `galleryTemplatable`, and the owner-only
   `guestAiEnabled` / `guestAiCap`. Refusals you will meet: `SHARE_REQUIRES_PUBLISH`
   (sharing needs a published canvas), `ORG_REQUIRED`, `PUBLIC_LINKS_DISABLED`
   (instance switch off), `PUBLIC_NOT_ALLOWED` (the owner may not publish publicly),

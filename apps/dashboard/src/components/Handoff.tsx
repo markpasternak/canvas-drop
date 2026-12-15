@@ -31,6 +31,7 @@ export function Handoff({
   onRefresh,
   required,
   autoMedia = false,
+  saving = false,
   onSelect,
 }: {
   canvas: Canvas;
@@ -41,6 +42,7 @@ export function Handoff({
   onRefresh: () => Promise<void>;
   required: boolean;
   autoMedia?: boolean;
+  saving?: boolean;
   onSelect: (path: string) => void;
 }) {
   const [expanded, setExpanded] = useState((!!selected && !autoMedia) || required);
@@ -69,6 +71,8 @@ export function Handoff({
       canvas.access !== card.access ||
       canvas.status !== card.status ||
       canvas.hasPassword !== card.hasPassword ||
+      (card.linkPreview !== undefined && card.linkPreview !== canvas.linkPreview) ||
+      (card.previewMode !== undefined && card.previewMode !== canvas.previewMode) ||
       canvas.sharedExpiresAt !== card.sharedExpiresAt ||
       !!canvas.publicLinkEnabled !== !!card.publicLinkEnabled ||
       (!!verifiedUrl && (required !== !!card.files || (required && picked !== verifiedUrl))));
@@ -76,7 +80,7 @@ export function Handoff({
   // Collapsing the preview must not cancel the selected file's verification.
   const inspect = expanded || !!selected;
   const checkingFile = !!selected && (!card || needsCheck || checking || unavailable);
-  const blocked = !!mismatch || checkingFile;
+  const blocked = saving || !!mismatch || checkingFile;
   const expired = useExpired(canvas.sharedExpiresAt);
   useLayoutEffect(() => {
     onConflict(blocked);
@@ -85,7 +89,7 @@ export function Handoff({
     if (required || (selected && !autoMedia)) setExpanded(true);
   }, [autoMedia, required, selected]);
   useEffect(() => {
-    if (!inspect) return;
+    if (!inspect || saving) return;
     let active = true;
     setChecking(true);
     setUnavailable(false);
@@ -106,10 +110,10 @@ export function Handoff({
     return () => {
       active = false;
     };
-  }, [inspect, canvas, selected, recheck]);
+  }, [inspect, canvas, selected, recheck, saving]);
   const cover =
     card?.image === "cover" || card?.image === "custom"
-      ? `${previewCoverUrl(canvas.url, "og")}&v=${card.updatedAt}&source=${card.image}`
+      ? `${previewCoverUrl(canvas.url, "og")}&v=${card.imageRevision ?? card.updatedAt}&source=${card.image}`
       : "/og.png";
   return (
     <section className="min-w-0 space-y-3">
@@ -209,7 +213,7 @@ export function Handoff({
             <p className="text-xs text-muted">
               Copying sends no email and grants no access. Keep passwords out of this note.
             </p>
-            {mismatch ||
+            {blocked ||
             needsCheck ||
             checking ||
             unavailable ||

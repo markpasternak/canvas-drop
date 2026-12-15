@@ -28,7 +28,7 @@ import type { CloneService } from "../canvas/clone-service.js";
 import { rotateDeployKey } from "../canvas/deploy-key.js";
 import { type ExplainDeps, explainAccess } from "../canvas/explain-access.js";
 import type { LinkPreviewDefault } from "../canvas/link-preview.js";
-import { linkPreviewChoice } from "../canvas/link-preview.js";
+import { linkPreviewChoice, linkPreviewInput } from "../canvas/link-preview.js";
 import { liveManifest, manifestFiles, rootEntry } from "../canvas/manifest.js";
 import { mimeFor } from "../canvas/mime.js";
 import {
@@ -241,10 +241,7 @@ const settingsSchema = z.object({
   // Preview policy: auto (screenshot on publish) or off (generative cover). `custom`
   // is set only by uploading an image via PUT /:id/preview, never through settings.
   previewMode: z.enum(["auto", "off"]).optional(),
-  // Link preview choice: a non-public canvas's unfurl shows its title, description
-  // and custom cover to signed-out link unfurlers. true = on, false = off, null =
-  // follow the admin default (whole-org canvases only).
-  linkPreview: z.boolean().nullable().optional(),
+  linkPreview: linkPreviewInput.optional(),
   galleryListed: z.boolean().optional(),
   galleryTemplatable: z.boolean().optional(),
   tags: z.array(z.string().max(CANVAS_MAX_TAG_LENGTH)).max(CANVAS_MAX_TAGS).optional(),
@@ -309,8 +306,6 @@ function ownerCanvasView(
     // Preview policy (plan 004): auto = screenshot on publish, off = generative cover,
     // custom = owner-uploaded image (survives publishes). Drives the settings control.
     previewMode: cv.previewMode,
-    // Link preview choice: true / false, or null = follow the admin default (/api/me
-    // `linkPreviewDefault`, whole-org canvases only).
     linkPreview: linkPreviewChoice(cv),
     galleryListed: cv.galleryListed,
     galleryTemplatable: cv.galleryTemplatable,

@@ -15,6 +15,7 @@ import { useToast } from "../components/Toast.js";
 import { Toggle } from "../components/Toggle.js";
 import { type AdminConfigField, type AdminEmailTemplate, ApiError } from "../lib/api.js";
 import { emailPreviewDocument } from "../lib/email-preview.js";
+import { linkPreviewLabels } from "../lib/link-preview.js";
 import {
   useAdminResetEmailTemplate,
   useAdminSetConfig,
@@ -330,7 +331,9 @@ function DraftRow({ field }: { field: AdminConfigField }) {
           >
             {field.enumValues.map((v) => (
               <option key={v} value={v}>
-                {v}
+                {field.key === "access.linkPreviewDefault"
+                  ? (linkPreviewLabels[v as keyof typeof linkPreviewLabels] ?? v)
+                  : v}
               </option>
             ))}
           </NativeSelect>
