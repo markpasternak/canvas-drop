@@ -7,6 +7,7 @@ import { TabContentFrame } from "../components/CanvasDetail.js";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { Field } from "../components/Field.js";
 import { Handoff } from "../components/Handoff.js";
+import { LinkPreviewControl } from "../components/LinkPreviewControl.js";
 import { PasswordField } from "../components/PasswordField.js";
 import { PendingChangesGuard } from "../components/PendingChangesGuard.js";
 import { PeopleAccessList } from "../components/PeopleAccessList.js";
@@ -25,6 +26,7 @@ import {
   type TransferCandidate,
 } from "../lib/api.js";
 import { relativeTime, toDatetimeLocal } from "../lib/format.js";
+import { previewPolicy } from "../lib/link-preview.js";
 import { useTransferCanvas, useUpdateSettings } from "../lib/mutations.js";
 import { generatePassword } from "../lib/password.js";
 import { useCanvas, useMe, usePublishedFiles, useTeams } from "../lib/queries.js";
@@ -375,6 +377,7 @@ function ShareCanvas({ id }: { id: string }) {
             </p>
           ) : null}
           <Handoff
+            saving={update.isPending}
             verifiedUrl={verifiedUrl}
             onConflict={setLinkConflict}
             onRefresh={async () => {
@@ -385,6 +388,12 @@ function ShareCanvas({ id }: { id: string }) {
             canvas={canvas}
             selected={file}
             onSelect={setFile}
+          />
+          <LinkPreviewControl
+            canvas={canvas}
+            defaultPolicy={me?.linkPreviewDefault}
+            disabled={update.isPending}
+            onChange={(linkPreview) => void save({ linkPreview })}
           />
         </header>
         <Section headingLevel={3} id="people" title="Give someone access">
@@ -458,6 +467,16 @@ function ShareCanvas({ id }: { id: string }) {
           description="Who else can open the canvas, beyond the people and teams above."
         >
           <AccessLadder
+            orgPreview={
+              previewPolicy(
+                {
+                  access: "whole_org",
+                  linkPreview: canvas.linkPreview,
+                  hasPassword: canvas.hasPassword,
+                },
+                me?.linkPreviewDefault,
+              ).effective === "automatic"
+            }
             value={canvas.access}
             allowPublic={me?.canPublishPublic ?? false}
             // Offer the "Whole org" rung to everyone EXCEPT a guest (a signed-in user in
@@ -558,6 +577,15 @@ function ShareCanvas({ id }: { id: string }) {
                 {passwordError}
               </p>
             )}
+            {canvas.hasPassword &&
+              previewPolicy({ ...canvas, hasPassword: false }, me?.linkPreviewDefault).effective ===
+                "automatic" && (
+                <InlineNotice tone="neutral" className="py-2 text-xs">
+                  Clearing the password turns automatic link previews back on. Anyone with the link
+                  can see the title, description and available cover. Choose Hidden in Link preview
+                  first to keep them private.
+                </InlineNotice>
+              )}
             {canvas.hasPassword && !canvas.shared && (
               <InlineNotice tone="neutral" className="py-2 text-xs">
                 {listLoaded && listedCount === 0
@@ -980,6 +1008,7 @@ function rungChoice(access: AccessRung): RungChoice {
 }
 
 function AccessLadder({
+  orgPreview,
   value,
   allowPublic,
   allowOrg,
@@ -990,6 +1019,7 @@ function AccessLadder({
   value: AccessRung;
   allowPublic: boolean;
   allowOrg: boolean;
+  orgPreview: boolean;
   /** The Restricted choice's hint, computed from the loaded people-and-teams list. */
   restrictedHint: string;
   /** The "Whole org" rung is shown but DISABLED — this is a Personal canvas (no home org),
@@ -1037,6 +1067,10 @@ function AccessLadder({
                   : r.value === "restricted"
                     ? restrictedHint
                     : r.hint}
+                {!disabled &&
+                  r.value === "whole_org" &&
+                  orgPreview &&
+                  " Anyone with the link can see the cover without signing in. Choose Hidden in Link preview to opt out."}
               </span>
             </span>
           </label>

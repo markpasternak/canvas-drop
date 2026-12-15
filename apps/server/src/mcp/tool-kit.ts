@@ -186,8 +186,6 @@ export function canvasView(
     // Preview policy (plan 004): auto/off/custom — so an agent can read the current
     // setting before changing it (parity with the dashboard Preview control).
     previewMode: cv.previewMode,
-    // Link preview choice (parity with the dashboard Preview control): true = on,
-    // false = off, null = follow the admin default for whole-org canvases.
     linkPreview: linkPreviewChoice({ linkPreviewMode: cv.linkPreviewMode ?? null }),
     // Denormalized view rollups (plan 004): lifetime deduped views + last-viewed stamp,
     // so an agent reads the same popularity signal the dashboard shows. Trending

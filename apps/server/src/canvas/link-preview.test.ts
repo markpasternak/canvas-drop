@@ -23,8 +23,11 @@ describe("link preview resolution", () => {
     expect(linkPreviewChoice({ linkPreviewMode: "on" })).toBe(true);
     expect(linkPreviewChoice({ linkPreviewMode: "off" })).toBe(false);
     expect(linkPreviewChoice({ linkPreviewMode: null })).toBeNull();
-    // An unknown stored value reads as "follow the default", never as on.
-    expect(linkPreviewChoice({ linkPreviewMode: "maybe" })).toBeNull();
+    // Unknown settings cannot authorize the instance default.
+    expect(linkPreviewChoice({ linkPreviewMode: "maybe" })).toBe(false);
+    for (const choice of ["title", "automatic"] as const) {
+      expect(linkPreviewChoice({ linkPreviewMode: linkPreviewModeOf(choice) })).toBe(choice);
+    }
   });
 
   it("a per-canvas choice wins over the instance default", () => {
@@ -43,6 +46,33 @@ describe("link preview resolution", () => {
     expect(
       configuredLinkPreview({ ...live, access: "private", linkPreviewMode: "on" }, "off"),
     ).toBe("cover");
+  });
+
+  it("requires a whole-org audience and specific consent for automatic screenshots", () => {
+    expect(configuredLinkPreview(live, "automatic")).toBe("automatic");
+    for (const linkPreviewMode of ["automatic", null]) {
+      expect(
+        configuredLinkPreview({ ...live, passwordHash: "hash", linkPreviewMode }, "automatic"),
+      ).toBe("none");
+    }
+    expect(configuredLinkPreview({ ...live, linkPreviewMode: "automatic" }, "off")).toBe(
+      "automatic",
+    );
+    for (const [mode, level] of [
+      ["off", "none"],
+      ["on", "cover"],
+      ["title", "title"],
+      ["unknown", "none"],
+    ] as const) {
+      expect(configuredLinkPreview({ ...live, linkPreviewMode: mode }, "automatic")).toBe(level);
+    }
+    for (const access of ["private", "specific_people", "team", "public_link"]) {
+      for (const linkPreviewMode of ["automatic", null]) {
+        expect(configuredLinkPreview({ ...live, access, linkPreviewMode }, "automatic")).toBe(
+          "none",
+        );
+      }
+    }
   });
 
   it("only a live, published, unexpired canvas unfurls", () => {

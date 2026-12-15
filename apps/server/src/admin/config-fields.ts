@@ -559,7 +559,7 @@ export const CONFIG_FIELDS: readonly ConfigField[] = [
     env: "—",
     group: "Access",
     label: "Link previews for whole-org canvases",
-    help: "What Slack, iMessage and similar apps show when someone shares a link to a whole-org canvas. off: a generic sign-in card naming only what is already in the link. title: the canvas's title and description. cover: also its custom cover, if one was uploaded. Automatic screenshots are never shown. Anyone holding the link can see what you allow here. Owners and editors can still turn previews on or off per canvas; restricted canvases show a preview only when turned on per canvas.",
+    help: "Anyone with the URL can see the link preview without signing in. Hidden uses a generic card. Title shows the title and description. Custom cover adds only an image you pin or upload. Automatic cover also shares the current screenshot and updates after each publish. This applies to existing and future whole-org canvases that follow the default. Apps may keep cached copies.",
     type: "enum",
     enumValues: LINK_PREVIEW_DEFAULTS,
     secret: false,

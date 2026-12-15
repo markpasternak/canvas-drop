@@ -225,12 +225,18 @@ describe("previewOgImageUrl (plan 004 / U9)", () => {
     enabled: async () => enabled,
     findJob: async () => job,
   });
-  const canvas = { id: "c1", slug: "planner", previewMode: "auto" } as const;
+  const canvas = { id: "c1", slug: "planner", previewMode: "auto", updatedAt: 123 } as const;
   const done = { status: "done", versionId: "v 1" };
 
   it("advertises the captured og rendition, cache-busted by the captured version", async () => {
     expect(await previewOgImageUrl(canvas, deps(done))).toBe(
       `https://planner.canvas-drop.com/${PREVIEW_ASSET_PATH}?rendition=og&v=v%201`,
+    );
+  });
+
+  it("advertises a custom cover without any automatic job or worker", async () => {
+    expect(await previewOgImageUrl({ ...canvas, previewMode: "custom" }, deps(null, false))).toBe(
+      `https://planner.canvas-drop.com/${PREVIEW_ASSET_PATH}?rendition=og&v=123`,
     );
   });
 

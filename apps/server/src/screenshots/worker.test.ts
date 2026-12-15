@@ -175,7 +175,7 @@ describe("screenshotWorker (plan 004 / U5)", () => {
     const tick = worker.tick();
     await entered;
     const chosen = new Uint8Array([9]);
-    const upload = uploadCover({ storage, canvases }, canvasId, {
+    const upload = uploadCover({ storage, canvases, screenshots: jobs }, canvasId, {
       og: chosen,
       card: chosen,
       thumb: chosen,
@@ -187,7 +187,7 @@ describe("screenshotWorker (plan 004 / U5)", () => {
     expect(await readGatedCover({ storage, canvases }, custom)).toEqual(chosen);
     for (const key of await storage.list("screenshots/"))
       expect(await storage.get(key)).toEqual(chosen);
-    await clearCustomCover({ storage, canvases }, custom);
+    await clearCustomCover({ storage, canvases, screenshots: jobs }, custom);
     await jobs.enqueue(canvasId, VERSION);
     await worker.tick();
     expect(await storage.get(`screenshots/${canvasId}/og.webp`)).toEqual(fakeRenditions().og);
@@ -210,7 +210,45 @@ describe("screenshotWorker (plan 004 / U5)", () => {
     expect(browser.state.contextClosed).toBe(1);
   });
 
-  it("retires (markDone, no capture) a job whose canvas left auto since enqueue — protects a custom cover", async () => {
+  it("invalidates completed jobs before a partial custom upload can overwrite the OG key", async () => {
+    const storage = memStorage();
+    const { jobs, canvases, canvasId, worker } = await setup(cfg(), { storage });
+    await jobs.enqueue(canvasId, VERSION);
+    await worker.tick();
+    expect((await jobs.findByCanvas(canvasId))?.status).toBe("done");
+    const put = storage.put;
+    storage.put = async (key, bytes, opts) => {
+      if (key.endsWith("card.webp")) throw new Error("storage full");
+      return put(key, bytes, opts);
+    };
+    await expect(
+      uploadCover({ storage, canvases, screenshots: jobs }, canvasId, {
+        ...fakeRenditions(),
+        og: new Uint8Array([99]),
+      }),
+    ).rejects.toThrow("storage full");
+    expect((await canvases.findById(canvasId))?.previewMode).toBe("auto");
+    expect(await jobs.findByCanvas(canvasId)).toBeNull();
+    expect(await storage.get(`screenshots/${canvasId}/og.webp`)).toEqual(new Uint8Array([99]));
+  });
+
+  it("checks again when the owner opts out while a request is waiting for policy", async () => {
+    const storage = memStorage();
+    const { jobs, canvases, canvasId } = await setup(cfg());
+    const custom = await uploadCover(
+      { storage, canvases, screenshots: jobs },
+      canvasId,
+      fakeRenditions(),
+    );
+    expect(
+      await readGatedCover({ storage, canvases }, custom, async () => {
+        await canvases.updateSettings(canvasId, { linkPreview: false });
+        return true;
+      }),
+    ).toBeNull();
+  });
+
+  it("retires without marking done a job whose canvas left auto since enqueue — protects a custom cover", async () => {
     const { jobs, canvases, canvasId, puts, browser, worker } = await setup(cfg());
     await jobs.enqueue(canvasId, VERSION);
     // Owner uploaded a custom cover after the auto-publish enqueued this job.
@@ -221,7 +259,7 @@ describe("screenshotWorker (plan 004 / U5)", () => {
     // bytes are untouched, and the now-obsolete job is retired rather than left to loop.
     expect(puts).toEqual([]);
     expect(browser.state.launches).toBe(0);
-    expect((await jobs.findByCanvas(canvasId))?.status).toBe("done");
+    expect(await jobs.findByCanvas(canvasId)).toBeNull();
   });
 
   it("drops a capture whose canvas left auto WHILE it ran — a kept or uploaded cover wins", async () => {
@@ -256,7 +294,7 @@ describe("screenshotWorker (plan 004 / U5)", () => {
     await jobs.enqueue(canvas.id, VERSION);
     await worker.tick();
     expect(puts).toEqual([]);
-    expect((await jobs.findByCanvas(canvas.id))?.status).toBe("done");
+    expect(await jobs.findByCanvas(canvas.id)).toBeNull();
   });
 
   it("when the admin toggle is OFF: runs bookkeeping but launches no browser and claims nothing", async () => {

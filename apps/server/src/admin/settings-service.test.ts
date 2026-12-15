@@ -336,7 +336,7 @@ describe("adminSettingsService — link preview default", () => {
       group: "Access",
       editable: true,
       type: "enum",
-      enumValues: ["off", "title", "cover"],
+      enumValues: ["off", "title", "cover", "automatic"],
       value: "off",
       source: "default",
     });

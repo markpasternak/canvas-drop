@@ -3,6 +3,7 @@ import { isRestrictedRung } from "@canvas-drop/shared/db";
 import type { CanvasSettingsPatch } from "../db/repositories/canvases.js";
 import { cdnAccessDowngradeWarning } from "../http/cdn-cache.js";
 import { isAnonymouslyPublic } from "./authorization.js";
+import type { LinkPreviewChoice } from "./link-preview.js";
 
 /** The settings a caller may change (the management `settingsSchema` shape, minus the
  *  transport concerns). `shared` is the deprecated boolean alias for `access`. */
@@ -19,9 +20,7 @@ export interface CanvasSettingsInput {
   spaFallback?: boolean;
   /** Preview policy via settings — only `auto`/`off` here; `custom` is set by uploading. */
   previewMode?: "auto" | "off";
-  /** Unfurl a non-public canvas with its title, description and custom cover: true = on,
-   *  false = off, null = follow the instance default (whole-org canvases only). */
-  linkPreview?: boolean | null;
+  linkPreview?: LinkPreviewChoice;
   galleryListed?: boolean;
   galleryTemplatable?: boolean;
   tags?: string[];
@@ -95,6 +94,14 @@ export function resolveSettingsUpdate(
   // predicate so the at-rest row can't reach a listed-but-invisible state.
   const willBeProtected = password === undefined ? cv.passwordHash !== null : password !== null;
   const effectiveAccess = targetAccess ?? cv.access;
+  if (rest.linkPreview === "automatic" && (effectiveAccess !== "whole_org" || willBeProtected)) {
+    return {
+      ok: false,
+      code: "AUTOMATIC_PREVIEW_UNAVAILABLE",
+      message: "Automatic link covers require whole-organization access without a password.",
+      status: 409,
+    };
+  }
   const effectiveExpiresAt =
     rest.sharedExpiresAt !== undefined ? rest.sharedExpiresAt : cv.sharedExpiresAt;
   // Only the whole_org rung has an enumeration policy to set: people and teams on the list

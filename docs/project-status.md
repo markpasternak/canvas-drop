@@ -1,5 +1,7 @@
 # Project status
 
+[Link previews](plans/2026-12-15-001-feat-automatic-link-covers.md) ([#221](https://github.com/markpasternak/canvas-drop/issues/221)) include an optional current screenshot for whole-org shares. Owners and editors can review and change the disclosure in Share, Settings, MCP and the chat Share view. See the [sharing guide](site/authoring/sharing.md#link-previews) and [implementation notes](solutions/2026-12-15-link-preview-policy.md).
+
 [File delivery performance](plans/2026-12-14-001-perf-file-delivery.md) is tracked in [#214](https://github.com/markpasternak/canvas-drop/issues/214).
 The six changes cover request metrics and scoped local storage, editor batches,
 private reads, ZIP streaming, adaptive uploads and range reads, plus cheaper

@@ -45,7 +45,7 @@ import {
 } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import { PUBLIC_LINKS_ENABLED_KEY } from "../../admin/settings-service.js";
-import { linkPreviewModeOf } from "../../canvas/link-preview.js";
+import { type LinkPreviewChoice, linkPreviewModeOf } from "../../canvas/link-preview.js";
 import type { DbClient } from "../factory.js";
 import { teamOrgClause } from "./teams.js";
 
@@ -160,8 +160,8 @@ export interface CanvasSettingsPatch {
   sharedExpiresAt?: number | null;
   spaFallback?: boolean;
   previewMode?: PreviewMode;
-  /** The link-preview choice: true = on, false = off, null = follow the instance default. */
-  linkPreview?: boolean | null;
+  /** Explicit link preview policy. Legacy true permits only a custom image. Null inherits. */
+  linkPreview?: LinkPreviewChoice;
   galleryListed?: boolean;
   galleryTemplatable?: boolean;
   tags?: Json;

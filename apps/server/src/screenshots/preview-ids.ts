@@ -10,7 +10,8 @@ import type { Logger } from "../log/logger.js";
  */
 export interface PreviewHintDeps {
   screenshotsEnabled?: () => Promise<boolean>;
-  screenshots?: Pick<ScreenshotsRepository, "doneCanvasIds">;
+  screenshots?: Pick<ScreenshotsRepository, "doneCanvasIds"> &
+    Partial<Pick<ScreenshotsRepository, "findByCanvas" | "discardCompleted">>;
   /** Optional — when present, a swallowed (degraded-to-empty) failure is logged (warn)
    *  so a persistent screenshot-subsystem break is visible to operators rather than
    *  indistinguishable from a healthy-but-empty pipeline (review server-canvas-6). */

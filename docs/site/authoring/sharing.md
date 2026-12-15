@@ -48,9 +48,25 @@ separately. Check the delivery status on the person's row after adding them.
 A pending grant activates when the invited address signs in. Copying a message
 doesn't change sharing or send email.
 
-The signed-out preview shows what the instance provides to link preview services.
-Gated links never use automatic screenshots. A public page can supply its own
-metadata, and an external sign-in gateway can prevent a preview.
+## Link previews
+
+Paste the regular canvas URL into Slack or another chat app. You can check the
+signed-out card under **Share → Prepare a handoff** first. Anyone with the URL
+can see that card, even if they can't open the canvas.
+
+Use **Share → Link preview** to choose what the card reveals.
+
+- **Default** follows your administrator's choice for Whole org. Restricted links default to Hidden.
+- **Automatic cover** shows the title, description and current published screenshot. A custom cover takes priority and stays pinned when you publish. This option requires Whole org and no password.
+- **Custom cover only** shows the title and description and only adds an image you pin or upload.
+- **Title and description** shows the text with the Canvas Drop logo.
+- **Hidden** uses a generic card. The URL can still reveal the canvas name.
+
+Choose Hidden before widening access to sensitive work. You can keep screenshots
+for your dashboard. Changes apply to new requests. A chat app may cache an old
+card or suppress previews. While a new screenshot is being captured the logo can
+appear. Public pages can supply their own metadata, direct files can have their
+own previews and an external sign-in gateway can prevent a preview.
 
 ## General access
 

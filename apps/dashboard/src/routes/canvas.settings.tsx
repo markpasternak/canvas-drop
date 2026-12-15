@@ -11,6 +11,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { CopyButton } from "../components/CopyButton.js";
 import { coverType } from "../components/GenerativeCover.js";
 import { IconLink } from "../components/IconButton.js";
+import { LinkPreviewControl } from "../components/LinkPreviewControl.js";
 import { RenameSlugDialog } from "../components/RenameSlugDialog.js";
 import { SettingsNav } from "../components/SettingsNav.js";
 import { Row, RowDivider, Section } from "../components/SettingsSection.js";
@@ -21,7 +22,6 @@ import { Toggle } from "../components/Toggle.js";
 import { ViewSettings } from "../components/ViewSettings.js";
 import { ApiError } from "../lib/api.js";
 import { deployCurl } from "../lib/deploy-curl.js";
-import { linkPreviewToggleState } from "../lib/link-preview.js";
 import {
   useArchiveCanvas,
   useClearPreview,
@@ -123,11 +123,6 @@ export default function Settings() {
     id: canvas.id,
     keyVariable: "CANVAS_DROP_KEY",
   });
-  const {
-    on: linkPreviewOn,
-    note: linkPreviewNote,
-    resettable: linkPreviewResettable,
-  } = linkPreviewToggleState(canvas, me?.linkPreviewDefault);
 
   return (
     <TabContentFrame className="lg:grid lg:grid-cols-[180px_minmax(0,1fr)] lg:items-start lg:gap-8">
@@ -274,31 +269,10 @@ export default function Settings() {
           {!(canvas.access === "public_link" && !canvas.hasPassword) && (
             <>
               <RowDivider />
-              <Toggle
-                label="Show in link previews"
-                description={
-                  <>
-                    {canvas.previewMode === "custom"
-                      ? "When someone shares this link in Slack, iMessage or similar apps, show the title, description and your custom cover instead of a generic sign-in card. The canvas itself stays behind sign-in."
-                      : "When someone shares this link in Slack, iMessage or similar apps, show the title and description instead of a generic sign-in card. Upload a custom cover to show it too; automatic screenshots are never shared. The canvas itself stays behind sign-in."}
-                    {linkPreviewNote && <> {linkPreviewNote}</>}
-                    {linkPreviewResettable && (
-                      <>
-                        {" "}
-                        <button
-                          type="button"
-                          className="font-medium text-accent hover:underline"
-                          disabled={update.isPending}
-                          onClick={() => save({ linkPreview: null })}
-                        >
-                          Use your organization's default
-                        </button>
-                      </>
-                    )}
-                  </>
-                }
-                checked={linkPreviewOn}
-                disabled={update.isPending}
+              <LinkPreviewControl
+                canvas={canvas}
+                defaultPolicy={me?.linkPreviewDefault}
+                disabled={previewBusy}
                 onChange={(linkPreview) => save({ linkPreview })}
               />
             </>

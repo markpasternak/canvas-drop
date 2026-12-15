@@ -1,28 +1,38 @@
-import type { Canvas, LinkPreviewDefault } from "./api.js";
+import type { Canvas, LinkPreviewChoice, LinkPreviewDefault } from "./api.js";
 
-/**
- * The canvas settings link-preview toggle's state. A canvas with no choice of its own
- * (`linkPreview === null`) follows the admin default, which applies to whole-org canvases
- * only (mirrors the server's `configuredLinkPreview`).
- */
-export function linkPreviewToggleState(
-  canvas: Pick<Canvas, "access" | "linkPreview">,
-  instanceDefault: LinkPreviewDefault | undefined,
-): { on: boolean; note: string | null; resettable: boolean } {
-  const orgDefault = canvas.access === "whole_org" ? (instanceDefault ?? "off") : "off";
-  const following = canvas.linkPreview === null;
-  if (following) {
-    return {
-      on: orgDefault !== "off",
-      note:
-        orgDefault === "title"
-          ? "On by your organization's default, which shows the title and description only."
-          : orgDefault === "cover"
-            ? "On by your organization's default."
-            : null,
-      resettable: false,
-    };
-  }
-  // An explicit choice on a canvas the default covers can go back to following it.
-  return { on: canvas.linkPreview === true, note: null, resettable: orgDefault !== "off" };
+export const linkPreviewLabels: Record<LinkPreviewDefault, string> = {
+  off: "Hidden",
+  title: "Title and description",
+  cover: "Custom cover only",
+  automatic: "Automatic cover",
+};
+
+export const previewChoices: Record<LinkPreviewDefault | "inherit", LinkPreviewChoice> = {
+  inherit: null,
+  off: false,
+  title: "title",
+  cover: true,
+  automatic: "automatic",
+};
+
+export function previewPolicy(
+  canvas: Pick<Canvas, "access" | "hasPassword" | "linkPreview">,
+  defaultPolicy?: LinkPreviewDefault,
+) {
+  const org = canvas.access === "whole_org";
+  const automaticAllowed = org && !canvas.hasPassword;
+  const inherited = org
+    ? defaultPolicy === "automatic" && !automaticAllowed
+      ? "off"
+      : defaultPolicy
+    : "off";
+  const choice = canvas.linkPreview;
+  const selected = choice === true ? "cover" : choice === false ? "off" : (choice ?? "inherit");
+  const effective =
+    selected === "inherit"
+      ? inherited
+      : selected === "automatic" && !automaticAllowed
+        ? "off"
+        : selected;
+  return { automaticAllowed, inherited, selected, effective };
 }

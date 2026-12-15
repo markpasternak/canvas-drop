@@ -744,6 +744,85 @@ describe("share route", () => {
     expect(peopleTab).toHaveFocus();
   });
 
+  it("warns before widening access from Restricted when the default would share a cover", async () => {
+    mockFetch({
+      "GET /api/me": () => json({ ...ME, linkPreviewDefault: "automatic" }),
+      "GET /api/canvases/c1": () =>
+        json({
+          ...CANVAS,
+          orgId: "o1",
+          currentVersionId: "v1",
+          publicationState: "published",
+          linkPreview: null,
+        }),
+    });
+    renderShare();
+    expect(
+      await screen.findByText(/Anyone with the link can see the cover without signing in/),
+    ).toBeVisible();
+  });
+
+  it("shows that clearing a password would resume an inherited automatic preview", async () => {
+    mockFetch({
+      "GET /api/me": () => json({ ...ME, linkPreviewDefault: "automatic" }),
+      "GET /api/canvases/c1": () =>
+        json({
+          ...CANVAS,
+          currentVersionId: "v1",
+          publicationState: "published",
+          access: "whole_org",
+          shared: true,
+          hasPassword: true,
+          linkPreview: null,
+        }),
+    });
+    renderShare();
+    expect(
+      await screen.findByText(/Clearing the password turns automatic link previews back on/),
+    ).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Link preview" })).toHaveDisplayValue(
+      "Default · Hidden",
+    );
+  });
+
+  it("can hide a default automatic link cover without switching off screenshots", async () => {
+    const canvas = {
+      ...CANVAS,
+      currentVersionId: "v1",
+      access: "whole_org",
+      shared: true,
+      publicationState: "published",
+      hasPreview: true,
+      linkPreview: null as null | boolean,
+    };
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const calls = mockFetch({
+      "GET /api/me": () => json({ ...ME, linkPreviewDefault: "automatic" }),
+      "GET /api/canvases/c1": () => json(canvas),
+      "PATCH /api/canvases/c1/settings": async () => {
+        await pending;
+        canvas.linkPreview = false;
+        return json(canvas);
+      },
+    });
+    renderShare();
+    const policy = await screen.findByRole("combobox", { name: "Link preview" });
+    expect(policy).toHaveDisplayValue("Default · Automatic cover");
+    expect(screen.getByText(/latest published screenshot without signing in/i)).toBeVisible();
+    await screen.findByRole("button", { name: "Copy link" });
+    await userEvent.selectOptions(policy, "off");
+    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+    finish();
+    await screen.findByRole("button", { name: "Copy link" });
+    expect(policy).toHaveDisplayValue("Hidden");
+    expect(
+      calls.filter((c) => c.method === "PATCH").map((c) => JSON.parse(c.body ?? "{}")),
+    ).toEqual([{ linkPreview: false }]);
+  });
+
   it("shows the human-guessable heads-up for a custom slug on a link-reachable rung", async () => {
     mockFetch({
       "GET /api/canvases/c1": () =>

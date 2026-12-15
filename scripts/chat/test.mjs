@@ -126,7 +126,7 @@ async function mount(width, initial, context = true, responses = {}) {
     capture: async (name) => {
       const main = frame.locator("body");
       assert.ok(await main.evaluate((e) => e.scrollWidth <= e.clientWidth));
-      if (process.env.CHAT_REFRESH) {
+      if (process.env.CHAT_REFRESH === "1" || process.env.CHAT_REFRESH === name) {
         const { default: sharp } = await import("sharp");
         const height = Math.ceil(await main.evaluate((e) => e.getBoundingClientRect().height)) + 20;
         await page.setViewportSize({ width, height: Math.max(height + 40, 720) });
@@ -189,6 +189,79 @@ try {
     await page.close();
   }
   {
+    const org = { ...canvas, access: "whole_org", dashboard: "https://site.test/canvases/coast" };
+    const exact = result({
+      ...choices.structuredContent,
+      intent: "share",
+      exact: true,
+      canvases: [org],
+    });
+    const card = {
+      versionId: "v3",
+      status: "active",
+      source: "gated",
+      access: "whole_org",
+      linkPreview: null,
+      linkPreviewDefault: "automatic",
+      previewMode: "auto",
+      image: "cover",
+      hasPassword: false,
+    };
+    for (const [previewMode, image, message] of [
+      ["off", "brand", /Turn on screenshots/],
+      ["custom", "custom", /Removing it will share future screenshots/],
+    ]) {
+      const session = await mount(360, exact, true, {
+        list_access: result({ entries: [] }),
+        list_teams: result({ teams: [] }),
+        get_link_card: result({ ...card, previewMode, image }),
+      });
+      await session.frame.getByText(message).waitFor();
+      await session.page.close();
+    }
+    const hidden = { ...card, source: "generic", image: "brand", linkPreview: false };
+    const { page, frame, click } = await mount(360, exact, true, {
+      choose_canvas: exact,
+      list_access: result({ entries: [] }),
+      list_teams: result({ teams: [] }),
+      get_link_card: [
+        result(card, {
+          cover: "data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA4AAAAvAAAAAAfQ//73v/+BiOh/AAA=",
+        }),
+        result(card),
+        result(hidden),
+        result({ ...hidden, linkPreview: "title" }),
+      ],
+      update_canvas: textOnly(result({ id: org.id, access: org.access, linkPreview: false })),
+    });
+    const picker = frame.getByLabel("Link preview", { exact: true });
+    await picker.waitFor();
+    assert.equal(await picker.inputValue(), "inherit");
+    await click("Recipient preview");
+    await frame.getByAltText("Shared cover").waitFor();
+    await picker.selectOption("off");
+    await click("Cancel");
+    await picker.selectOption("off");
+    await click("Save link preview");
+    await frame.getByText("Sharing updated.").waitFor();
+    assert.equal(await picker.inputValue(), "off");
+    await click("Recipient preview");
+    await frame.getByText("Canvas Drop logo").waitFor();
+    assert.equal(await frame.getByAltText("Shared cover").count(), 0);
+    await picker.selectOption("automatic");
+    await click("Save link preview");
+    await frame.getByText(/Sharing changed/).waitFor();
+    assert.deepEqual(
+      await page.evaluate(() =>
+        window.calls
+          .filter((x) => x.params?.name === "update_canvas")
+          .map((x) => x.params.arguments),
+      ),
+      [{ id: org.id, linkPreview: false }],
+    );
+    await page.close();
+  }
+  {
     const exact = result({
       ...choices.structuredContent,
       exact: true,
@@ -210,8 +283,26 @@ try {
         ],
       }),
       get_link_card: [
-        result({ versionId: "v3", status: "active", source: "generic", hasPassword: true }),
-        result({ versionId: "v3", status: "active", source: "generic", hasPassword: true }),
+        result({
+          versionId: "v3",
+          status: "active",
+          source: "generic",
+          hasPassword: true,
+          linkPreview: null,
+          linkPreviewDefault: "automatic",
+          access: "private",
+          previewMode: "auto",
+        }),
+        result({
+          versionId: "v3",
+          status: "active",
+          source: "generic",
+          hasPassword: true,
+          linkPreview: null,
+          linkPreviewDefault: "automatic",
+          access: "private",
+          previewMode: "auto",
+        }),
         result({ versionId: "v3", status: "active", source: "generic", hasPassword: false }),
       ],
       list_teams: result({ teams: [{ id: "d", name: "Design team", mine: true }] }),

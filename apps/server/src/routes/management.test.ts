@@ -3687,6 +3687,23 @@ describe("managementRoutes — access ladder + allowlist (U4)", () => {
     // The legacy boolean column stays in step (a rollback keeps the opt-in).
     expect((await canvasesRepository(client).findById(id))?.linkPreview).toBe(true);
 
+    const setPreview = (patch: Record<string, unknown>) =>
+      app.request(`/api/canvases/${id}/settings`, {
+        method: "PATCH",
+        headers: mut,
+        body: JSON.stringify(patch),
+      });
+    expect((await setPreview({ linkPreview: "automatic", access: "private" })).status).toBe(409);
+    expect(
+      (await setPreview({ linkPreview: "automatic", access: "whole_org", password: "secret" }))
+        .status,
+    ).toBe(409);
+    expect((await setPreview({ linkPreview: "bogus" })).status).toBe(400);
+    for (const choice of ["automatic", "title"]) {
+      const updated = await setPreview({ linkPreview: choice, access: "whole_org" });
+      expect(await updated.json()).toMatchObject({ linkPreview: choice });
+      expect((await canvasesRepository(client).findById(id))?.linkPreviewMode).toBe(choice);
+    }
     // false is an explicit off; null goes back to following the default.
     for (const choice of [false, null]) {
       const r = await app.request(`/api/canvases/${id}/settings`, {

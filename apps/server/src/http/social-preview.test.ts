@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 import { SESSION_COOKIE } from "../auth/session.js";
 import type { LinkPreviewDefault } from "../canvas/link-preview.js";
 import type { CanvasesRepository } from "../db/repositories/canvases.js";
-import { htmlDeclaresSocialTags, signedOutCard, socialPreview } from "./social-preview.js";
+import {
+  automaticCoverRevision,
+  htmlDeclaresSocialTags,
+  signedOutCard,
+  socialPreview,
+} from "./social-preview.js";
 import type { AppEnv, Principal } from "./types.js";
 
 const oidc: Config = loadConfig({
@@ -48,6 +53,22 @@ it("restricts the manager preview to the actual signed-out card", async () => {
     image: "brand",
     title: "slug",
   });
+  const auto = { ...canvas, access: "whole_org", linkPreviewMode: "automatic" };
+  const autoDeps = {
+    ...deps,
+    storage: { exists: async () => true },
+    screenshots: {
+      findByCanvas: async () => ({ versionId: "v1", updatedAt: 123, status: "done" }),
+    },
+  } as unknown as typeof deps;
+  expect(await signedOutCard(auto, autoDeps)).toMatchObject({
+    source: "gated",
+    image: "cover",
+    imageRevision: expect.stringMatching(/^a-/),
+  });
+  expect(
+    await signedOutCard(auto, { ...autoDeps, screenshotsEnabled: async () => false }),
+  ).toMatchObject({ image: "brand" });
   for (const protectedCanvas of [
     { ...canvas, access: "whole_org" as const },
     { ...canvas, linkPreviewMode: "on" as const },
@@ -661,6 +682,97 @@ describe("socialPreview — admin link-preview default", () => {
   const card = async (a: Hono<AppEnv>) => (await a.request("/", { headers: SLACK })).text();
   const cover = (a: Hono<AppEnv>) =>
     a.request("/__canvasdrop_preview?rendition=og", { headers: SLACK });
+
+  it("only releases the current automatic OG image and rechecks every request", async () => {
+    const app = new Hono<AppEnv>();
+    const canvas = {
+      ...WHOLE_ORG,
+      previewMode: "auto",
+      passwordHash: null as string | null,
+      linkPreviewMode: null as string | null,
+    };
+    let status = "done",
+      versionId = "v1",
+      enabled = true,
+      exists = true,
+      revision = 100;
+    let policy: LinkPreviewDefault = "automatic";
+    const deps = {
+      screenshotsEnabled: async () => enabled,
+      screenshots: { findByCanvas: async () => ({ status, versionId, updatedAt: revision }) },
+      storage: { exists: async () => exists },
+    } as unknown as Parameters<typeof automaticCoverRevision>[1];
+    app.use(
+      "*",
+      socialPreview(
+        oidc,
+        canvasRepo("Planner", canvas),
+        undefined,
+        undefined,
+        async (cv, check) => ((await check(cv)) ? COVER : null),
+        async () => policy,
+        (cv) => automaticCoverRevision(cv, deps),
+      ),
+    );
+    app.all("*", (c) => c.text("gate", 418));
+    const url = new URL(
+      (await card(app))
+        .match(/property="og:image" content="([^"]+)"/)?.[1]
+        ?.replaceAll("&amp;", "&") ?? "",
+    );
+    const path = url.pathname + url.search;
+    expect(path).toMatch(/^\/__canvasdrop_preview\?rendition=og&v=a-[0-9a-f]{24}$/);
+    const image = (target = path) => app.request(target, { headers: { host: SLACK.host } });
+    const success = await image();
+    expect(success.headers.get("content-type")).toBe("image/webp");
+    expect(success.headers.get("cache-control")).toContain("no-store");
+    expect(new Uint8Array(await success.arrayBuffer())).toEqual(COVER);
+    expect((await image(url.pathname)).status).toBe(418);
+    expect((await image(path.replace("=og", "=thumb"))).status).toBe(418);
+    expect(
+      await (await app.request("/", { headers: { host: SLACK.host, accept: "text/html" } })).text(),
+    ).not.toContain("__canvasdrop_preview");
+    async function denied() {
+      expect((await image()).headers.get("content-type")).not.toBe("image/webp");
+      expect(await card(app)).not.toContain("__canvasdrop_preview");
+    }
+    for (status of ["pending", "running", "failed"]) await denied();
+    status = "done";
+    versionId = "old";
+    await denied();
+    versionId = "v1";
+    enabled = false;
+    await denied();
+    enabled = true;
+    exists = false;
+    await denied();
+    exists = true;
+    policy = "cover";
+    await denied();
+    policy = "automatic";
+    for (canvas.linkPreviewMode of ["off", "title", "on"]) await denied();
+    canvas.linkPreviewMode = "automatic";
+    policy = "off";
+    expect((await image()).status).toBe(200);
+    canvas.passwordHash = "protected";
+    await denied();
+    canvas.passwordHash = null;
+    canvas.access = "private";
+    await denied();
+    canvas.access = "whole_org";
+    canvas.previewMode = "off";
+    await denied();
+    canvas.previewMode = "auto";
+    canvas.status = "archived";
+    await denied();
+    canvas.status = "active";
+    canvas.currentVersionId = "v2";
+    await denied();
+    canvas.currentVersionId = "v1";
+    revision++;
+    expect((await image()).status).toBe(418);
+    expect(await card(app)).toContain("v=a-");
+  });
 
   it("title: a whole-org canvas unfurls with its title and the brand image, never the cover", async () => {
     const a = withDefault({}, async () => "title");

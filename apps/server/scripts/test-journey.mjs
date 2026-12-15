@@ -364,6 +364,31 @@ async function journey(browser, upgrade) {
     }
     const v1 = (await call(agent, "list_versions", { id })).versions.find((v) => v.current);
     assert.equal(v1.number, 1);
+    if (!upgrade) {
+      // Check the real mobile share route and the MCP projection in both directions.
+      await call(agent, "update_canvas", { id, access: "whole_org", linkPreview: "automatic" });
+      const share = await page.context().newPage();
+      try {
+        await share.setViewportSize({ width: 390, height: 844 });
+        await share.goto(`${base}/canvases/${id}/share`);
+        const policy = share.getByRole("combobox", { name: "Link preview" });
+        assert.equal(await policy.inputValue(), "automatic");
+        assert.ok(
+          await share.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        );
+        const saved = share.waitForResponse(
+          (r) =>
+            r.request().method() === "PATCH" &&
+            new URL(r.url()).pathname === `/api/canvases/${id}/settings`,
+        );
+        await policy.selectOption("off");
+        assert.ok((await saved).ok());
+        assert.equal((await call(agent, "get_link_card", { id })).linkPreview, false);
+      } finally {
+        await share.close();
+        await call(agent, "update_canvas", { id, access: "private", linkPreview: null });
+      }
+    }
     const unavailable = async (account) => {
       assert.equal((await search(account)).total, 0);
       const response = await account.page.goto(url);
