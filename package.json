@@ -16,7 +16,7 @@
   "type": "module",
   "packageManager": "pnpm@12.16.1",
   "engines": {
-    "node": "^26.15.0"
+    "node": "^26.15.1"
   },
   "scripts": {
     "dev": "node --env-file-if-exists=.env scripts/dev.mjs",
