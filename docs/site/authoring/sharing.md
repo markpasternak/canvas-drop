@@ -23,10 +23,12 @@ If an administrator pauses public sharing, the page says so. Direct grants still
 ## Share with one colleague
 
 1. Publish first. Until the canvas has a live version, the Share tab shows a **Review and publish** button.
-2. Under **Give someone access**, keep **People** selected, type their email and pick **Viewer** or **Editor**.
+2. Under **Give someone access**, keep **People** selected. Enter the full email address even if there’s no suggestion. You can also pick a suggested person to fill in their email. Check the address and choose **Viewer** or **Editor**. Guests can be viewers.
 3. Leave **Skicka e-postavisering** (Send email notification) checked to follow your workspace’s email settings. Clear it to skip email to both the person and the owner for this action. Choose **Add person**.
 
-The checkbox starts checked for each new grant and role change, including in the chat Share view. If you share silently, copy the link and give it to the person yourself. Existing users get access immediately. A new address still needs a verified sign-in with that exact address. Canvas Drop sends no delayed sharing email at sign-in.
+After a successful add, existing users get access immediately. **Pending sign-in** means Canvas Drop has saved access for a new address. The person gets access the first time they sign in with that exact verified email. If you spot a typo, remove the pending entry and add the correct address.
+
+The checkbox starts checked for each new grant and role change, including in the chat Share view. If you share silently, copy the link and give it to the person yourself. Canvas Drop sends no delayed sharing email at sign-in.
 
 You can keep General access **Restricted**. To make the same silent grant over MCP, use
 
@@ -140,7 +142,13 @@ When an owner leaves, an admin can **reassign** any of their canvases to another
 
 ## Adding specific people
 
-Under **Give someone access**, leave the **People** tab selected and add by email as a **viewer** or an **editor**. The outcome is deterministic:
+Under **Give someone access → People**, you can search by name or enter a full email directly. Suggestions are optional. An empty list tells you nothing about whether an email address exists.
+
+- On a **Personal** canvas with organizations enabled, suggestions come from people with direct access to other published, active, unexpired personal canvases you own. This includes guests who have signed in. If you edit someone else’s canvas, you still see only your own suggestions. Pending addresses and people who only have access through a team stay out of the list.
+- On a **workspace** canvas, suggestions come from members of that organization.
+- On an installation without organizations, suggestions come from signed-in users.
+
+Check the result after choosing **Add person**. If the site requires an admin to allow a new address, ask for that approval and try again. A rejected request saves no pending access.
 
 | Outcome | Meaning |
 | --- | --- |
@@ -288,7 +296,7 @@ Every control above has an MCP tool that wraps the same service and role gate (o
 | `invite_to_canvas` | Add a person using the invitation email settings. Use `notify: false` to skip email. |
 | `set_access_role` | Change one entry’s role. Use `notify: false` to skip email. |
 | `revoke_access` | Remove an entry (the `owner` entry cannot be removed). |
-| `search_people` | Eligible-people suggestions for a canvas you own or edit, or a team you can see. |
+| `search_people` | The same optional suggestions as **Add person**. You can pass an exact email to `grant_access` without a match. |
 | `update_canvas` | `access` (`private`, `whole_org`, `public_link`; the legacy `specific_people` / `team` are accepted as aliases of `private`), `discoverability`, `password`, `sharedExpiresAt`, `guestAiEnabled`, `guestAiCap`, `galleryListed`, `galleryTemplatable`, `description`, `tags`. The legacy `teamIds` replaces the viewer-team grants on the list. |
 | `transfer_canvas` | Owner-only: hand the canvas to an existing editor by user id. |
 | `list_shared_canvases` | The Shared view: canvases opened to you that you do not own or edit. |

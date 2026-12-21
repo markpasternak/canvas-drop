@@ -233,6 +233,7 @@ try {
       const checkbox = frame.getByRole("checkbox", { name: "Skicka e-postavisering" });
       await frame.getByLabel("Person to add").fill("two@example.com");
       await click("Add");
+      await frame.getByText(/first verified sign-in with this email/).waitFor();
       assert.ok(await checkbox.isChecked());
       await checkbox.uncheck();
       await click("Grant access");

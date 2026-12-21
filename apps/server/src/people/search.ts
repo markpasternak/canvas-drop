@@ -10,7 +10,7 @@ export interface PeopleSearchDeps {
   config: Config;
   canvases: Pick<CanvasesRepository, "findById" | "listAllowlist" | "isEffectiveEditor">;
   teams: Pick<TeamsRepository, "findById" | "isTeamMember" | "getMembers">;
-  users: Pick<UsersRepository, "search">;
+  users: Pick<UsersRepository, "search" | "searchPersonalShares">;
   orgMembers: Pick<OrgMembersRepository, "searchMembers">;
 }
 
@@ -56,6 +56,10 @@ export async function searchPersonSuggestions(
     );
     if (!grant) return { ok: false, error: "not_found" };
     const canvas = grant.canvas;
+    if (canvas.orgId === null && deps.config.org.name) {
+      // An editor gets their own recipients, never the owner's other contacts.
+      return { ok: true, people: await deps.users.searchPersonalShares(actor.id, canvas, input.q) };
+    }
     for (const entry of await deps.canvases.listAllowlist(canvas.id)) {
       if (entry.userId) excluded.add(entry.userId);
     }
@@ -64,9 +68,7 @@ export async function searchPersonSuggestions(
         ? actor.orgIds.has(canvas.orgId)
           ? await deps.orgMembers.searchMembers(canvas.orgId, input.q)
           : []
-        : deps.config.org.name
-          ? []
-          : await deps.users.search(input.q);
+        : await deps.users.search(input.q);
     return { ok: true, people: filterSuggestions(rows, excluded) };
   }
 

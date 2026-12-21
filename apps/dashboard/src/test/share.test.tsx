@@ -1213,12 +1213,17 @@ describe("share route", () => {
     });
     renderShare();
 
-    await user.type(await screen.findByLabelText(/person's email/i), "newbie@example.com");
+    const email = await screen.findByLabelText(/person's email/i);
+    expect(email).toHaveAccessibleDescription(
+      /add an email even if it isn’t suggested.*first verified sign-in with that address/i,
+    );
+    await user.type(email, "newbie@example.com");
+    expect(email).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: "Invite" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add person" }));
     expect(await screen.findByText("Access pending until sign-in. Email sent")).toBeInTheDocument();
     expect(await screen.findByText("newbie@example.com")).toBeInTheDocument();
-    expect(screen.getByText(/pending sign-in/i)).toBeInTheDocument();
+    expect(screen.getByText(/pending sign-in.*first sign in with this exact email/i)).toBeVisible();
     await vi.waitFor(() => {
       const post = calls.find((c) => c.method === "POST" && c.url === "/api/canvases/c1/allowlist");
       expect(post?.body).toContain("newbie@example.com");
@@ -2061,6 +2066,52 @@ describe("share route — roles and ownership (editor-roles plan U6)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("AI for added people")).toBeNull();
     expect(screen.queryByText(/gates no one/i)).toBeNull();
+  });
+
+  it("offers a personal recipient without sharing until Add person is confirmed", async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch({
+      "GET /api/me": () => json({ ...ME, orgs: [], isGuest: true }),
+      "GET /api/canvases/c1": () => json({ ...published, orgId: null }),
+      "GET /api/canvases/c1/allowlist": () => json({ entries }),
+      "GET /api/people/search": () =>
+        json({ people: [{ id: "p1", name: "Jo Lake", email: "jo@example.org" }] }),
+      "POST /api/canvases/c1/allowlist": () => json({ ok: true, status: "granted" }),
+    });
+    renderShare();
+    const input = await screen.findByPlaceholderText(/personal shares/i);
+    await user.type(input, "Jo");
+    await user.click(await screen.findByRole("option", { name: /Jo Lake/ }));
+    expect(input).toHaveValue("jo@example.org");
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Add person" }));
+    await screen.findByText("Access granted");
+    expect(JSON.parse(calls.find((c) => c.method === "POST")?.body ?? "{}")).toEqual({
+      email: "jo@example.org",
+      role: "viewer",
+      notify: true,
+    });
+  });
+
+  it("keeps a denied email and notification choice, with a specific next step", async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json({ ...published, orgId: "o1" }),
+      "GET /api/canvases/c1/allowlist": () => json({ entries }),
+      "POST /api/canvases/c1/allowlist": () => json({ code: "NOT_PERMITTED" }, 403),
+    });
+    renderShare();
+    const input = await screen.findByPlaceholderText(/in your organization/i);
+    const checkbox = screen.getByRole("checkbox", { name: "Skicka e-postavisering" });
+    await user.click(checkbox);
+    await user.click(input);
+    await user.paste("new@example.org");
+    expect(calls.some((c) => c.url === "/api/people/search")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Add person" }));
+    expect(await screen.findByText(/Ask an admin to allow this email/i)).toBeVisible();
+    expect(screen.queryByText(/pending sign-in/i)).toBeNull();
+    expect(input).toHaveValue("new@example.org");
+    expect(checkbox).not.toBeChecked();
   });
 
   it("sends a silent grant on Enter and resets notifications for the next person", async () => {

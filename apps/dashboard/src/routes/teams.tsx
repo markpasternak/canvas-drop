@@ -6,7 +6,7 @@ import { Button } from "../components/Button.js";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { Field } from "../components/Field.js";
 import { NativeSelect } from "../components/NativeSelect.js";
-import { PeopleEmailCombobox } from "../components/PeopleEmailCombobox.js";
+import { hasFullEmail, PeopleEmailCombobox } from "../components/PeopleEmailCombobox.js";
 import { ReadError } from "../components/ReadError.js";
 import { SearchInput } from "../components/SearchInput.js";
 import { Section } from "../components/SettingsSection.js";
@@ -331,7 +331,9 @@ function TeamRoster({ team }: { team: Team }) {
   const pending = roster?.pending ?? [];
   const personal = team.orgId === null;
   const search = email.trim();
-  const searchEnabled = team.mine && !personal && search.length >= 2;
+  const ready = hasFullEmail(search);
+  const searchEnabled =
+    team.mine && !personal && search.length >= 2 && search.length <= 80 && !ready;
   const { data: suggestions = [], isFetching: searchingPeople } = usePeopleSearch(
     { context: "team", teamId: team.id, q: search },
     searchEnabled,
@@ -339,7 +341,7 @@ function TeamRoster({ team }: { team: Team }) {
 
   async function addPerson() {
     const value = email.trim();
-    if (!value || add.isPending) return;
+    if (!ready || add.isPending) return;
     try {
       const r = await add.mutateAsync(value);
       setEmail((current) => (current.trim() === value ? "" : current));
@@ -395,7 +397,7 @@ function TeamRoster({ team }: { team: Team }) {
             size="sm"
             variant="secondary"
             loading={add.isPending}
-            disabled={!email.trim()}
+            disabled={!ready}
             onClick={addPerson}
           >
             Add person

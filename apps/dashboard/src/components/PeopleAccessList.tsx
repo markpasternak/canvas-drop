@@ -16,7 +16,7 @@ import { Button } from "./Button.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { Dialog } from "./Dialog.js";
 import { NativeSelect } from "./NativeSelect.js";
-import { PeopleEmailCombobox } from "./PeopleEmailCombobox.js";
+import { hasFullEmail, PeopleEmailCombobox } from "./PeopleEmailCombobox.js";
 import { ReadError } from "./ReadError.js";
 import { Skeleton } from "./Skeleton.js";
 import { useToast } from "./Toast.js";
@@ -38,6 +38,7 @@ export function TeamScopeBadge({
 
 export interface PeopleAccessListProps {
   canvasId: string;
+  suggestionScope: "personal" | "org" | "instance";
   /** Teams the caller may grant (the ones they belong to). */
   teams: Team[];
   orgs: Array<{ id: string; name: string }>;
@@ -96,6 +97,7 @@ export function PeopleAccessList(props: PeopleAccessListProps) {
 
 function CanvasPeopleAccessList({
   canvasId,
+  suggestionScope,
   teams,
   orgs,
   onChanged,
@@ -150,7 +152,8 @@ function CanvasPeopleAccessList({
   const teamsTab = useRef<HTMLButtonElement>(null);
   const tabsId = useId();
   const search = email.trim();
-  const searchEnabled = search.length >= 2;
+  const ready = hasFullEmail(search);
+  const searchEnabled = addMode === "people" && search.length >= 2 && search.length <= 80 && !ready;
   const { data: suggestions = [], isFetching: searchingPeople } = usePeopleSearch(
     { context: "canvas", canvasId, q: search },
     searchEnabled,
@@ -203,7 +206,7 @@ function CanvasPeopleAccessList({
 
   async function addPerson() {
     const value = email.trim();
-    if (!value || personBusy || needsFile) return;
+    if (!ready || personBusy || needsFile) return;
     setSubmitting(person);
     try {
       const r = await api.addAllowlistMember(canvasId, value, personRole, file, person.notify);
@@ -212,17 +215,22 @@ function CanvasPeopleAccessList({
       await reload();
       if (!mounted.current) return;
       const feedback = addPersonFeedback("canvas", r.status, r.emailDelivery);
+      // The row already shows the grant and any pending sign-in. Only add the
+      // delivery outcome here, independently of the temporary confirmation.
+      const delivery = r.emailDelivery?.status;
       const detail =
-        r.emailDelivery?.status === "skipped" ||
-        r.status === "already_added" ||
-        r.status === "already_pending"
-          ? "No email was sent."
-          : !r.emailDelivery
-            ? "Email delivery was not reported."
-            : "";
+        delivery === "sent"
+          ? "Email sent."
+          : delivery === "failed"
+            ? "Email couldn’t be sent. Share the link yourself."
+            : delivery === "skipped" ||
+                r.status === "already_added" ||
+                r.status === "already_pending"
+              ? "No email was sent. Share the link yourself."
+              : "Email delivery was not reported.";
       setDeliveryFeedback((current) => ({
         ...current,
-        [value.toLowerCase()]: [feedback.message, detail].filter(Boolean).join(" "),
+        [value.toLowerCase()]: detail,
       }));
       toast(feedback.message, feedback.tone);
     } catch (err) {
@@ -398,7 +406,14 @@ function CanvasPeopleAccessList({
           <div className="min-w-0 max-sm:col-span-full">
             <PeopleEmailCombobox
               label="Person's email"
-              placeholder="colleague@example.com"
+              placeholder={
+                suggestionScope === "personal"
+                  ? "Email or name from personal shares"
+                  : suggestionScope === "org"
+                    ? "Email or name in your organization"
+                    : "Email or name"
+              }
+              descriptionId={`${tabsId}-email-help`}
               value={email}
               onChange={(next) =>
                 setPerson((current) => {
@@ -434,11 +449,15 @@ function CanvasPeopleAccessList({
             className="max-sm:px-1"
             size="md"
             loading={personBusy}
-            disabled={!email.trim() || needsFile}
+            disabled={!ready || needsFile}
             onClick={() => void addPerson()}
           >
             Add person
           </Button>
+          <p id={`${tabsId}-email-help`} className="col-span-full text-sm text-muted">
+            You can add an email even if it isn’t suggested. New users get access on their first
+            verified sign-in with that address.
+          </p>
           <NotificationCheckbox
             checked={person.notify}
             disabled={person === submitting}
@@ -535,8 +554,7 @@ function CanvasPeopleAccessList({
                 {e.kind === "team" && <span className="text-xs text-muted">team</span>}
                 {e.kind === "pending" && (
                   <span className="basis-full text-xs text-muted">
-                    pending sign-in · Access activates only after signing in with this exact email.
-                    Share the canvas link.
+                    Pending sign-in · Access starts when they first sign in with this exact email.
                   </span>
                 )}
                 {e.email && deliveryFeedback[e.email.toLowerCase()] && (

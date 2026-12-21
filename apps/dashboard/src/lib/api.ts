@@ -762,6 +762,7 @@ const HINTS: Record<string, string> = {
   NOT_LISTED: "List this canvas in the gallery before allowing templates.",
   not_found: "Not found.",
   cross_origin_forbidden: "Request blocked — reload the page and retry.",
+  NOT_PERMITTED: "Access wasn’t granted. Ask an admin to allow this email address, then try again.",
   // Teams (plan 003).
   NOT_A_MEMBER: "You can only create teams in an org you belong to.",
   TEAM_NOT_FOUND: "That team no longer exists — refresh and try again.",

@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import {
   type AdminActivityQuery,
   type AdminCanvasesQuery,
@@ -297,9 +298,19 @@ export function useTeamMembers(id: string, enabled = true) {
 }
 
 export function usePeopleSearch(params: PersonSearchParams, enabled = true) {
+  // Wait for a pause in typing without ever displaying results for an older input.
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = setTimeout(() => setSettled(params.q), 180);
+    return () => clearTimeout(timer);
+  }, [enabled, params.q]);
   return useQuery({
     queryKey: keys.peopleSearch(params),
     queryFn: () => api.people.search(params),
-    enabled,
+    // A grant can change the available recipients between two consecutive searches.
+    staleTime: 0,
+    gcTime: 0,
+    enabled: enabled && params.q === settled,
   });
 }
