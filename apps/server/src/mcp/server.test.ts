@@ -1300,6 +1300,42 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
     expect(text(external)).toContain("NOT_PERMITTED");
   });
 
+  it("accepts notify=false on all three sharing tools, including a pending role change", async () => {
+    client = await makeTestDb(dialect);
+    const owner = await seedUser(client, "owner@example.com");
+    await seedUser(client, "member@example.com");
+    const mcp = await connect(client, { userId: owner }, false, domainConfig);
+    const { id } = payload(await mcp.callTool({ name: "create_canvas", arguments: {} }));
+    const call = (name: string, input: object) =>
+      mcp.callTool({ name, arguments: { id, notify: false, ...input } });
+    const emailDelivery = { status: "skipped", reason: "silent" };
+    expect(
+      isError(await call("grant_access", { email: "member@example.com", notify: "false" })),
+    ).toBe(true);
+    expect(payload(await call("grant_access", { email: "member@example.com" }))).toMatchObject({
+      ok: true,
+      status: "granted",
+      emailDelivery,
+    });
+    expect(payload(await call("invite_to_canvas", { email: "pending@example.com" }))).toMatchObject(
+      {
+        ok: true,
+        status: "pending",
+        emailDelivery,
+      },
+    );
+    const access = async () =>
+      payload(await mcp.callTool({ name: "list_access", arguments: { id } })).entries;
+    const entries = await access();
+    expect(entries).toHaveLength(3);
+    for (const entry of entries.slice(1)) {
+      expect(payload(await call("set_access_role", { entryId: entry.id, role: "editor" }))).toEqual(
+        { ok: true, emailDelivery },
+      );
+    }
+    expect((await access()).slice(1)).toMatchObject([{ role: "editor" }, { role: "editor" }]);
+  });
+
   it("grant_access records admissible new emails as pending and revoke_access cancels them", async () => {
     client = await makeTestDb(dialect);
     const owner = await seedUser(client, "owner@example.com");
@@ -4837,10 +4873,12 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
     expect(transfer).toContain("deployment key stays valid");
     expect(transfer).toContain("previousOwnerEditor");
     expect(transfer).toContain("publicLinkReverted");
-    for (const name of ["grant_access", "invite_to_canvas"]) {
-      const description = tools.find((t) => t.name === name)?.description;
-      expect(description).toContain("emailDelivery");
-      expect(description).not.toContain("silent");
+    for (const name of ["grant_access", "invite_to_canvas", "set_access_role"]) {
+      const tool = tools.find((t) => t.name === name);
+      expect(tool?.description).toContain("emailDelivery");
+      expect(tool?.description).toContain("notify=false");
+      expect(tool?.inputSchema.properties?.notify).toMatchObject({ type: "boolean" });
+      expect(tool?.inputSchema.required ?? []).not.toContain("notify");
     }
     expect(hints("delete_canvas")?.destructiveHint).toBe(true);
     expect(tools.find((t) => t.name === "publish_changes")?.outputSchema?.type).toBe("object");

@@ -433,17 +433,23 @@ Notes on `update_canvas`:
 
 Minimum role: editor.
 
-Both `grant_access` by email and `invite_to_canvas` can send mail. The instance
-controls courtesy messages for existing users separately for each mode.
-New addresses can receive sign-in invitations. Check `emailDelivery` before
-reporting a send. Neither tool guarantees silence.
+For a silent share, pass `"notify": false` to `grant_access`, `invite_to_canvas` or
+`set_access_role`. This skips all email to the person and the owner for that call.
+The response includes `"emailDelivery":{"status":"skipped","reason":"silent"}`.
+A new address stays pending until verified sign-in. Signing in sends no sharing email.
+
+Omitting `notify` or passing `true` follows the instance settings. Existing users
+can receive courtesy messages, new addresses can receive sign-in invitations
+and editor grants can notify the owner. Only report an email as sent when
+`emailDelivery.status` is `sent`. Check the tool’s input schema on older servers
+before attempting a silent share.
 
 | Tool | Input | Result |
 |---|---|---|
-| `grant_access` | `file?` (published path for the access email, grant covers the whole canvas),  `id`, exactly one of `email` or `teamId`, `role?` (`viewer` default \| `editor`) | Person: `{ok: true, status: "granted" \| "pending" \| "role_changed" \| "already_added" \| "already_pending", role, emailDelivery?}`. An existing user is granted now; an admissible new email becomes a pending sign-in grant that carries the role; passing `role` for someone already listed updates it, and omitting it never changes an existing entry. Team: `{ok: true, status: "granted" \| "role_changed" \| "already_added", role, from}`. Only org members and teams can be editors (`GUEST_VIEWER_ONLY`). Every grant opens the canvas at once, whatever `access` (General access) says; an editor also manages it. Also `INVALID_REQUEST: pass exactly one of email or teamId`, `NOT_PERMITTED`, `AUTH_ADMISSION_REQUIRED`, `BLOCKED`, `RATE_LIMITED`, `TEAM_FORBIDDEN`, `EMAIL_NOT_CONFIGURED`. |
-| `invite_to_canvas` | `id`, `email`, `role?` | The same person result as `grant_access`, through the same Add person service, using invitation-mode email settings. A brand-new external email is refused for a non-admin unless the instance allows it (`NOT_PERMITTED`); `RATE_LIMITED` past the cap. |
+| `grant_access` | `file?` (published path for the access email, grant covers the whole canvas),  `id`, exactly one of `email` or `teamId`, `role?` (`viewer` default \| `editor`), `notify?` (boolean) | Person: `{ok: true, status: "granted" \| "pending" \| "role_changed" \| "already_added" \| "already_pending", role, emailDelivery?}`. An existing user gets access now. An explicit `role` updates an existing member’s grant. Omitting it preserves the role. An admissible new address gets a pending grant. For an already pending address, use its `entryId` from `list_access` with `set_access_role` to change the role. Team: `{ok: true, status: "granted" \| "role_changed" \| "already_added", role, from, emailDelivery?}`. Only org members and teams can be editors (`GUEST_VIEWER_ONLY`). Active grants apply at every General access setting. An editor can also manage the canvas. Also `INVALID_REQUEST: pass exactly one of email or teamId`, `NOT_PERMITTED`, `AUTH_ADMISSION_REQUIRED`, `BLOCKED`, `RATE_LIMITED`, `TEAM_FORBIDDEN`, `EMAIL_NOT_CONFIGURED`. |
+| `invite_to_canvas` | `id`, `email`, `role?`, `notify?` (boolean) | The same person result as `grant_access`, through the same Add person service, using invitation-mode email settings. A brand-new external email is refused for a non-admin unless the instance allows it (`NOT_PERMITTED`); `RATE_LIMITED` past the cap. |
 | `revoke_access` | `id`, `entryId` (from `list_access`) | `{ok: true}`. Removes a person (another editor, or yourself), a pending grant, a legacy guest row, or a team grant; sockets the entry no longer permits are dropped. The `owner` entry refuses (`OWNER_ONLY`); an unknown id reads `access entry not found`. |
-| `set_access_role` | `id`, `entryId`, `role` (`viewer` \| `editor`) | `{ok: true}`. A guest can only be a viewer (`GUEST_VIEWER_ONLY`); the `owner` entry refuses (`OWNER_ONLY`; use `transfer_canvas`). Demoting drops the person's live editor sockets. |
+| `set_access_role` | `id`, `entryId`, `role` (`viewer` \| `editor`), `notify?` (boolean) | `{ok: true, emailDelivery?}`. A guest can only be a viewer (`GUEST_VIEWER_ONLY`); the `owner` entry refuses (`OWNER_ONLY`; use `transfer_canvas`). Demoting drops the person's live editor sockets. |
 
 ### Draft editor loop
 

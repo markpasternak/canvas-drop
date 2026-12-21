@@ -118,20 +118,32 @@ describe("share route", () => {
     renderShare();
     const user = userEvent.setup();
     const input = await screen.findByLabelText("Person's email");
+    const checkbox = screen.getByRole("checkbox", { name: "Skicka e-postavisering" });
     await user.type(input, "first@example.com");
+    await user.click(checkbox);
     await user.click(screen.getByRole("button", { name: "Add person" }));
+    expect(checkbox).toBeDisabled();
     await user.clear(input);
     await user.type(input, "next@example.com");
+    expect(checkbox).toBeChecked();
+    await user.click(checkbox);
     await user.keyboard("{Enter}");
     expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
     await act(async () => {
-      finish?.(json({ ok: true, status: "pending", emailDelivery: { status: "sent" } }));
+      finish?.(
+        json({
+          ok: true,
+          status: "pending",
+          emailDelivery: { status: "skipped", reason: "silent" },
+        }),
+      );
       await pending;
     });
     await vi.waitFor(() =>
       expect(screen.getByRole("button", { name: "Add person" })).toBeEnabled(),
     );
     expect(input).toHaveValue("next@example.com");
+    expect(checkbox).not.toBeChecked();
   });
 
   it.each([true, false])(
@@ -710,6 +722,7 @@ describe("share route", () => {
     await user.keyboard("{Enter}");
     expect(teamsTab).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByLabelText("Person's email")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Skicka e-postavisering" })).toBeNull();
     expect(within(list).getByText("owner@example.com")).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Team to add" })).toHaveClass("h-10");
     expect(screen.getByRole("combobox", { name: "Role for the team to add" })).toHaveClass("h-10");
@@ -2007,11 +2020,19 @@ describe("share route — roles and ownership (editor-roles plan U6)", () => {
       screen.getByRole("combobox", { name: "Role for colleague@example.com" }),
       "editor",
     );
+    const dialog = within(
+      await screen.findByRole("dialog", { name: /give colleague@example.com editor/i }),
+    );
+    const notify = dialog.getByRole("checkbox", { name: "Skicka e-postavisering" });
+    expect(notify).toBeChecked();
+    await user.click(notify);
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    await user.click(dialog.getByRole("button", { name: "Save role" }));
     await vi.waitFor(() => {
       const patch = calls.find(
         (c) => c.method === "PATCH" && c.url === "/api/canvases/c1/allowlist/member:e1",
       );
-      expect(patch?.body).toContain('"role":"editor"');
+      expect(JSON.parse(patch?.body ?? "{}")).toEqual({ role: "editor", notify: false });
     });
   });
 
@@ -2034,11 +2055,39 @@ describe("share route — roles and ownership (editor-roles plan U6)", () => {
       "editor",
     );
 
+    await user.click(await screen.findByRole("button", { name: "Save role" }));
     expect(
       await screen.findByText(/try again before relying on who appears here/i),
     ).toBeInTheDocument();
     expect(screen.queryByText("AI for added people")).toBeNull();
     expect(screen.queryByText(/gates no one/i)).toBeNull();
+  });
+
+  it("sends a silent grant on Enter and resets notifications for the next person", async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(published),
+      "GET /api/canvases/c1/allowlist": () => json({ entries }),
+      "POST /api/canvases/c1/allowlist": () =>
+        json({
+          ok: true,
+          status: "pending",
+          emailDelivery: { status: "skipped", reason: "silent" },
+        }),
+    });
+    renderShare();
+    const checkbox = await screen.findByRole("checkbox", { name: "Skicka e-postavisering" });
+    expect(checkbox).toBeChecked();
+    await user.click(checkbox);
+    await user.type(screen.getByLabelText("Person's email"), "pending@example.com{Enter}");
+    await screen.findByText("Access pending until sign-in");
+    expect(checkbox).toBeChecked();
+    const post = calls.find((c) => c.method === "POST" && c.url.endsWith("/allowlist"));
+    expect(JSON.parse(post?.body ?? "{}")).toEqual({
+      email: "pending@example.com",
+      role: "viewer",
+      notify: false,
+    });
   });
 
   it("adding a person as an editor sends the role", async () => {
@@ -2057,7 +2106,7 @@ describe("share route — roles and ownership (editor-roles plan U6)", () => {
     await user.click(screen.getByRole("button", { name: "Add person" }));
     await vi.waitFor(() => {
       const post = calls.find((c) => c.method === "POST" && c.url === "/api/canvases/c1/allowlist");
-      expect(post?.body).toContain('"role":"editor"');
+      expect(JSON.parse(post?.body ?? "{}")).toMatchObject({ role: "editor", notify: true });
     });
   });
 
@@ -2307,6 +2356,7 @@ describe("share route — roles and ownership (editor-roles plan U6)", () => {
       screen.getByRole("combobox", { name: "Role for edna@example.com" }),
       "viewer",
     );
+    await user.click(await screen.findByRole("button", { name: "Save role" }));
     const prompt = await screen.findByRole("dialog", { name: /regenerate the deploy key/i });
     await user.click(within(prompt).getByRole("button", { name: /regenerate key/i }));
     await vi.waitFor(() =>

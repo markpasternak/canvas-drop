@@ -570,7 +570,10 @@ export type AddMemberStatus =
 export type EmailDelivery =
   | { status: "sent" }
   | { status: "failed" }
-  | { status: "skipped"; reason: "event_disabled" | "email_disabled" | "mailer_disabled" };
+  | {
+      status: "skipped";
+      reason: "event_disabled" | "email_disabled" | "mailer_disabled" | "silent";
+    };
 
 export interface AddMemberResult {
   ok: true;
@@ -1725,8 +1728,17 @@ export const api = {
     return request<AccessExplanation>(`/api/canvases/${id}/allowlist/explain?${params}`);
   },
   listAllowlist: (id: string) => request<AllowlistView>(`/api/canvases/${id}/allowlist`),
-  addAllowlistMember: (id: string, email: string, role?: AccessRole, file?: string) =>
-    request<AddMemberResult>(`/api/canvases/${id}/allowlist`, jsonBody({ email, role, file })),
+  addAllowlistMember: (
+    id: string,
+    email: string,
+    role?: AccessRole,
+    file?: string,
+    notify?: boolean,
+  ) =>
+    request<AddMemberResult>(
+      `/api/canvases/${id}/allowlist`,
+      jsonBody({ email, role, file, notify }),
+    ),
   /** Grant a team with a role (editor-roles plan): a viewer team opens the canvas for every
    *  live member at any General-access choice; an editor team makes each of them an editor. */
   addAllowlistTeam: (id: string, teamId: string, role: AccessRole) =>
@@ -1735,11 +1747,14 @@ export const api = {
       jsonBody({ teamId, role }),
     ),
   /** Change an entry's role (people, pending invitees, teams). The owner row refuses. */
-  setAllowlistRole: (id: string, entryId: string, role: AccessRole) =>
-    request<{ ok: true }>(`/api/canvases/${id}/allowlist/${entryId}`, {
-      ...jsonBody({ role }),
-      method: "PATCH",
-    }),
+  setAllowlistRole: (id: string, entryId: string, role: AccessRole, notify?: boolean) =>
+    request<{ ok: true; emailDelivery?: EmailDelivery }>(
+      `/api/canvases/${id}/allowlist/${entryId}`,
+      {
+        ...jsonBody({ role, notify }),
+        method: "PATCH",
+      },
+    ),
   /** Owner-only: transfer ownership to an existing editor (instant; you become an editor). */
   transferCanvas: (id: string, toUserId: string) =>
     request<{
@@ -1750,8 +1765,8 @@ export const api = {
     }>(`/api/canvases/${id}/transfer`, jsonBody({ toUserId })),
   /** Individual one-canvas access email (plan 003 U8). `granted` = an existing user got
    *  access now; `pending` = a brand-new person gets access on their first sign-in. */
-  inviteToCanvas: (id: string, email: string) =>
-    request<AddMemberResult>(`/api/canvases/${id}/invite`, jsonBody({ email })),
+  inviteToCanvas: (id: string, email: string, notify?: boolean) =>
+    request<AddMemberResult>(`/api/canvases/${id}/invite`, jsonBody({ email, notify })),
   removeAllowlistEntry: (id: string, entryId: string) =>
     request<{ ok: true }>(`/api/canvases/${id}/allowlist/${entryId}`, { method: "DELETE" }),
 

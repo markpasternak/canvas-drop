@@ -28,7 +28,12 @@ import {
 } from "../canvas/owner-guard.js";
 import { ownershipService } from "../canvas/ownership.js";
 import { hashPasswordMutation } from "../canvas/password.js";
-import { PEOPLE_ERROR_STATUS, type PeopleError, peopleService } from "../canvas/people-service.js";
+import {
+  type AddPersonInput,
+  PEOPLE_ERROR_STATUS,
+  type PeopleError,
+  peopleService,
+} from "../canvas/people-service.js";
 import { changePin, listPins } from "../canvas/pins.js";
 import {
   listedRole,
@@ -1413,7 +1418,7 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
 
   async function addCanvasPerson(
     gate: { canvas: Canvas; role: ManagementRole },
-    input: { email: string; file?: string; role?: "viewer" | "editor"; mode: "add" | "invite" },
+    input: AddPersonInput,
   ) {
     const r = await people.addPerson(gate.canvas, await peopleActorNow(gate.role), input);
     if (!r.ok) return peopleFail(r);
@@ -1496,28 +1501,32 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     return ok({ entries, transferCandidates: await ownership.transferCandidates(gate.canvas) });
   });
 
-  server.registerTool(...tool("grant_access"), async ({ id, email, teamId, role, file }) => {
-    if ((email ? 1 : 0) + (teamId ? 1 : 0) !== 1) {
-      return fail("INVALID_REQUEST: pass exactly one of email or teamId");
-    }
-    if (teamId && file) return fail("INVALID_REQUEST: a file may only accompany an email");
-    const gate = await requireMutable("grant_access", id);
-    if ("error" in gate) return gate.error;
-    if (teamId) {
-      const r = await people.addTeam(gate.canvas, await peopleActorNow(gate.role), {
-        teamId,
-        role,
-      });
-      if (!r.ok) return peopleFail(r);
-      return ok({ ok: true, status: r.status, role: r.role, from: r.from });
-    }
-    return addCanvasPerson(gate, { email: email as string, role, mode: "add", file });
-  });
+  server.registerTool(
+    ...tool("grant_access"),
+    async ({ id, email, teamId, role, file, notify }) => {
+      if ((email ? 1 : 0) + (teamId ? 1 : 0) !== 1) {
+        return fail("INVALID_REQUEST: pass exactly one of email or teamId");
+      }
+      if (teamId && file) return fail("INVALID_REQUEST: a file may only accompany an email");
+      const gate = await requireMutable("grant_access", id);
+      if ("error" in gate) return gate.error;
+      if (teamId) {
+        const r = await people.addTeam(gate.canvas, await peopleActorNow(gate.role), {
+          teamId,
+          role,
+          notify,
+        });
+        if (!r.ok) return peopleFail(r);
+        return ok(r);
+      }
+      return addCanvasPerson(gate, { email: email as string, role, mode: "add", file, notify });
+    },
+  );
 
-  server.registerTool(...tool("invite_to_canvas"), async ({ id, email, role }) => {
+  server.registerTool(...tool("invite_to_canvas"), async ({ id, email, role, notify }) => {
     const gate = await requireMutable("invite_to_canvas", id);
     if ("error" in gate) return gate.error;
-    return addCanvasPerson(gate, { email, role, mode: "invite" });
+    return addCanvasPerson(gate, { email, role, mode: "invite", notify });
   });
 
   server.registerTool(...tool("revoke_access"), async ({ id, entryId }) => {
@@ -1559,12 +1568,18 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     });
   });
 
-  server.registerTool(...tool("set_access_role"), async ({ id, entryId, role }) => {
+  server.registerTool(...tool("set_access_role"), async ({ id, entryId, role, notify }) => {
     const gate = await requireMutable("set_access_role", id);
     if ("error" in gate) return gate.error;
-    const r = await people.setRole(gate.canvas, await peopleActorNow(gate.role), entryId, role);
+    const r = await people.setRole(
+      gate.canvas,
+      await peopleActorNow(gate.role),
+      entryId,
+      role,
+      notify,
+    );
     if (!r.ok) return peopleFail(r);
-    return ok({ ok: true });
+    return ok(r);
   });
 
   // ---- Clone + usage (U5) ----------------------------------------------------

@@ -23,12 +23,15 @@ If an administrator pauses public sharing, the page says so. Direct grants still
 ## Share with one colleague
 
 1. Publish first. Until the canvas has a live version, the Share tab shows a **Review and publish** button.
-2. Under **Give someone access**, keep **People** selected, type their email, pick **Viewer** or **Editor**, and choose **Add person**.
+2. Under **Give someone access**, keep **People** selected, type their email and pick **Viewer** or **Editor**.
+3. Leave **Skicka e-postavisering** (Send email notification) checked to follow your workspace’s email settings. Clear it to skip email to both the person and the owner for this action. Choose **Add person**.
 
-That is all: they can open the canvas on their next request, with General access still on **Restricted**. Over MCP it is one call:
+The checkbox starts checked for each new grant and role change, including in the chat Share view. If you share silently, copy the link and give it to the person yourself. Existing users get access immediately. A new address still needs a verified sign-in with that exact address. Canvas Drop sends no delayed sharing email at sign-in.
+
+You can keep General access **Restricted**. To make the same silent grant over MCP, use
 
 ```text
-grant_access   { "id": "<canvas id>", "email": "someone@example.com", "role": "viewer" }
+grant_access   { "id": "<canvas id>", "email": "someone@example.com", "role": "viewer", "notify": false }
 ```
 
 Opening General access to **Whole org** or **Public link** on an unpublished or archived canvas is refused with `SHARE_REQUIRES_PUBLISH` (HTTP 409); the people-and-teams list can be filled in before publishing.
@@ -119,7 +122,7 @@ Editors see the canvas in **Your canvases**, marked `editor · <owner>` on a car
 - **Only org members and teams can be editors.** A guest (someone outside your org domains) is always a viewer (`GUEST_VIEWER_ONLY`, HTTP 400), and a pending email can carry the editor role only when it belongs to an org domain. When an org boundary is configured, an editor grant holds only while the person is *currently* a member, checked on every request: someone who leaves the org loses edit access on their next request, and their editor session and realtime sockets are dropped. Demoting an editor keeps them on the list as a viewer, so the canvas moves to **Shared** as view-only; removing them ends that grant on the next request. Another team grant or General access might still let them open the canvas.
 - **Entitlements follow the owner.** An editor can switch on **Public link** only when the *owner's* account may publish publicly (`PUBLIC_LINK_OWNER_GATED`, HTTP 403, otherwise). Usage and AI spend stay attributed to the canvas and its owner.
 
-Pick the role when you add someone (**Viewer** is the default) and change it any time from the row. A person promoted to editor gets a courtesy email when outbound email is on; when an editor makes someone else an editor, the owner is notified too. After you remove or demote an editor, the dashboard offers to **regenerate the deploy key**: a key they copied keeps working until you do.
+Pick the role when you add someone (**Viewer** is the default). To change a person’s role, select the new role on their row, choose whether to notify and click **Save role**. Promoting a member can notify that person. If another editor grants editor access, the owner may also receive a notice. Clearing the checkbox suppresses both emails. After you remove or demote an editor, the dashboard offers to **regenerate the deploy key**: a key they copied keeps working until you do.
 
 ### Two editors, one file
 
@@ -144,7 +147,7 @@ Under **Give someone access**, leave the **People** tab selected and add by emai
 | `granted` | An existing signed-in user; they can open the canvas now. |
 | `pending` | A new email your auth setup can admit. It has no login power by itself; access materializes after that exact email signs in through the configured auth (`oidc`, `proxy`, or `dev`). |
 | `already_added` / `already_pending` | Nothing changed. |
-| `role_changed` | You passed a role for someone already listed. An omitted role never changes an existing entry. |
+| `role_changed` | You passed a different role for an existing member. An omitted role never changes an existing entry. |
 | `NOT_PERMITTED` (403) | A brand-new external email that policy does not let you admit. |
 | `AUTH_ADMISSION_REQUIRED` (403) | The identity provider must admit that email before canvas-drop can grant it. |
 | `GUEST_VIEWER_ONLY` (400) | Editor requested for a guest email. |
@@ -153,9 +156,21 @@ Under **Give someone access**, leave the **People** tab selected and add by emai
 
 Who may admit a **brand-new external email**: admins always can, from the Share tab or **Admin → People**. A non-admin member can only when the operator turns on **Let members add brand-new emails** (`invites.allowMemberNewEmails`, off by default), or when the email can already authenticate through an allowed domain or an existing sign-in permit.
 
-Pending people show in the list with the role you gave them and can be re-roled or removed before they ever sign in. Removing an active or pending person takes effect on the next request. When outbound email is enabled (`CANVAS_DROP_EMAIL_DRIVER`), the person receives a courtesy sign-in or access email. There is no app-owned password or magic link; everyone authenticates the same way.
+You can change a pending person’s role or remove them before sign-in. Removing an active or pending person takes effect on the next request. Everyone signs in through the configured identity provider.
 
 > In `proxy` mode the upstream identity-aware proxy owns admission. canvas-drop can record grants for people who already exist or are already admitted, but it cannot make a brand-new external email reachable on its own. Add that person to the upstream access policy first.
+
+### HTTP notification option
+
+The signed-in management API accepts an optional JSON boolean `notify` in the request body on these routes.
+
+| Route | Example body |
+| --- | --- |
+| `POST /api/canvases/:id/allowlist` | `{"email":"someone@example.com","role":"viewer","notify":false}` |
+| `POST /api/canvases/:id/invite` | `{"email":"someone@example.com","notify":false}` |
+| `PATCH /api/canvases/:id/allowlist/:entryId` | `{"role":"editor","notify":false}` |
+
+Omit `notify` or send `true` to follow the [configured email settings](/docs/self-hosting/configuration#sign-in-permits-and-access-emails). With `false`, a successful response includes `"emailDelivery":{"status":"skipped","reason":"silent"}`. Canvas Drop creates no message for the recipient or owner and queues nothing for later. The audit event records the choice as `notify`. The usual role, admission, rate and verified sign-in checks still apply.
 
 ## Sharing with a team
 
@@ -269,9 +284,9 @@ Every control above has an MCP tool that wraps the same service and role gate (o
 | Tool | What it does |
 | --- | --- |
 | `list_access` | The people list with a `role` per entry and stable ids (`owner`, `member:<id>`, `guest:<id>`, `pending:<id>`, `team:<teamId>`); owners also get `transferCandidates`. |
-| `grant_access` | Add a person (`email`) or team (`teamId`) with `role` `viewer` or `editor`; the silent add. |
-| `invite_to_canvas` | The same add with a courtesy email. |
-| `set_access_role` | Change one entry's role. |
+| `grant_access` | Add a person (`email`) or team (`teamId`) as a viewer or editor. Use `notify: false` for a silent grant. |
+| `invite_to_canvas` | Add a person using the invitation email settings. Use `notify: false` to skip email. |
+| `set_access_role` | Change one entry’s role. Use `notify: false` to skip email. |
 | `revoke_access` | Remove an entry (the `owner` entry cannot be removed). |
 | `search_people` | Eligible-people suggestions for a canvas you own or edit, or a team you can see. |
 | `update_canvas` | `access` (`private`, `whole_org`, `public_link`; the legacy `specific_people` / `team` are accepted as aliases of `private`), `discoverability`, `password`, `sharedExpiresAt`, `guestAiEnabled`, `guestAiCap`, `galleryListed`, `galleryTemplatable`, `description`, `tags`. The legacy `teamIds` replaces the viewer-team grants on the list. |

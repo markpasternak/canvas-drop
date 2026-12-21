@@ -219,6 +219,42 @@ try {
       await session.frame.getByText(message).waitFor();
       await session.page.close();
     }
+    {
+      const member = { id: "member:one", kind: "member", email: "one@example.com", role: "viewer" };
+      const silent = result({ ok: true, emailDelivery: { status: "skipped", reason: "silent" } });
+      const { page, frame, click } = await mount(360, exact, true, {
+        choose_canvas: exact,
+        list_access: result({ entries: [member] }),
+        list_teams: result({ teams: [] }),
+        get_link_card: result(card),
+        grant_access: silent,
+        set_access_role: silent,
+      });
+      const checkbox = frame.getByRole("checkbox", { name: "Skicka e-postavisering" });
+      await frame.getByLabel("Person to add").fill("two@example.com");
+      await click("Add");
+      assert.ok(await checkbox.isChecked());
+      await checkbox.uncheck();
+      await click("Grant access");
+      await frame.getByText(/No email sent/).waitFor();
+      await frame.getByLabel("one@example.com role").selectOption("editor");
+      assert.ok(await checkbox.isChecked());
+      await checkbox.uncheck();
+      await click("Save role");
+      await frame.getByText(/No email sent/).waitFor();
+      assert.deepEqual(
+        await page.evaluate(() =>
+          window.calls
+            .filter((c) => ["grant_access", "set_access_role"].includes(c.params?.name))
+            .map((c) => c.params.arguments),
+        ),
+        [
+          { id: org.id, email: "two@example.com", role: "viewer", notify: false },
+          { id: org.id, entryId: member.id, role: "editor", notify: false },
+        ],
+      );
+      await page.close();
+    }
     const hidden = { ...card, source: "generic", image: "brand", linkPreview: false };
     const { page, frame, click } = await mount(360, exact, true, {
       choose_canvas: exact,

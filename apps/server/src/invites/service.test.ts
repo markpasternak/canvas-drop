@@ -330,6 +330,15 @@ describe.each(DIALECTS)("inviteService.resolveOrInvite (plan 003 U5) [%s]", (dia
       emailDelivery: { status: "skipped", reason: "event_disabled" },
     });
     expect(await h.canvases.isPrincipalAllowed(cv.id, { userId: existing.id })).toBe(true);
+    const promoted = await h.svc.resolveOrInvite(
+      { ...target, notify: true, role: "editor" },
+      existing.email,
+      h.memberActor,
+    );
+    expect(promoted).toMatchObject({
+      status: "role_changed",
+      emailDelivery: { status: "skipped", reason: "event_disabled" },
+    });
     expect(h.mailer.sent).toHaveLength(0); // toggle off
   });
 

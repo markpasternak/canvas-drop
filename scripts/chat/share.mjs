@@ -59,13 +59,24 @@ function audience(card) {
     ? "Password required"
     : "Anyone with the link can open the published files.";
 }
-function confirm(box, title, detail, action, accept, cancel) {
+function confirm(box, title, detail, action, accept, cancel, offerNotification = false) {
+  const options = [];
+  let notify;
+  if (offerNotification) {
+    notify = el("input", "");
+    notify.type = "checkbox";
+    notify.checked = true;
+    const label = el("label", "bar", notify, "Skicka e-postavisering");
+    label.lang = "sv";
+    options.push(label);
+  }
   const yes = button(
     action,
     async () => {
       yes.disabled = true;
       try {
-        await accept();
+        if (notify) notify.disabled = true;
+        await accept(notify?.checked);
       } catch (e) {
         cancel();
         throw Error(`${e.message} Refresh access before retrying.`);
@@ -83,6 +94,7 @@ function confirm(box, title, detail, action, accept, cancel) {
       "stack view-output",
       el("strong", "", title),
       el("p", "", detail),
+      ...options,
       el("div", "bar", back, yes),
     ),
   );
@@ -204,7 +216,7 @@ export async function share(c, file) {
       title,
       detail,
       action,
-      async () => {
+      async (notify) => {
         await freshCanvas(c);
         const [check, protection, membership] = await Promise.all([
           read("list_access", { id }),
@@ -223,7 +235,11 @@ export async function share(c, file) {
         )
           throw Error(changed);
         if (JSON.stringify(check.entries) !== JSON.stringify(entries)) throw Error(changed);
-        const result = await read(tool, { id, ...input });
+        const result = await read(tool, {
+          id,
+          ...input,
+          ...(notify === undefined ? {} : { notify }),
+        });
         if (
           tool === "update_canvas"
             ? result.id !== id ||
@@ -244,13 +260,16 @@ export async function share(c, file) {
           [
             result.warning,
             result.status === "pending" ? "Pending sign-in." : "Sharing updated.",
-            result.emailDelivery?.status,
+            result.emailDelivery?.reason === "silent"
+              ? "No email sent."
+              : result.emailDelivery?.status,
           ]
             .filter(Boolean)
             .join(" "),
         );
       },
       reset,
+      !teamId && (tool === "grant_access" || tool === "set_access_role"),
     );
   }
   const url = file?.url || c.url;
@@ -437,7 +456,7 @@ export async function share(c, file) {
         `Add ${team ? teamName(team) : email} as ${role.value}?`,
         "This gives access to the whole canvas and its chat view. " +
           (role.value === "editor" ? "Editors can publish and manage sharing. " : "") +
-          (team ? "All team members are included." : "An email may be sent."),
+          (team ? "All team members are included." : "Email follows workspace settings."),
         "Grant access",
         "grant_access",
         {

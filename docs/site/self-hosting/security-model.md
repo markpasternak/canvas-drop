@@ -531,6 +531,11 @@ Rows carry the client IP described
 above. Login attempts are limited to `CANVAS_DROP_RATELIMIT_LOGIN_PER_MIN` (default 10)
 per client IP; see [Rate limiting](/docs/self-hosting/configuration#rate-limiting).
 
+Individual canvas grants and role changes record the notification choice in
+`meta.notify` on `allowlist_add` and `allowlist_role_change`. A value of `false`
+means the actor suppressed recipient and owner email for that change. A value
+of `true` means the instance settings applied. It does not confirm delivery.
+
 ## No telemetry
 
 canvas-drop does not phone home. There is no analytics, usage reporting, or third-party

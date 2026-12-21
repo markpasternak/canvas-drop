@@ -143,6 +143,8 @@ describe("docs routes", () => {
     // The MCP surface is part of the agent-facing text (editor-roles plan, KTD13): the
     // people-list role tools and the role vocabulary are discoverable from llms.txt.
     expect(body).toContain("set_access_role");
+    expect(body).toContain("notify: false");
+    expect(body).toContain('reason: "silent"');
     expect(body).toContain("transfer_canvas");
     expect(body).toMatch(/viewer or an editor/);
     expect(body).toContain("OWNER_ONLY");
