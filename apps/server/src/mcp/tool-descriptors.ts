@@ -30,6 +30,12 @@ const read = { readOnlyHint: true, destructiveHint: false, openWorldHint: false 
 const add = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 const change = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 const external = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
+const notify = z
+  .boolean()
+  .optional()
+  .describe(
+    "False skips all email to the person and owner for this action (emailDelivery skipped/silent). True or omitted uses configured settings.",
+  );
 const view = z.enum(["brief", "full"]).optional();
 const expectedHashParam = z
   .string()
@@ -640,9 +646,10 @@ const descriptors = {
   grant_access: {
     annotations: external,
     description:
-      "Grant access by email or teamId regardless of General access. New grants default to viewer. An explicit role can change an existing grant. Configured courtesy mail may notify existing users. New addresses may receive sign-in invitations. Check emailDelivery.",
+      "Grant access by email or teamId regardless of General access. New grants default to viewer. An explicit role updates a member. For pending grants use set_access_role. Existing users and new addresses may receive mail. Use notify=false to skip it. Check emailDelivery.",
     inputSchema: z.object({
       id: z.string(),
+      notify,
       email: z.string().email().optional().describe("The person's email (or pass teamId)."),
       teamId: z.string().optional().describe("A team to grant (or pass email)."),
       file: z
@@ -658,9 +665,10 @@ const descriptors = {
   invite_to_canvas: {
     annotations: external,
     description:
-      "Grant access in invitation mode. Mail depends on instance and invite settings. Check emailDelivery before reporting a send. New accounts receive access after verified sign-in.",
+      "Grant access in invitation mode. Mail follows invite settings unless notify=false. Check emailDelivery before reporting a send. New accounts receive access after verified sign-in.",
     inputSchema: z.object({
       id: z.string(),
+      notify,
       email: z.string().email().describe("The person's email."),
       role: accessRoleSchema
         .optional()
@@ -692,9 +700,10 @@ const descriptors = {
   set_access_role: {
     annotations: external,
     description:
-      "Change a person or team grant by entryId from list_access. Guests can only view. The owner cannot be changed here.",
+      "Change a person or team grant by entryId from list_access. Guests can only view. The owner cannot be changed here. Use notify=false to skip mail (emailDelivery skipped/silent).",
     inputSchema: z.object({
       id: z.string(),
+      notify,
       entryId: z.string().describe("The access entry id (from list_access)."),
       role: accessRoleSchema.describe("'viewer' or 'editor'."),
     }),

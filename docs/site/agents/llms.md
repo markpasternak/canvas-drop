@@ -255,7 +255,11 @@ Working notes:
   `kv`, `files`, `ai`, `realtime`, `authoring`.
 - People: `list_access` entries are `viewer` or `editor`; the owner also gets
   `transferCandidates`. `grant_access` takes exactly one of `email` or `teamId` plus
-  `role`. Both grant and invite can send mail. Check `emailDelivery`. A new email is `pending` until its first verified sign-in through the
+  optional `role`. Use `notify: false` on `grant_access`, `invite_to_canvas` or
+  `set_access_role` to skip both recipient and owner mail for one call.
+  Expect `emailDelivery: {status: "skipped", reason: "silent"}`. By default or with
+  `true`, configured mail settings apply. Check `emailDelivery` before claiming a send.
+  A new email is `pending` until its first verified sign-in through the
   instance's identity provider; legacy guests are viewers only
   (`GUEST_VIEWER_ONLY`). `set_access_role` changes an entry's role.
   `transfer_canvas` takes a user id (never an email) of an existing editor

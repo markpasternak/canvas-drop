@@ -482,8 +482,11 @@ personal-team adds, canvas Add person, and admin sign-in permits.
 | `access.publicLinksEnabled` | `true` | Instance-wide switch for the Public link rung. Off denies new public-link publishes and returns existing public-link canvases to **Restricted**. |
 | `access.linkPreviewDefault` | `off` | Default for whole-org links without an explicit choice. `off` shows a generic card, `title` shows text, `cover` adds a custom cover and `automatic` also allows the current published screenshot without sign-in on canvases without a password. See [Link previews](/docs/self-hosting/screenshots#link-previews-for-non-public-canvases). |
 
-Adding a brand-new person to a team or canvas sends them the sign-in invitation, gated only by
-the master switch and the mailer; existing team members are not re-notified.
+A new address can receive a sign-in invitation when the master switch and mailer are on.
+Existing team members receive no repeat invitation. For individual canvas grants and role
+changes, the person sharing can [skip email for that action](/docs/authoring/sharing#http-notification-option)
+with `notify: false`. This suppresses the invitation and any owner notice. It leaves all
+settings intact. A checked box or `notify: true` still respects the settings above.
 
 Admin → Configuration also holds the runtime quotas for the KV and files primitives, with no
 env var: `quota.kv.keys.shared` (default `10000` shared keys per canvas), `quota.kv.keys.user`

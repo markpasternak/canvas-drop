@@ -4,7 +4,7 @@ import type { CanvasesRepository } from "../db/repositories/canvases.js";
 import type { InvitationsRepository } from "../db/repositories/invitations.js";
 import type { TeamsRepository } from "../db/repositories/teams.js";
 import type { UsersRepository } from "../db/repositories/users.js";
-import type { InviteResult, InviteService } from "../invites/service.js";
+import { type InviteResult, type InviteService, SILENT_DELIVERY } from "../invites/service.js";
 import type { Logger } from "../log/logger.js";
 import { canGrantTeam } from "../teams/sharing.js";
 import { type PeopleEntry, parseEntryId, resolvePeopleList } from "./allowlist-view.js";
@@ -108,12 +108,25 @@ export interface PeopleServiceDeps {
   log?: Logger;
 }
 
+export interface AddPersonInput {
+  email: string;
+  file?: string;
+  role?: AccessRole;
+  mode: "add" | "invite";
+  notify?: boolean;
+}
+
 export type AddPersonOutcome = { ok: true; result: InviteResult; role: AccessRole | null };
 export type PeopleOk = { ok: true };
+type GrantOk = PeopleOk & { emailDelivery?: typeof SILENT_DELIVERY };
+
+function grantOk(notify = true): GrantOk {
+  return notify ? { ok: true } : { ok: true, emailDelivery: SILENT_DELIVERY };
+}
+
 /** A team grant's outcome — mirrors addPerson's statuses so callers can tell a fresh
  *  grant from a role change (review #15). */
-export type TeamGrantOk = {
-  ok: true;
+export type TeamGrantOk = GrantOk & {
   status: "granted" | "role_changed" | "already_added";
   role: AccessRole;
   from: AccessRole | null;
@@ -168,7 +181,7 @@ export function peopleService(deps: PeopleServiceDeps) {
     async addPerson(
       canvas: Canvas,
       actor: PeopleActor,
-      input: { email: string; file?: string; role?: AccessRole; mode: "add" | "invite" },
+      input: AddPersonInput,
     ): Promise<AddPersonOutcome | PeopleError> {
       if (!deps.invites) return ERR.emailNotConfigured();
       if (input.file !== undefined) {
@@ -197,6 +210,7 @@ export function peopleService(deps: PeopleServiceDeps) {
           canvasTitle: canvas.title,
           mode: input.mode,
           file: input.file,
+          notify: input.notify,
           role: input.role,
         },
         input.email,
@@ -210,12 +224,14 @@ export function peopleService(deps: PeopleServiceDeps) {
         meta: {
           kind: "add_person",
           mode: input.mode,
+          notify: input.notify ?? true,
           status: result.status,
           role: input.role ?? null,
           ...(result.status === "role_changed" ? { from: result.from } : {}),
         },
       });
       if (
+        input.notify !== false &&
         (result.status === "granted" ||
           result.status === "pending" ||
           result.status === "role_changed") &&
@@ -237,7 +253,7 @@ export function peopleService(deps: PeopleServiceDeps) {
     async addTeam(
       canvas: Canvas,
       actor: PeopleActor,
-      input: { teamId: string; role?: AccessRole },
+      input: { teamId: string; role?: AccessRole; notify?: boolean },
     ): Promise<TeamGrantOk | PeopleError> {
       if (!deps.teams) return ERR.teamForbidden();
       const team = await canGrantTeam(deps.teams, actor.id, canvas.orgId, input.teamId);
@@ -249,7 +265,7 @@ export function peopleService(deps: PeopleServiceDeps) {
       // review #15): re-adding an editor team keeps it an editor.
       const role: AccessRole = input.role ?? existing?.role ?? "viewer";
       if (existing && existing.role === role) {
-        return { ok: true, status: "already_added", role, from: existing.role };
+        return { ...grantOk(input.notify), status: "already_added", role, from: existing.role };
       }
       await deps.teams.setCanvasTeamRole(canvas.id, input.teamId, role);
       deps.audit.recordAudit({
@@ -259,13 +275,14 @@ export function peopleService(deps: PeopleServiceDeps) {
         meta: {
           kind: "team_grant",
           teamId: input.teamId,
+          notify: input.notify ?? true,
           role,
           from: existing?.role ?? null,
         },
       });
       if (existing && existing.role !== role) await revalidate(canvas.id);
       return {
-        ok: true,
+        ...grantOk(input.notify),
         status: existing ? "role_changed" : "granted",
         role,
         from: existing?.role ?? null,
@@ -283,7 +300,9 @@ export function peopleService(deps: PeopleServiceDeps) {
       actor: PeopleActor,
       entryId: string,
       role: AccessRole,
-    ): Promise<PeopleOk | PeopleError> {
+      notify = true,
+    ): Promise<GrantOk | PeopleError> {
+      const success = grantOk(notify);
       const parsed = parseEntryId(entryId);
       if (parsed.kind === "owner") return ERR.ownerOnly();
 
@@ -293,16 +312,16 @@ export function peopleService(deps: PeopleServiceDeps) {
           (g) => g.teamId === parsed.teamId,
         );
         if (!grant) return ERR.notFound();
-        if (grant.role === role) return { ok: true };
+        if (grant.role === role) return success;
         await deps.teams.setCanvasTeamRole(canvas.id, parsed.teamId, role);
         deps.audit.recordAudit({
           action: "share_change",
           actorId: actor.id,
           targetId: canvas.id,
-          meta: { kind: "team_grant", teamId: parsed.teamId, role, from: grant.role },
+          meta: { kind: "team_grant", teamId: parsed.teamId, role, notify, from: grant.role },
         });
         await revalidate(canvas.id);
-        return { ok: true };
+        return success;
       }
 
       if (parsed.kind === "pending") {
@@ -314,7 +333,7 @@ export function peopleService(deps: PeopleServiceDeps) {
         );
         if (!inv) return ERR.notFound();
         const from: AccessRole = inv.role === "editor" ? "editor" : "viewer";
-        if (from === role) return { ok: true };
+        if (from === role) return success;
         if (
           role === "editor" &&
           !(deps.invites && (await deps.invites.canHoldEditorRole(inv.email)))
@@ -335,19 +354,19 @@ export function peopleService(deps: PeopleServiceDeps) {
           action: "allowlist_role_change",
           actorId: actor.id,
           targetId: canvas.id,
-          meta: { entryId, kind: "pending", email: inv.email, role, from },
+          meta: { entryId, kind: "pending", email: inv.email, role, notify, from },
         });
-        if (role === "editor") await notifyOwnerIfNeeded(canvas, actor, inv.email);
-        return { ok: true };
+        if (notify && role === "editor") await notifyOwnerIfNeeded(canvas, actor, inv.email);
+        return success;
       }
 
       // member / guest / legacy bare row id — scoped to THIS canvas by the repo (§12.0).
       const entry = await resolveRowEntry(canvas, parsed);
       if (!entry) return ERR.notFound();
       if (entry.principalKind === "guest") {
-        return role === "editor" ? ERR.guestViewerOnly() : { ok: true };
+        return role === "editor" ? ERR.guestViewerOnly() : success;
       }
-      if (entry.role === role) return { ok: true };
+      if (entry.role === role) return success;
       const person = entry.userId ? await deps.users.findById(entry.userId) : null;
       if (
         role === "editor" &&
@@ -361,9 +380,9 @@ export function peopleService(deps: PeopleServiceDeps) {
         action: "allowlist_role_change",
         actorId: actor.id,
         targetId: canvas.id,
-        meta: { entryId, kind: "member", userId: entry.userId, role, from: entry.role },
+        meta: { entryId, kind: "member", userId: entry.userId, role, notify, from: entry.role },
       });
-      if (role === "editor" && person && deps.invites) {
+      if (notify && role === "editor" && person && deps.invites) {
         // The existing courtesy email, now naming the role (R21).
         await deps.invites.notifyCanvasRole(
           {
@@ -382,7 +401,7 @@ export function peopleService(deps: PeopleServiceDeps) {
       // Demotion narrows access; promotion never does — but revalidating is cheap and
       // keeps the rule uniform with removal (R22).
       await revalidate(canvas.id);
-      return { ok: true };
+      return success;
     },
 
     /**

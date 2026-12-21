@@ -1,6 +1,7 @@
 import { type Config, loadConfig } from "@canvas-drop/shared";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { materializePendingInvitations } from "../auth/invitations.js";
+import { peopleService } from "../canvas/people-service.js";
 import type { DbClient } from "../db/factory.js";
 import { allowedEmailsRepository } from "../db/repositories/allowed-emails.js";
 import { canvasesRepository } from "../db/repositories/canvases.js";
@@ -101,8 +102,165 @@ describe.each(DIALECTS)("inviteService — roles [%s]", (dialect) => {
         mode,
         role,
       }) as const;
-    return { users, canvases, invitations, mailer, svc, owner, colleague, canvas, actor, target };
+    return {
+      users,
+      canvases,
+      invitations,
+      templates,
+      mailer,
+      svc,
+      owner,
+      colleague,
+      canvas,
+      actor,
+      target,
+    };
   }
+
+  async function editorSharing() {
+    const h = await harness(org);
+    const editor = await h.users.upsert({
+      providerSub: "editor",
+      email: "editor@corp.com",
+      name: "Ed",
+      isAdmin: false,
+    });
+    await h.canvases.addAllowlistEntry({
+      canvasId: h.canvas.id,
+      principalKind: "member",
+      userId: editor.id,
+      role: "editor",
+    });
+    const recordAudit = vi.fn();
+    const people = peopleService({
+      users: h.users,
+      canvases: h.canvases,
+      invitations: h.invitations,
+      invites: h.svc,
+      audit: { recordAudit, record: vi.fn(), flush: async () => {} },
+    });
+    const getTemplate = vi.spyOn(h.templates, "get");
+    return {
+      ...h,
+      people,
+      editor: { ...editor, role: "editor" as const },
+      recordAudit,
+      getTemplate,
+    };
+  }
+
+  const silent = { status: "skipped", reason: "silent" };
+
+  it("silent grants and promotions skip recipient and owner templates, then default role mail still works", async () => {
+    const { people, canvas, editor, colleague, owner, canvases, mailer, getTemplate, recordAudit } =
+      await editorSharing();
+    const grant = { mode: "add" as const, email: colleague.email, notify: false };
+    expect(await people.addPerson(canvas, editor, grant)).toMatchObject({
+      result: { status: "granted", emailDelivery: silent },
+    });
+    expect(await people.addPerson(canvas, editor, { ...grant, role: "editor" })).toMatchObject({
+      result: { status: "role_changed", emailDelivery: silent },
+    });
+    expect(await people.addPerson(canvas, editor, grant)).toMatchObject({
+      result: { status: "already_added", emailDelivery: silent },
+    });
+    const row = await canvases.findMemberEntry(canvas.id, colleague.id);
+    expect(row?.role).toBe("editor");
+    const id = `member:${row?.id}`;
+    for (const role of ["viewer", "editor", "editor"] as const) {
+      expect(await people.setRole(canvas, editor, id, role, false)).toEqual({
+        ok: true,
+        emailDelivery: silent,
+      });
+      expect((await canvases.findMemberEntry(canvas.id, colleague.id))?.role).toBe(role);
+    }
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "allowlist_role_change",
+        actorId: editor.id,
+        meta: expect.objectContaining({ kind: "member", role: "editor", notify: false }),
+      }),
+    );
+    expect(getTemplate).not.toHaveBeenCalled();
+    expect(mailer.sent).toEqual([]);
+
+    await people.setRole(canvas, editor, id, "viewer");
+    await people.setRole(canvas, editor, id, "editor");
+    expect(mailer.sent.map((m) => m.to)).toEqual([colleague.email, owner.email]);
+    expect(recordAudit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        meta: expect.objectContaining({ notify: true }),
+      }),
+    );
+  });
+
+  it("silent pending access only activates for the verified address and never sends at login", async () => {
+    const {
+      people,
+      canvas,
+      editor,
+      users,
+      canvases,
+      invitations,
+      owner,
+      mailer,
+      getTemplate,
+      recordAudit,
+    } = await editorSharing();
+    const email = "pending@corp.com";
+    const grant = { mode: "invite" as const, email, role: "editor" as const, notify: false };
+    expect(
+      await people.addPerson(canvas, editor, { ...grant, email: "guest@outside.test" }),
+    ).toMatchObject({
+      ok: false,
+      code: "GUEST_VIEWER_ONLY",
+    });
+    for (const status of ["pending", "already_pending"]) {
+      expect(await people.addPerson(canvas, editor, grant)).toMatchObject({
+        result: { status, emailDelivery: silent },
+      });
+    }
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "allowlist_add",
+        meta: expect.objectContaining({ status: "pending", notify: false }),
+      }),
+    );
+    const [pending] = await invitations.listPendingForTarget("canvas", canvas.id);
+    expect(pending).toMatchObject({ email, role: "editor" });
+    for (const role of ["viewer", "editor"] as const) {
+      expect(await people.setRole(canvas, editor, `pending:${pending?.id}`, role, false)).toEqual({
+        ok: true,
+        emailDelivery: silent,
+      });
+    }
+    expect(recordAudit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        meta: expect.objectContaining({ kind: "pending", role: "editor", notify: false }),
+      }),
+    );
+    await materializePendingInvitations({ invitations }, editor);
+    expect(await invitations.listForEmail(email)).toHaveLength(1);
+    const user = await users.upsert({
+      providerSub: "pending",
+      name: "Pending",
+      email,
+      isAdmin: false,
+    });
+    expect(await canvases.findMemberEntry(canvas.id, user.id)).toBeNull();
+    await materializePendingInvitations({ invitations }, user);
+    expect((await canvases.findMemberEntry(canvas.id, user.id))?.role).toBe("editor");
+    expect(await invitations.listForEmail(email)).toEqual([]);
+    await materializePendingInvitations({ invitations }, user);
+    expect(getTemplate).not.toHaveBeenCalled();
+    expect(mailer.sent).toEqual([]);
+
+    const normal = { ...grant, email: "next@corp.com", notify: true };
+    expect(await people.addPerson(canvas, editor, normal)).toMatchObject({
+      result: { status: "pending", emailDelivery: { status: "sent" } },
+    });
+    expect(mailer.sent.map((m) => m.to)).toEqual([normal.email, owner.email]);
+  });
 
   it("grants an existing member with role editor; the courtesy email names the role", async () => {
     const { svc, canvases, mailer, colleague, canvas, actor, target } = await harness(inert);

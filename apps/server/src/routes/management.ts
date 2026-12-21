@@ -39,7 +39,12 @@ import {
 } from "../canvas/owner-guard.js";
 import { OWNERSHIP_ERROR_STATUS, ownershipService } from "../canvas/ownership.js";
 import { hashPasswordMutation } from "../canvas/password.js";
-import { PEOPLE_ERROR_STATUS, type PeopleError, peopleService } from "../canvas/people-service.js";
+import {
+  type AddPersonInput,
+  PEOPLE_ERROR_STATUS,
+  type PeopleError,
+  peopleService,
+} from "../canvas/people-service.js";
 import { changePin, listPins, pinChange } from "../canvas/pins.js";
 import {
   accessRoleSchema,
@@ -1137,12 +1142,17 @@ export function managementRoutes(deps: ManagementDeps) {
       file: z.string().min(1).optional(),
       teamId: z.string().min(1).optional(),
       role: accessRoleSchema.optional(),
+      notify: z.boolean().optional(),
     })
     .refine((v) => (v.email ? 1 : 0) + (v.teamId ? 1 : 0) === 1, {
       message: "exactly one of email or teamId",
     });
-  const inviteSchema = z.object({ email: emailField, role: accessRoleSchema.optional() });
-  const roleSchema = z.object({ role: accessRoleSchema });
+  const inviteSchema = z.object({
+    email: emailField,
+    role: accessRoleSchema.optional(),
+    notify: z.boolean().optional(),
+  });
+  const roleSchema = z.object({ role: accessRoleSchema, notify: z.boolean().optional() });
 
   function addPersonFailure(c: Context<AppEnv>, status: string) {
     if (status === "policy_blocked") {
@@ -1169,11 +1179,7 @@ export function managementRoutes(deps: ManagementDeps) {
     return null;
   }
 
-  async function addPerson(
-    c: Context<AppEnv>,
-    cv: Canvas,
-    input: { email: string; file?: string; role?: "viewer" | "editor"; mode: "add" | "invite" },
-  ) {
+  async function addPerson(c: Context<AppEnv>, cv: Canvas, input: AddPersonInput) {
     const r = await people.addPerson(cv, peopleActor(c), input);
     if (!r.ok) return peopleFailure(c, r);
     const failure = addPersonFailure(c, r.result.status);
@@ -1198,19 +1204,21 @@ export function managementRoutes(deps: ManagementDeps) {
       const r = await people.addTeam(cv, peopleActor(c), {
         teamId: body.data.teamId,
         role: body.data.role,
+        notify: body.data.notify,
       });
       if (!r.ok) return peopleFailure(c, r);
-      return c.json({ ok: true, status: r.status, role: r.role, from: r.from });
+      return c.json(r);
     }
     return addPerson(c, cv, {
       email: body.data.email as string,
       role: body.data.role,
       mode: "add",
       file: body.data.file,
+      notify: body.data.notify,
     });
   });
 
-  /** Individual one-canvas access email (plan 003 U8): routes through the
+  /** Individual one-canvas access (notify=false skips both emails): routes through the
    *  auth-delegated Add person primitive. An existing user is granted + emailed (per
    *  `notifyOnCanvasInvite`); a brand-new email becomes pending access that materializes
    *  on their first verified login (no app-owned credential), with the individual access
@@ -1221,7 +1229,7 @@ export function managementRoutes(deps: ManagementDeps) {
     if (cv instanceof Response) return cv;
     const body = inviteSchema.safeParse(await c.req.json().catch(() => ({})));
     if (!body.success) return c.json({ error: "invalid_body" }, 400);
-    return addPerson(c, cv, { email: body.data.email, role: body.data.role, mode: "invite" });
+    return addPerson(c, cv, { ...body.data, mode: "invite" });
   });
 
   /** Change an entry's role (editor-roles plan, R8). The `owner` entry is owner-only
@@ -1231,9 +1239,15 @@ export function managementRoutes(deps: ManagementDeps) {
     if (cv instanceof Response) return cv;
     const body = roleSchema.safeParse(await c.req.json().catch(() => ({})));
     if (!body.success) return c.json({ error: "invalid_body" }, 400);
-    const r = await people.setRole(cv, peopleActor(c), c.req.param("entryId"), body.data.role);
+    const r = await people.setRole(
+      cv,
+      peopleActor(c),
+      c.req.param("entryId"),
+      body.data.role,
+      body.data.notify,
+    );
     if (!r.ok) return peopleFailure(c, r);
-    return c.json({ ok: true });
+    return c.json(r);
   });
 
   /** Remove an entry (person, pending invitee, legacy guest, or team grant); revoke a

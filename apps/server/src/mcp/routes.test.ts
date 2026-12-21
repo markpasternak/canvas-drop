@@ -435,7 +435,7 @@ describe("MCP routes (config-gated mount)", () => {
     }
     const r = await rpc("resources/read", { uri });
     expect(r.contents[0].text).toContain("<!doctype html>");
-    const previous = "ui://canvas-drop/workspace-v5.html";
+    const previous = "ui://canvas-drop/workspace-v6.html";
     expect(uri).not.toEqual(previous);
     const cached = await rpc("resources/read", { uri: previous });
     expect(cached.contents[0]).toEqual({ ...r.contents[0], uri: previous });

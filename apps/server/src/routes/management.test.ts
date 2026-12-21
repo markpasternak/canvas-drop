@@ -4408,6 +4408,42 @@ describe("managementRoutes — people-list roles", () => {
     expect((await as(editor).request(`/api/canvases/${cv.id}`)).status).toBe(404);
   });
 
+  it("honors notify=false on add, invite and role changes and rejects non-boolean choices", async () => {
+    const { cv, editor, as, list, nobody } = await seedPeople();
+    const app = as(editor);
+    const send = (path: string, input: object, notify: unknown) =>
+      app.request(`/api/canvases/${cv.id}/${path}`, {
+        method: path.startsWith("allowlist/") ? "PATCH" : "POST",
+        headers: so,
+        body: JSON.stringify({ ...input, notify }),
+      });
+    const emailDelivery = { status: "skipped", reason: "silent" };
+    const grant = { email: nobody.email };
+    expect((await send("allowlist", grant, "false")).status).toBe(400);
+    expect(await (await send("allowlist", grant, false)).json()).toMatchObject({
+      ok: true,
+      status: "granted",
+      emailDelivery,
+    });
+    const row = (await list(editor)).find((e) => e.email === nobody.email);
+    const path = `allowlist/${row?.id}`;
+    expect((await send(path, { role: "editor" }, null)).status).toBe(400);
+    expect(await (await send(path, { role: "editor" }, false)).json()).toEqual({
+      ok: true,
+      emailDelivery,
+    });
+    expect((await list(editor)).find((e) => e.id === row?.id)?.role).toBe("editor");
+    const invite = { email: "pending@external.test" };
+    expect((await send("invite", invite, 0)).status).toBe(400);
+    expect((await send("invite", invite, false)).status).toBe(403);
+    await allowedEmailsRepository(client).add(invite.email, editor.id);
+    expect(await (await send("invite", invite, false)).json()).toMatchObject({
+      ok: true,
+      status: "pending",
+      emailDelivery,
+    });
+  });
+
   it("POST with role=editor grants an existing member as editor; re-adding without a role keeps editor; legacy bare ids still delete", async () => {
     const { repo, cv, owner, as, list } = await seedPeople();
     const fresh = await seedUser(client, "fresh");

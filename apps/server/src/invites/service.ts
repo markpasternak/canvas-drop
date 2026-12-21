@@ -43,6 +43,8 @@ export type InviteTarget =
        *  existing member, updated in place (KTD3). Editor is refused for a non-org email
        *  (GUEST_VIEWER_ONLY, KD2/KTD2). */
       role?: AccessRole;
+      /** False suppresses mail for this operation only. Never persisted on a pending grant. */
+      notify?: boolean;
     }
   | { kind: "account" };
 
@@ -54,7 +56,10 @@ export interface InviteActor {
   isAdmin: boolean;
 }
 
+export const SILENT_DELIVERY = { status: "skipped", reason: "silent" } as const;
+
 export type InviteEmailDelivery =
+  | typeof SILENT_DELIVERY
   | { status: "sent" }
   | { status: "failed" }
   | { status: "skipped"; reason: "event_disabled" | "email_disabled" | "mailer_disabled" };
@@ -222,7 +227,10 @@ export function inviteService(deps: InviteServiceDeps) {
     to: string,
     actor: InviteActor,
     settings: EffectiveInviteSettings,
+    eventEnabled: boolean,
   ): Promise<InviteEmailDelivery> {
+    if (target.kind === "canvas" && target.notify === false) return SILENT_DELIVERY;
+    if (!eventEnabled) return { status: "skipped", reason: "event_disabled" };
     if (!settings.emailEnabled) return { status: "skipped", reason: "email_disabled" };
     if (!deps.mailer.canSend) return { status: "skipped", reason: "mailer_disabled" };
     try {
@@ -318,6 +326,12 @@ export function inviteService(deps: InviteServiceDeps) {
         if (!tok.allowed) return { status: "rate_limited", retryAfterSec: tok.retryAfterSec };
       }
 
+      // Idempotent grants send nothing. Preserve the old response unless silence was requested.
+      const unchanged =
+        target.kind === "canvas" && target.notify === false
+          ? { emailDelivery: SILENT_DELIVERY }
+          : {};
+
       // Existing user → grant immediately + optional FYI. No pending row, so the pending cap
       // does not apply.
       const existing = await deps.users.findByEmail(email);
@@ -332,10 +346,13 @@ export function inviteService(deps: InviteServiceDeps) {
               : null;
           if (target.kind === "canvas" && target.role && before && before.role !== target.role) {
             await grantNow(target, existing.id);
-            const emailDelivery =
-              target.role === "editor" && notifyExisting(target, settings)
-                ? await notify(target, email, actor, settings)
-                : ({ status: "skipped", reason: "event_disabled" } as const);
+            const emailDelivery = await notify(
+              target,
+              email,
+              actor,
+              settings,
+              target.role === "editor" && notifyExisting(target, settings),
+            );
             return {
               status: "role_changed",
               userId: existing.id,
@@ -344,17 +361,18 @@ export function inviteService(deps: InviteServiceDeps) {
               emailDelivery,
             };
           }
-          return { status: "already_added", userId: existing.id };
+          return { status: "already_added", userId: existing.id, ...unchanged };
         }
         await grantNow(target, existing.id);
-        const emailDelivery = notifyExisting(target, settings)
-          ? await notify(target, email, actor, settings)
-          : target.kind === "team"
-            ? undefined
-            : ({ status: "skipped", reason: "event_disabled" } as const);
-        return emailDelivery
-          ? { status: "granted", userId: existing.id, emailDelivery }
-          : { status: "granted", userId: existing.id };
+        if (target.kind === "team") return { status: "granted", userId: existing.id };
+        const emailDelivery = await notify(
+          target,
+          email,
+          actor,
+          settings,
+          notifyExisting(target, settings),
+        );
+        return { status: "granted", userId: existing.id, emailDelivery };
       }
 
       const admission = await resolveNewEmailAdmission({
@@ -370,7 +388,7 @@ export function inviteService(deps: InviteServiceDeps) {
         return { status: "policy_blocked", reason: "new_email_not_permitted" };
       }
 
-      if (await alreadyPending(target, email)) return { status: "already_pending" };
+      if (await alreadyPending(target, email)) return { status: "already_pending", ...unchanged };
 
       // Pending-cap (un-consumed invitations recorded by this actor). Admins bypass.
       if (!actor.isAdmin) {
@@ -400,9 +418,13 @@ export function inviteService(deps: InviteServiceDeps) {
         });
       }
 
-      const emailDelivery = notifyPending(target, settings)
-        ? await notify(target, email, actor, settings)
-        : ({ status: "skipped", reason: "event_disabled" } as const);
+      const emailDelivery = await notify(
+        target,
+        email,
+        actor,
+        settings,
+        notifyPending(target, settings),
+      );
       return { status: "pending", emailDelivery };
     },
 
@@ -419,8 +441,13 @@ export function inviteService(deps: InviteServiceDeps) {
       actor: InviteActor,
     ): Promise<InviteEmailDelivery> {
       const settings = await deps.settings.effectiveInviteSettings();
-      if (!notifyExisting(target, settings)) return { status: "skipped", reason: "event_disabled" };
-      return notify(target, to.trim().toLowerCase(), actor, settings);
+      return notify(
+        target,
+        to.trim().toLowerCase(),
+        actor,
+        settings,
+        notifyExisting(target, settings),
+      );
     },
 
     /** The owner's notice that a NON-owner regenerated the deploy key (KTD11). Never throws. */

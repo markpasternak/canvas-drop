@@ -30,6 +30,7 @@ export function registerChat(
   // Already connected hosts may still hold the previous tool catalog.
   for (const uri of [
     CHAT_URI,
+    "ui://canvas-drop/workspace-v6.html",
     "ui://canvas-drop/workspace-v5.html",
     "ui://canvas-drop/workspace-v4.html",
     "ui://canvas-drop/workspace-v3.html",

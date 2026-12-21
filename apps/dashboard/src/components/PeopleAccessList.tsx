@@ -53,6 +53,32 @@ export interface PeopleAccessListProps {
 
 const ROLE_LABEL: Record<AccessRole, string> = { viewer: "Viewer", editor: "Editor" };
 
+function NotificationCheckbox({
+  checked,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label
+      className="col-span-full flex min-h-10 w-fit cursor-pointer items-center gap-2 text-sm text-fg"
+      lang="sv"
+    >
+      <input
+        type="checkbox"
+        className="size-4 accent-accent"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      Skicka e-postavisering
+    </label>
+  );
+}
+
 function entryLabel(e: AllowlistEntry): string {
   if (e.kind === "team") return e.name ?? "Team";
   return e.email ?? e.name ?? "(unknown)";
@@ -81,13 +107,23 @@ function CanvasPeopleAccessList({
   const toast = useToast();
   const [entries, setEntries] = useState<AllowlistEntry[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [email, setEmail] = useState("");
+  const [person, setPerson] = useState({ email: "", notify: true });
+  const { email } = person;
   const [personRole, setPersonRole] = useState<AccessRole>("viewer");
   const [teamId, setTeamId] = useState("");
   const [teamRole, setTeamRole] = useState<AccessRole>("viewer");
   const [addMode, setAddMode] = useState<"people" | "teams">("people");
   // One flag per action (review #21): adding a person never greys out Add team.
-  const [personBusy, setPersonBusy] = useState(false);
+  // The next address can be prepared while the previous grant is in flight.
+  // Keep the submitted snapshot so its response cannot reset the next choice.
+  const [submitting, setSubmitting] = useState<typeof person | null>(null);
+  const personBusy = submitting !== null;
+  const [roleChange, setRoleChange] = useState<{
+    entry: AllowlistEntry;
+    next: AccessRole;
+    notify: boolean;
+  } | null>(null);
+  const [roleBusy, setRoleBusy] = useState(false);
   const [deliveryFeedback, setDeliveryFeedback] = useState<Record<string, string>>({});
   const [teamBusy, setTeamBusy] = useState(false);
   // KTD11 / AE19: after an editor leaves (removed or demoted), offer to rotate the deploy
@@ -168,11 +204,11 @@ function CanvasPeopleAccessList({
   async function addPerson() {
     const value = email.trim();
     if (!value || personBusy || needsFile) return;
-    setPersonBusy(true);
+    setSubmitting(person);
     try {
-      const r = await api.addAllowlistMember(canvasId, value, personRole, file);
+      const r = await api.addAllowlistMember(canvasId, value, personRole, file, person.notify);
       if (!mounted.current) return;
-      setEmail((current) => (current.trim() === value ? "" : current));
+      setPerson((current) => (current === person ? { email: "", notify: true } : current));
       await reload();
       if (!mounted.current) return;
       const feedback = addPersonFeedback("canvas", r.status, r.emailDelivery);
@@ -193,7 +229,7 @@ function CanvasPeopleAccessList({
       if (!mounted.current) return;
       toast(err instanceof ApiError ? err.hint : "Couldn't add that person", "error");
     } finally {
-      setPersonBusy(false);
+      setSubmitting(null);
     }
   }
 
@@ -215,16 +251,29 @@ function CanvasPeopleAccessList({
     }
   }
 
-  async function changeRole(e: AllowlistEntry, next: AccessRole) {
+  async function changeRole(e: AllowlistEntry, next: AccessRole, notify?: boolean) {
+    if (roleBusy) return;
+    setRoleBusy(true);
     try {
-      await api.setAllowlistRole(canvasId, e.id, next);
+      const result = await api.setAllowlistRole(canvasId, e.id, next, notify);
       if (!mounted.current) return;
+      setRoleChange(null);
+      if (e.email) {
+        const address = e.email.toLowerCase();
+        setDeliveryFeedback((current) => ({
+          ...current,
+          [address]:
+            result.emailDelivery?.status === "skipped" ? "Role updated. No email was sent." : "",
+        }));
+      }
       await reload();
       if (!mounted.current) return;
       if (e.role === "editor" && next === "viewer") setKeyPrompt(entryLabel(e));
     } catch (err) {
       if (!mounted.current) return;
       toast(err instanceof ApiError ? err.hint : "Couldn't change the role", "error");
+    } finally {
+      setRoleBusy(false);
     }
   }
 
@@ -266,9 +315,12 @@ function CanvasPeopleAccessList({
       controlSize="sm"
       wrapperClassName="min-w-28"
       value={e.role === "editor" ? "editor" : "viewer"}
+      disabled={roleBusy}
       onChange={(event) => {
         const next = event.target.value as AccessRole;
-        if (next !== (e.role === "editor" ? "editor" : "viewer")) void changeRole(e, next);
+        if (next === (e.role === "editor" ? "editor" : "viewer")) return;
+        if (e.kind === "team") void changeRole(e, next);
+        else setRoleChange({ entry: e, next, notify: true });
       }}
     >
       <option value="viewer">Viewer</option>
@@ -348,7 +400,12 @@ function CanvasPeopleAccessList({
               label="Person's email"
               placeholder="colleague@example.com"
               value={email}
-              onChange={setEmail}
+              onChange={(next) =>
+                setPerson((current) => {
+                  if (current.email === next) return current;
+                  return { email: next, notify: current === submitting ? true : current.notify };
+                })
+              }
               onSubmit={() => void addPerson()}
               suggestions={suggestions}
               searchEnabled={searchEnabled}
@@ -382,6 +439,11 @@ function CanvasPeopleAccessList({
           >
             Add person
           </Button>
+          <NotificationCheckbox
+            checked={person.notify}
+            disabled={person === submitting}
+            onChange={(notify) => setPerson((current) => ({ ...current, notify }))}
+          />
         </div>
       ) : (
         <div
@@ -519,6 +581,36 @@ function CanvasPeopleAccessList({
       {entries !== null && !loadFailed && nonOwner.length === 0 && (
         <p className="text-xs text-muted">No one else has direct access yet.</p>
       )}
+
+      <ConfirmDialog
+        open={roleChange !== null}
+        onClose={() => setRoleChange(null)}
+        onConfirm={() => {
+          if (roleChange) void changeRole(roleChange.entry, roleChange.next, roleChange.notify);
+        }}
+        title={
+          roleChange
+            ? `Give ${entryLabel(roleChange.entry)} ${roleChange.next} access?`
+            : "Change role?"
+        }
+        actionLabel="Save role"
+        loading={roleBusy}
+      >
+        {roleChange && (
+          <>
+            <p>
+              {roleChange.next === "editor"
+                ? "Editors can publish and manage sharing."
+                : "Other grants can still give this person editing rights."}
+            </p>
+            <NotificationCheckbox
+              checked={roleChange.notify}
+              disabled={roleBusy}
+              onChange={(notify) => setRoleChange({ ...roleChange, notify })}
+            />
+          </>
+        )}
+      </ConfirmDialog>
 
       {checking && (
         <Dialog open title={`Access for ${entryLabel(checking)}`} onClose={() => setChecking(null)}>
