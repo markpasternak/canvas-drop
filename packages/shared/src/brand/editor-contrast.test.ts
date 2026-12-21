@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { oklchToHex } from "./contrast.js";
 import { SKIN_NAMES, SKINS, SYNTAX_TOKENS } from "./skins.js";
-import { BRAND_TOKENS } from "./tokens.js";
 
 const css = readFileSync(
   new URL("../../../../apps/dashboard/src/styles/tokens.css", import.meta.url),
@@ -35,9 +34,9 @@ describe("code comment contrast on real editor surfaces", () => {
     for (const skin of SKIN_NAMES) {
       it(`${theme}/${skin} clears 4.5:1 on plain, active and selected lines`, () => {
         const foreground = rgb(SYNTAX_TOKENS[theme]["syn-comment"]);
-        const surface = rgb(BRAND_TOKENS[theme].surface);
+        const surface = rgb(SKINS[skin][theme].surface);
         const active = blend(rgb(SKINS[skin][theme]["accent-subtle"]), surface, 0.58);
-        const selected = blend(rgb(SKINS[skin][theme].accent), active, 0.28);
+        const selected = blend(rgb(SKINS[skin][theme].accent), active, 0.21);
         for (const background of [surface, active, selected])
           expect(ratio(foreground, background)).toBeGreaterThanOrEqual(4.5);
       });

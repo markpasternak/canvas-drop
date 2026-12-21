@@ -4,6 +4,7 @@
  */
 @import "tailwindcss";
 @import "./tokens.css";
+@import "./skins.css";
 
 /* Only the main page or project title opts into the active skin's display face.
    The heading level describes the document outline, independent of the font. */

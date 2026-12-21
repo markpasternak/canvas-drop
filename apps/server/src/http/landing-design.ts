@@ -12,8 +12,8 @@ a:hover { color: var(--accent); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .btn { display: inline-flex; justify-content: center; align-items: center; gap: .6rem; padding: .72rem 1rem; min-height: 44px; border: 1px solid var(--border); border-radius: calc(.5rem * var(--radius-scale)); font-size: .875rem; font-weight: 550; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
 .btn svg { width: 1.1em; height: 1.1em; flex-shrink: 0; }
-.btn-primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
-.btn-primary:hover { background: var(--accent-hover); color: var(--accent-fg); }
+.btn-primary { background: var(--action); color: var(--action-fg); border-color: transparent; }
+.btn-primary:hover { background: var(--action-hover); color: var(--action-fg); }
 .btn-ghost, .btn-outline { background: transparent; color: var(--fg); }
 .btn-ghost:hover, .btn-outline:hover { background: var(--surface-sunken); border-color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }

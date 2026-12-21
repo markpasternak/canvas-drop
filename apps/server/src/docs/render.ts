@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { SkinName } from "@canvas-drop/shared";
+import { DEFAULT_SKIN, type SkinName } from "@canvas-drop/shared";
 import { escapeHtml } from "../http/error-pages.js";
 import { SITE_STYLES, SITE_THEME_SCRIPT, siteFooter, siteHeader } from "../http/site-chrome.js";
 import { skinnedHtmlTag } from "../http/skin-html.js";
@@ -212,13 +212,13 @@ function socialMeta(path: string, title: string, description: string, origin: st
 
 /** Render the full HTML for a doc page, or null if the path is unknown.
  *  `origin` (config.baseUrl) makes the social-card URLs absolute. `skin` is the
- *  effective instance design skin (resolved per-request, default editorial), stamped
+ *  effective instance design skin (resolved per-request, default Canvas), stamped
  *  on <html> via the shared helper exactly like the landing page. Pages with a
  *  ```mermaid block lazily load the self-hosted /docs/mermaid.js renderer. */
 export function renderDocPage(
   path: string,
   origin = "",
-  skin: SkinName = "editorial",
+  skin: SkinName = DEFAULT_SKIN,
 ): string | null {
   const page = byPath.get(path);
   if (!page) return null;

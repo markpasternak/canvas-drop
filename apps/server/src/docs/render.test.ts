@@ -86,11 +86,9 @@ describe("docs render", () => {
 });
 
 describe("docs render — design skin", () => {
-  it("omits data-skin on <html> for the default editorial skin (mirrors the landing)", () => {
+  it("stamps the editorial skin explicitly", () => {
     const html = renderDocPage("", "", "editorial") ?? "";
-    // editorial is the attribute-free base; the <html> tag carries no skin attribute.
-    expect(html).toContain('<html lang="en">');
-    expect(html).not.toContain('data-skin="editorial"');
+    expect(html).toContain('<html lang="en" data-skin="editorial">');
   });
 
   it("stamps the chosen skin on <html> and ships the skin override CSS (incl. dark toggle)", () => {

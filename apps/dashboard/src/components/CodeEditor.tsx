@@ -147,7 +147,7 @@ const baseExtensions: Extension[] = [
       color: "var(--accent)",
     },
     ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
-      backgroundColor: "color-mix(in srgb, var(--accent) 28%, transparent)",
+      backgroundColor: "color-mix(in srgb, var(--accent) 21%, transparent)",
     },
     ".cm-matchingBracket, .cm-nonmatchingBracket": {
       backgroundColor: "var(--accent-subtle)",

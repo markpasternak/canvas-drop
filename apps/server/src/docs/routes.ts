@@ -89,7 +89,7 @@ function htmlHeaders(): Headers {
  * Public docs router. `opts.skin` resolves the effective instance design skin
  * per-request (admin DB override over env/default), threaded in from `app.ts` the
  * same way the landing page is wired — so the docs "wear" the active skin exactly
- * like the marketing surface. Default editorial (the attribute-free base) when no
+ * like the marketing surface. Use the configured skin when no
  * resolver is supplied (tests / mounts that don't care).
  */
 export function docsRoutes(
@@ -99,7 +99,7 @@ export function docsRoutes(
   const app = new Hono<AppEnv>();
   // Public base URL → absolute og:image / og:url (social crawlers require absolute).
   const origin = config.baseUrl;
-  const resolveSkin = opts.skin ?? (async () => "editorial" as const);
+  const resolveSkin = opts.skin ?? (async () => config.designSkin);
 
   // Pre-build the skill zip at mount time so the first /skill.zip request doesn't
   // block the event loop on synchronous readFileSync/readdirSync/zipSync work.

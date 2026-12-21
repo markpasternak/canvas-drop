@@ -53,6 +53,7 @@
     "docs:screenshots": "node scripts/screenshots.mjs",
     "landing:screenshots": "node scripts/screenshots.mjs --landing && pnpm landing:images",
     "landing:images": "node scripts/landing-images.mjs",
+    "skins:build": "pnpm --filter @canvas-drop/server exec tsx ../../scripts/skin-styles.mjs",
     "skins:shot": "node scripts/skins-shot.mjs",
     "og:build": "node scripts/og-card.mjs",
     "brand:build": "node scripts/brand-assets.mjs",

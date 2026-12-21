@@ -26,7 +26,7 @@ export type AuthMode = "proxy" | "oidc" | "dev";
  * same reason as {@link AuthMode} (the dashboard must not pull the shared/config
  * package, and its zod schema, into the browser bundle). Keep in lockstep if a skin
  * is added. */
-export type DesignSkin = "editorial" | "studio" | "workshop" | "canvas";
+export type DesignSkin = "canvas" | "editorial" | "studio" | "workshop" | "index";
 
 export type LinkPreviewDefault = "off" | "title" | "cover" | "automatic";
 export type LinkPreviewChoice = boolean | "automatic" | "title" | null;
@@ -62,7 +62,7 @@ export interface Me {
   mcpEndpoint?: string | null;
   apiBaseUrl?: string;
   /** Active instance-wide design skin (presentation only). Optional on the wire for
-   *  resilience; absent ⇒ the default `editorial`. The SPA applies it to <html data-skin>. */
+   *  resilience; absent ⇒ the default `canvas`. The SPA applies it to <html data-skin>. */
   designSkin?: DesignSkin;
   /** The admin's link-preview default for whole-org canvases without their own choice:
    *  off, title (title + description) or cover (also the custom cover). Optional on the

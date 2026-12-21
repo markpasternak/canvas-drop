@@ -47,11 +47,13 @@ describe("SkinSync", () => {
     expect(localStorage.getItem("canvas-drop-skin")).toBe("workshop");
   });
 
-  it("clears any data-skin for the editorial default (base :root)", async () => {
+  it("retains an explicit editorial setting across reloads", async () => {
     document.documentElement.setAttribute("data-skin", "canvas"); // stale from a prior skin
     renderWithMe({ ...baseMe, designSkin: "editorial" });
-    await waitFor(() => expect(document.documentElement.getAttribute("data-skin")).toBeNull());
-    expect(localStorage.getItem("canvas-drop-skin")).toBeNull();
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute("data-skin")).toBe("editorial"),
+    );
+    expect(localStorage.getItem("canvas-drop-skin")).toBe("editorial");
   });
 
   it("is a no-op when /api/me carries no skin", () => {
@@ -81,9 +83,11 @@ describe("skin preview helpers (admin picker)", () => {
     expect(localStorage.getItem("canvas-drop-skin")).toBe("workshop");
   });
 
-  it("previewing editorial clears the attribute (base :root)", () => {
+  it("previewing Editorial restores the Canvas fallback without a saved skin", () => {
     previewSkin("workshop");
     previewSkin("editorial");
-    expect(document.documentElement.getAttribute("data-skin")).toBeNull();
+    expect(document.documentElement.dataset.skin).toBe("editorial");
+    restoreSkinFromCache();
+    expect(document.documentElement.dataset.skin).toBe("canvas");
   });
 });

@@ -66,8 +66,10 @@ describe("loadConfig", () => {
     expect(() => loadConfig(devEnv({ CANVAS_DROP_HOST: "  " }))).toThrow(ConfigError);
   });
 
-  it("defaults the design skin to editorial and validates the enum", () => {
-    expect(loadConfig({}).designSkin).toBe("editorial");
+  it("defaults the design skin to canvas and validates the enum", () => {
+    expect(loadConfig({}).designSkin).toBe("canvas");
+    for (const skin of ["index", "editorial"])
+      expect(loadConfig(devEnv({ CANVAS_DROP_DESIGN_SKIN: skin })).designSkin).toBe(skin);
     expect(loadConfig(devEnv({ CANVAS_DROP_DESIGN_SKIN: "workshop" })).designSkin).toBe("workshop");
     expect(() => loadConfig(devEnv({ CANVAS_DROP_DESIGN_SKIN: "neon" }))).toThrow(ConfigError);
   });

@@ -11,9 +11,8 @@
     }
 
     // Pre-paint design skin: apply the last-known instance skin cached from /api/me.
-    // editorial is the base :root, so only alternates set the attribute.
     const skin = localStorage.getItem("canvas-drop-skin");
-    if (skin === "studio" || skin === "workshop" || skin === "canvas") {
+    if (["canvas", "editorial", "studio", "workshop", "index"].includes(skin)) {
       document.documentElement.setAttribute("data-skin", skin);
     }
   } catch {

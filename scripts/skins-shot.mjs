@@ -19,7 +19,7 @@ import { launchChromiumWithChromeFallback } from "./playwright-launch.mjs";
 const BASE = process.env.CANVAS_DROP_DASHBOARD_URL ?? "http://localhost:5173";
 const ASSETS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "docs/site/assets");
 
-// editorial (today's default, deep-teal serif) vs canvas (violet, bold Geist) —
+// Editorial (green, serif) vs Canvas (violet, Geist) —
 // the widest visible range: "same app, your look".
 const SKINS = [
   { key: "editorial", label: "Editorial" },
@@ -60,7 +60,7 @@ export async function captureSkinPanels(browser) {
       if (
         !field ||
         typeof field.overridden !== "boolean" ||
-        !["editorial", "canvas", "studio", "workshop"].includes(field.value)
+        !["editorial", "canvas", "studio", "workshop", "index"].includes(field.value)
       ) {
         throw new Error("Could not read the original design-skin setting");
       }

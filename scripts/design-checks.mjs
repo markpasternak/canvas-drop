@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 
 const display = {
   editorial: "Newsreader Variable",
-  studio: "Newsreader Variable",
-  workshop: "Geist Mono Variable",
+  studio: "Geist Variable",
+  workshop: "Geist Variable",
+  index: "Geist Variable",
   canvas: "Geist Variable",
 };
 
@@ -15,8 +16,7 @@ async function hierarchy(page, path, selector) {
   for (const [skin, family] of Object.entries(display)) {
     const metrics = await page.evaluate(async (skin) => {
       const root = document.documentElement;
-      if (skin === "editorial") delete root.dataset.skin;
-      else root.dataset.skin = skin;
+      root.dataset.skin = skin;
       const title = document.querySelector("h1");
       const primary = (el) => getComputedStyle(el).fontFamily.split(",")[0].replaceAll('"', "");
       const face = primary(title);
@@ -344,7 +344,9 @@ export async function verifyDesign(browser, { server }, example) {
       await page.goto(server + path);
       await hierarchy(page, path, selector);
       if (path.endsWith("/share")) {
-        await page.evaluate(() => delete document.documentElement.dataset.skin);
+        await page.evaluate(() => {
+          document.documentElement.dataset.skin = "canvas";
+        });
         await page.evaluate(() => document.fonts.ready);
         await phoneSharing(page);
       }

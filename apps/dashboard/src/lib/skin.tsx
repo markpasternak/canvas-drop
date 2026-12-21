@@ -4,20 +4,15 @@ import { useMe } from "./queries.js";
 
 /** localStorage key the pre-paint dashboard bootstrap reads to avoid a skin flash. */
 const KEY = "canvas-drop-skin";
-const SKINS: readonly DesignSkin[] = ["editorial", "studio", "workshop", "canvas"];
+const SKINS: readonly DesignSkin[] = ["canvas", "editorial", "studio", "workshop", "index"];
 
-/** Apply a design skin to <html data-skin>, and cache it for the pre-paint bootstrap.
- *  editorial is the base :root, so it's represented as "no attribute" (and cleared
- *  from storage) — keeping the default path attribute-free and matching index.html. */
+/** Cache all choices, including an explicit Editorial selection. */
 function applySkin(skin: DesignSkin) {
-  const el = document.documentElement;
-  if (skin === "editorial") el.removeAttribute("data-skin");
-  else el.setAttribute("data-skin", skin);
+  document.documentElement.dataset.skin = skin;
   try {
-    if (skin === "editorial") localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, skin);
+    localStorage.setItem(KEY, skin);
   } catch {
-    /* private mode — non-fatal */
+    // The live preference still works without storage.
   }
 }
 
@@ -31,8 +26,7 @@ export function isDesignSkin(v: string): v is DesignSkin {
  *  reload (or {@link restoreSkinFromCache}) reverts it since storage is untouched. */
 export function previewSkin(skin: string) {
   const el = document.documentElement;
-  if (skin === "editorial") el.removeAttribute("data-skin");
-  else if (isDesignSkin(skin)) el.setAttribute("data-skin", skin);
+  if (isDesignSkin(skin)) el.setAttribute("data-skin", skin);
 }
 
 /** Commit a previewed skin (attribute + cache) — call after the admin Save succeeds so
@@ -50,7 +44,7 @@ export function restoreSkinFromCache() {
   } catch {
     /* private mode */
   }
-  previewSkin(cached && isDesignSkin(cached) ? cached : "editorial");
+  previewSkin(cached && isDesignSkin(cached) ? cached : "canvas");
 }
 
 /**
