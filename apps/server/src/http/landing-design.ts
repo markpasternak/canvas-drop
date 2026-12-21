@@ -21,8 +21,6 @@ a:hover { color: var(--accent); }
 .hero-copy .hero-description { margin-top: 1.4rem; }
 .hero-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr); gap: clamp(2rem, 4vw, 4rem); align-items: center; padding-block: clamp(3rem, 5vw, 5rem); }
 h1 { font-family: var(--font-display); font-size: clamp(2rem, 4.52vw, 3.8rem); font-weight: var(--display-weight, 450); font-optical-sizing: auto; line-height: 1.06; letter-spacing: -.04em; margin: 0; text-wrap: balance; }
-/* The Workshop display face is monospaced. Fit its longer second line to the copy column. */
-:root[data-skin="workshop"] h1 { font-size: clamp(1.625rem, 9.65cqi, 3.6rem); }
 h1 .accent { font-style: italic; color: var(--accent); }
 .lede { font-size: 1.04rem; line-height: 1.6; max-width: 45ch; color: var(--muted); margin: 0; text-wrap: pretty; }
 .cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1.4rem; }

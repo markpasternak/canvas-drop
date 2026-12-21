@@ -47,6 +47,9 @@ describe("landing page design skin", () => {
   it("stamps the canvas skin explicitly", () => {
     const html = renderLandingPage("https://x.com", "oidc", false);
     expect(html).toContain('<html lang="en" data-skin="canvas">');
+    expect(html).toContain("Preview five styles in Admin");
+    expect(html).toContain("shown in the Canvas skin");
+    expect(html).toContain('href="/docs/self-hosting/configuration#design-skins"');
   });
 
   it("stamps the chosen skin on <html> and ships the skin override CSS", () => {

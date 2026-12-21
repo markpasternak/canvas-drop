@@ -101,7 +101,7 @@ primitives and SDK, admin and hardening, the gallery, AI and realtime) are
 shipped, along with the post-v1 work in the table above: the access ladder,
 editor roles and ownership transfer, teams and auth-delegated invites, Shared
 discovery, the MCP server, staged uploads, custom slugs, clone-as-template,
-usage stats, optional screenshots and preview covers, design skins, the
+usage stats, optional screenshots and preview covers, [five design skins](/docs/self-hosting/configuration#design-skins), the
 authoring capability, and admin-granted outbound Connections.
 
 Ops and packaging (M10) is the only open milestone. The Docker image and compose

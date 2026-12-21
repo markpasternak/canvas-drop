@@ -101,10 +101,16 @@ describe("docs render — design skin", () => {
     expect(html).toContain(':root[data-skin="studio"][data-theme="dark"]');
   });
 
+  it("uses the same syntax palette as the editor in both modes", () => {
+    const html = renderDocPage("", "", "studio") ?? "";
+    expect(html).toContain(".hljs-name { color: var(--syn-fn)");
+    expect(html.match(/--syn-fn: oklch/g)).toHaveLength(3);
+  });
+
   it("applies the skin display face only to the guide title", () => {
     const html = renderDocPage("", "", "editorial") ?? "";
     // Headings read the skinnable display face (not the hard-coded serif), and the
-    // editorial default + the self-hosted display faces are present.
+    // explicit Editorial option and the self-hosted display faces are present.
     expect(html).toContain(".doc h1 { font-family: var(--font-display)");
     expect(html).toContain("h2, h3, h4 { font-family: var(--font-sans)");
     expect(html).toContain("--font-display: var(--font-serif)");

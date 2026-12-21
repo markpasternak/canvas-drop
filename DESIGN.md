@@ -1,61 +1,33 @@
-# Design — Editorial Creator OS
-
-The visual system for canvas-drop. This is the **target**, not a transcript of
-today's code — where the implementation lags, it's a to-do (see the rebrand plan in
-`docs/plans/`). Strategy and voice live in [`PRODUCT.md`](PRODUCT.md); this file is
-how it looks. Concrete brand values are mirrored in `design/BRAND-CUES.md`.
-
-Tokens are defined in `apps/dashboard/src/styles/tokens.css` (fed by a shared
-`BRAND_TOKENS` source) and consumed through Tailwind v4 utilities (`bg-surface`,
-`text-fg`, `font-serif`, …). Components never hard-code a color, font, radius, or
-shadow — every value resolves to a semantic variable, so a deployment re-skins by
-editing the **brand layer**, never components.
+# Canvas Drop design system
 
 ## Theme
 
-**Editorial Creator OS.** A calm, premium workspace for publishing and managing
-visual artifacts. One distinctive title, warm neutral surfaces, restrained
-color, soft tactile depth, and a three-panel app structure. The system UI stays
-**quiet so the canvases carry the visual energy** — color comes from canvas covers,
-status pills, the primary CTA, and the selected state, not from the chrome.
+Use Canvas by default. Give the preview the largest uninterrupted area of each
+card, with the title and current access below. Keep the primary action close to
+the navigation. Index uses the width of the workspace for a project register,
+so its navigation runs across the top on desktop. Use the same mobile menu and
+the same access checks in every skin.
 
-It should feel closer to a publishing CMS / creative operating system than an
-enterprise admin. Reference feel: a refined design tool — "paper, panels, and
-objects." Explicitly **not** gradient-SaaS, **not** Bootstrap admin, and **not** the
-default indigo-violet SaaS palette.
+The active skin sets the surfaces, text, navigation, accents, display face, radius
+scale and shadow strength. Use the viewer's light or dark preference across skins.
+Keep success, warning and error meanings stable. Published canvases own their CSS.
 
-- **Light is the default**; dark is the system-driven alternate (`prefers-color-scheme`),
-  with a manual override via `[data-theme]`.
-- **Color strategy: quiet chrome, expressive canvases.** The homepage and app share
-  the active skin's neutral surfaces, display face, and primary accent. The homepage
-  leads with a static example of the Roadmap Timeline app, its link and the team
-  it is shared with. The illustration adapts to its column and uses the same
-  workstreams as the seeded example. The screenshot tour follows immediately
-  and includes recordings and Gallery. Marketing never links visitors into
-  the authenticated Gallery.
-  Avoid introducing a separate hero palette that disconnects marketing from the app.
+## Token layering
 
-## Token layering (re-skin contract)
-
-Two layers. Swapping the brand is a brand-layer edit; the system layer is untouched.
-
-- **System layer** — the neutral ramp *geometry*, radii, easing, shadow geometry,
-  type scale, spacing. Brand-independent.
-- **Brand layer** (`packages/shared` → `BRAND` + `BRAND_TOKENS`) — the accent hue,
-  the warm-neutral tint, the fonts, the logo, the product name, theme-color. Every
-  surface (dashboard SPA + every server renderer) consumes the single `BRAND_TOKENS`
-  source; a **parity test** (modeled on the dual-dialect schema-parity test) fails CI
-  if any surface drifts from it. `REBRAND.md` enumerates every seam.
+`packages/shared/src/brand/skins.ts` is the palette registry. Render its CSS on
+server pages and run `pnpm skins:build` after changes for the SPA. The generated
+`apps/dashboard/src/styles/skins.css` overrides the fallback roles defined in
+`tokens.css`. Use Tailwind's semantic utilities. Keep layout rules specific to
+the workspace in `workspace.css`. The parity tests compare generated values.
+The shared `BRAND_TOKENS` ramp also serves pages without an active skin.
 
 ## Color
 
-Authored in **OKLCH** for a perceptually even ramp and predictable contrast. All
-pairings target **WCAG 2.1 AA** (body ≥4.5:1, large/UI ≥3:1). Hex values are derived
-approximations; OKLCH is canonical.
+The canonical colors use OKLCH. Check text against its real surface, including
+hover, selected lines and dark mode. Target 4.5:1 for body text and 3:1 for
+large text and non-text controls.
 
-### Neutral ramp — warm paper (light, default) / graphite (dark)
-Light is warm paper (hue ~85, low chroma) — never stark white. Dark is graphite
-(hue ~80, very low chroma) — never pure black.
+### Base ramp for unskinned surfaces
 
 | role | light OKLCH (~hex) | dark OKLCH (~hex) |
 |---|---|---|
@@ -69,19 +41,11 @@ Light is warm paper (hue ~85, low chroma) — never stark white. Dark is graphit
 | `--border` | `0.865 0.007 85` | `0.350 0.008 80` |
 | `--border-strong` | `0.770 0.010 75` | `0.440 0.010 80` |
 
-### Accent — deep teal (hue ~190), the primary chromatic identity
-Deliberately **not** indigo-violet (the SaaS default). Distinctive, premium, and it
-pops on both warm paper and graphite.
+### Actions and links
 
-- `--accent` — light `0.48 0.085 190` (`#006d68`) · dark `0.76 0.075 190` (`#76c1bc`).
-  Primary buttons, current selection, active nav, links, focus ring.
-- `--accent-hover`, `--accent-fg` (≥4.5:1 on the fill), `--accent-subtle` (selected /
-  badge / info backgrounds; `text-accent` on it clears 4.5:1).
-
-### Legacy marketing accent — warm amber (hue ~72)
-`MARKETING_ACCENT` remains available for existing generated artwork. The homepage
-now uses the active skin's `--accent` family, including its matched button foreground
-and hover state. The app and homepage have one primary accent per active skin.
+Use `--accent` for links and `--accent-subtle` for selection. Primary actions
+pair `--action` or `--action-hover` with `--action-fg`. This keeps Index's
+bright lime on filled controls while links stay legible on a light background.
 
 ### Semantic — `success` (green ~152), `warning` (amber ~58/80-dark), `danger` (red ~27)
 Each has a foreground + a `-subtle` background. **Never encode state in color alone** —
@@ -100,8 +64,7 @@ what to do. Each typeface is self-hosted.
 ### Page titles
 
 Use the active skin’s display face on the primary page, guide or canvas title.
-Editorial and Studio use Newsreader. Workshop uses Geist Mono and Canvas
-uses Geist. Keep the short italic accent on the homepage. Secondary headings
+Editorial uses Newsreader. Canvas, Studio, Workshop and Index use Geist. Keep the short italic accent on the homepage. Secondary headings
 and repeated canvas names stay in the interface font in every skin.
 
 ### Workflows
@@ -140,25 +103,18 @@ State, feedback, reveal — never decoration. `--ease-out` `cubic-bezier(0.16,1,
 animation has a `prefers-reduced-motion` path (and reduced-motion must preserve
 essential feedback — e.g. a "Saving…" label when a spinner is suppressed).
 
-## Layout & structure — three-panel Creator workspace
+## Workspace layout
 
-The dashboard is an **app shell**, not a page:
-
-- **Left rail** — primary navigation to Canvases, Shared, Gallery, Teams and
-  administration where available, with account controls nearby.
-- **Center** holds the working library. Default to Grid on desktop and List on
-  phones. Honor links and saved choices. Keep search, filters, scope, sort and
-  layout above the results. Phone selection begins with **Select**.
-- **Right detail rail** — the selected canvas as a living object: cover, status, primary
-  actions (Open / Share / Duplicate / More), Details (Access / Visibility / Status /
-  edited / created), and recent activity. Selecting a card populates the rail (no
-  navigation); the full detail route holds the deep surfaces (editor, versions, usage,
-  settings, share management, backend). The rail is the inline "overview."
-
-**Responsive collapse:** ≥1280 all three panels · 1024–1280 right rail → slide-in
-drawer on selection · 768–1024 left rail → icon/hamburger, right → drawer · <768 single
-column, card tap → bottom sheet, gallery 1–2 col. Reuse the existing mobile-menu +
-`Dialog` focus-trap patterns.
+- The left rail and Index top bar share section links, command search, docs
+  and account access. At widths below 64rem, use the mobile menu.
+- Put scope and pins above search, filters, sort and layout. Start with a grid
+  except in Index, where the initial view is a list. A URL choice takes priority
+  over an explicit choice saved in this browser.
+- A cover opens the published canvas or resumes draft setup. The name opens
+  management. In the grid and Index register the actions menu includes
+  **Details**, which opens a rail at 1536px and above or a drawer below.
+  Return focus to the trigger on close. Keep phone bulk selection behind
+  **Select**. Archived projects keep their dedicated restore and delete actions.
 
 ### Narrow screens and focus
 
@@ -189,20 +145,16 @@ own the patterns so a concept changes in one place:
 - **Empty states** teach the next action (icon + one line + a verb). **Loading** uses
   skeletons matched to the real layout, never a centered spinner mid-content.
 
-### Patterns to avoid (slop tells)
-Side-stripe accent borders; the hero-metric template (8 identical stat cards — use a
-divided strip); identical card grids; gradient text; glassmorphism; per-section tracked
-eyebrows; numbered section scaffolding; modal-as-first-thought; **indigo-violet**; pure
-white / pure black; serif on controls or dense data; state-by-color-alone.
+### Patterns to avoid
+
+Avoid using color alone for status, serif controls, gradient text, repeated
+card frames and uppercase labels over every section.
 
 ## Logo
 
-The **drop-frame** mark: a rounded-square frame, a bold download arrow dropping in
-through the top, and `</>` filling the body (drop a web tool in). Frame in ink, arrow +
-`</>` in teal; on the accent tile the whole mark goes white. Drawn as SVG paths (no
-font dependency) — see `design/brand/canvas-drop-mark.svg`. Wordmark "canvas-drop":
-Geist 600, lowercase, `-0.03em` tracking. One source feeds the favicon, PWA icons, and
-the app tile.
+Use the drop-frame SVG in `design/brand/canvas-drop-mark.svg`. The mark on a
+navigation tile uses its action foreground. Set the lowercase wordmark in
+Geist at weight 600 with tight tracking.
 
 ## Accessibility
 

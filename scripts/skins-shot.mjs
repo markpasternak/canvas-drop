@@ -1,8 +1,7 @@
-// Capture the dashboard in two design skins and composite them side-by-side into
-// ONE reusable marketing image (docs/site/assets/landing-skins.webp) showing
-// the admin-flippable skin layer. Drives the RUNNING dev dashboard with
+// Render the same example library in five skins. Save each full preview and
+// compare Canvas and Index side by side for the configuration guide. Drives the RUNNING dev dashboard with
 // Playwright (dev auth auto-login), exactly like screenshots.mjs: light theme,
-// the populated dashboard grid, so it matches the other product shots.
+// the populated library, so it matches the other product shots.
 //
 //   pnpm dev                # in another terminal
 //   pnpm skins:shot         # writes docs/site/assets/landing-skins.webp
@@ -19,11 +18,13 @@ import { launchChromiumWithChromeFallback } from "./playwright-launch.mjs";
 const BASE = process.env.CANVAS_DROP_DASHBOARD_URL ?? "http://localhost:5173";
 const ASSETS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "docs/site/assets");
 
-// Editorial (green, serif) vs Canvas (violet, Geist) —
-// the widest visible range: "same app, your look".
+// Show the same collection in the two different starting layouts.
 const SKINS = [
-  { key: "editorial", label: "Editorial" },
   { key: "canvas", label: "Canvas" },
+  { key: "index", label: "Index" },
+  { key: "editorial", label: "Editorial" },
+  { key: "studio", label: "Studio" },
+  { key: "workshop", label: "Workshop" },
 ];
 
 async function setSkin(page, value) {
@@ -116,7 +117,14 @@ async function main() {
   }
 
   const browser = await launchChromiumWithChromeFallback(chromium);
-  const panels = await captureSkinPanels(browser);
+  const previews = await captureSkinPanels(browser);
+  for (const { png, label } of previews) {
+    await sharp(png)
+      .resize({ width: 1920 })
+      .webp({ quality: 90 })
+      .toFile(join(ASSETS_DIR, `skin-${label.toLowerCase()}.webp`));
+  }
+  const panels = previews.slice(0, 2);
 
   // Composite: two panels side by side on the shared graphite surface, each labelled.
   const PANEL_W = 1100; // display width per panel
@@ -138,7 +146,7 @@ async function main() {
   <style> text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; } </style>
   <text x="${PAD}" y="${PAD + H + 38}" font-size="30" font-weight="700" fill="${oklchToHex(BRAND_TOKENS.dark.fg)}">${resized[0].label}</text>
   <text x="${PAD + resized[0].w + GAP}" y="${PAD + H + 38}" font-size="30" font-weight="700" fill="${oklchToHex(BRAND_TOKENS.dark.fg)}">${resized[1].label}</text>
-  <text x="${totalW - PAD}" y="${PAD + H + 38}" font-size="22" fill="${oklchToHex(BRAND_TOKENS.dark.muted)}" text-anchor="end">One platform · admin-flippable design skins</text>
+  <text x="${totalW - PAD}" y="${PAD + H + 38}" font-size="22" fill="${oklchToHex(BRAND_TOKENS.dark.muted)}" text-anchor="end">Five styles available in Admin</text>
 </svg>`;
 
   await sharp({

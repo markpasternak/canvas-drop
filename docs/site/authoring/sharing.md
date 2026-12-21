@@ -215,10 +215,14 @@ Type part of a title, slug, description or tag. Results you manage take you
 to the dashboard. Other results open the live canvas and show when a password
 is required. Eligible templates include a separate **Make a copy** action.
 
-**Your canvases** opens as a list on phones and a grid on larger screens.
+**Your canvases** opens in grid view, except in Index, which starts with a list.
 Use **List view** or **Grid view** to save your choice on this device. A link
-with a view already selected opens that layout for the visit. Tap **Details**
-to read the full description and see every tag without leaving the list.
+with a view already selected opens that layout for the visit.
+
+In the grid and the Index list, open the cover to visit a published canvas or
+continue setting up a draft. Select the title to manage the canvas. Choose
+**Details** from the actions menu to see the description and tags without
+leaving the page. Other lists show **Details** directly beside the canvas.
 
 On a phone, tap **Select** to reveal the checkboxes. **Select all** covers
 the current page and skips disabled canvases. Delete is available only when

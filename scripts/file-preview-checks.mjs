@@ -160,8 +160,12 @@ export async function filePreviewChecks(page, { server, dashboard: site }) {
   await page.getByRole("button", { name: /info.html · Line 2/ }).click();
   await page.locator(".cm-focused").waitFor();
   await select("sample.gif");
-  await page.getByRole("img", { name: "sample.gif" }).evaluate((el) => el.decode());
+  // ImageDecoder can already have painted its first frame and hidden the
+  // source image. Check decoding separately from the visible playback surface.
+  const sourceImage = page.getByLabel("Image preview", { exact: true }).getByAltText("sample.gif");
+  await sourceImage.evaluate((el) => el.decode());
   if (await page.evaluate(() => "ImageDecoder" in window)) {
+    await page.getByLabel("GIF frame").waitFor();
     await button("Pause GIF").click();
     const color = () =>
       page
@@ -174,7 +178,11 @@ export async function filePreviewChecks(page, { server, dashboard: site }) {
     await button("Previous frame").click();
     await page.getByText(paused > 90 ? "1 / 2" : "2 / 2", { exact: true }).waitFor();
     assert.equal(await color(), paused);
-  } else await button("Show first frame").click();
+  } else {
+    await sourceImage.waitFor();
+    await button("Show first frame").click();
+    await page.getByLabel("GIF frame").waitFor();
+  }
   await button("Play GIF").click();
   await select("graphic.svg");
   await button("Edit source").click();

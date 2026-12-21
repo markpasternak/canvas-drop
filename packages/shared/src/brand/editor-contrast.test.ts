@@ -24,7 +24,7 @@ const luminance = (values: number[]) =>
 const ratio = (a: number[], b: number[]) =>
   (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
 
-describe("syntax contrast on real editor surfaces", () => {
+describe("syntax contrast in the editor and docs", () => {
   it("keeps CSS themes aligned with the canonical syntax palette", () => {
     for (const role of SYNTAX_ROLE_ORDER) {
       const colors = css
@@ -42,13 +42,18 @@ describe("syntax contrast on real editor surfaces", () => {
   });
   for (const theme of ["light", "dark"] as const) {
     for (const skin of SKIN_NAMES) {
-      it(`${theme}/${skin} clears 4.5:1 on plain, active and selected lines`, () => {
+      it(`${theme}/${skin} clears 4.5:1 on plain, active, selected and documentation lines`, () => {
         const surface = rgb(SKINS[skin][theme].surface);
         const active = blend(rgb(SKINS[skin][theme]["accent-subtle"]), surface, 0.35);
         const selected = blend(rgb(SKINS[skin][theme].accent), active, 0.16);
         for (const role of SYNTAX_ROLE_ORDER) {
           const foreground = rgb(SYNTAX_TOKENS[theme][role]);
-          for (const background of [surface, active, selected])
+          for (const background of [
+            surface,
+            active,
+            selected,
+            rgb(SKINS[skin][theme]["surface-sunken"]),
+          ])
             expect(ratio(foreground, background), role).toBeGreaterThanOrEqual(4.5);
         }
       });

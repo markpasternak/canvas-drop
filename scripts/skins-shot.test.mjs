@@ -25,7 +25,8 @@ function fixture({
       }
       const { value } = JSON.parse(options.body);
       writes.push(value);
-      const restoring = writes.length > 1 && value === (overridden ? "editorial" : "");
+      const restoring =
+        (writes.length > 5 || captureFails) && value === (overridden ? "editorial" : "");
       return { ok: !(restoring && restoreFails), status: restoring && restoreFails ? 503 : 200 };
     }),
   );
@@ -45,18 +46,24 @@ function fixture({
 }
 
 describe("skin capture cleanup", () => {
-  it("restores the saved override after both captures", async () => {
+  it("restores the saved override after all five captures", async () => {
     const { browser, writes } = fixture();
     const panels = await captureSkinPanels(browser);
-    expect(panels.map((p) => p.label)).toEqual(["Editorial", "Canvas"]);
-    expect(writes).toEqual(["editorial", "canvas", "editorial"]);
+    expect(panels.map((p) => p.label)).toEqual([
+      "Canvas",
+      "Index",
+      "Editorial",
+      "Studio",
+      "Workshop",
+    ]);
+    expect(writes).toEqual(["canvas", "index", "editorial", "studio", "workshop", "editorial"]);
     expect(browser.close).toHaveBeenCalledOnce();
   });
 
   it("clears its temporary override when the original used the environment/default", async () => {
     const { browser, writes } = fixture({ overridden: false });
     await captureSkinPanels(browser);
-    expect(writes).toEqual(["editorial", "canvas", ""]);
+    expect(writes).toEqual(["canvas", "index", "editorial", "studio", "workshop", ""]);
   });
 
   it("retains both the capture error and a failed restore", async () => {
