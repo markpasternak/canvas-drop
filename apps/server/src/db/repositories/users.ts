@@ -1,5 +1,5 @@
-import { pgSchema, sqliteSchema, type User } from "@canvas-drop/shared/db";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { type Canvas, pgSchema, sqliteSchema, type User } from "@canvas-drop/shared/db";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import type { DbClient } from "../factory.js";
 
@@ -36,7 +36,13 @@ function escapedLikePattern(q: string): string {
 export function usersRepository(client: DbClient) {
   // biome-ignore lint/suspicious/noExplicitAny: dual-dialect db seam
   const db = client.db as any;
-  const t = client.dialect === "sqlite" ? sqliteSchema.users : pgSchema.users;
+  const schema = client.dialect === "sqlite" ? sqliteSchema : pgSchema;
+  const t = schema.users;
+
+  function matchesPerson(q: string) {
+    const pattern = escapedLikePattern(q);
+    return sql`(lower(${t.name}) like ${pattern} escape '\\' or lower(${t.email}) like ${pattern} escape '\\')`;
+  }
 
   return {
     async findById(id: string): Promise<User | null> {
@@ -82,14 +88,57 @@ export function usersRepository(client: DbClient) {
 
     /** Search signed-in, unblocked users by name/email. Used only when tenancy is inactive. */
     async search(q: string, limit = 8): Promise<UserSearchResult[]> {
-      const pattern = escapedLikePattern(q);
+      return (await db
+        .select({ id: t.id, email: t.email, name: t.name })
+        .from(t)
+        .where(and(eq(t.isBlocked, false), matchesPerson(q)))
+        .orderBy(sql`lower(${t.email}) asc`, desc(t.id))
+        .limit(limit)) as UserSearchResult[];
+    },
+
+    /** Personal suggestions come only from the caller's own live personal canvases.
+     * Direct member rows exclude unclaimed invitations, legacy guests and team rosters. */
+    async searchPersonalShares(
+      actorId: string,
+      target: Pick<Canvas, "id" | "ownerId">,
+      q: string,
+      limit = 8,
+    ): Promise<UserSearchResult[]> {
+      const { canvases, canvasAllowlist: grants } = schema;
+      // Without statistics, SQLite may scan every active canvas instead of
+      // using the more selective owner index for the caller's personal shares.
+      const active = eq(canvases.status, "active");
+      const recipients = db
+        .select({ id: grants.userId })
+        .from(canvases)
+        .innerJoin(grants, eq(grants.canvasId, canvases.id))
+        .where(
+          and(
+            eq(canvases.ownerId, actorId),
+            isNull(canvases.orgId),
+            ne(canvases.id, target.id),
+            client.dialect === "sqlite" ? sql`likely(${active})` : active,
+            isNotNull(canvases.currentVersionId),
+            or(isNull(canvases.sharedExpiresAt), gt(canvases.sharedExpiresAt, Date.now())),
+            eq(grants.principalKind, "member"),
+          ),
+        );
+      // Apply exclusions before the limit, even if the same person has several grants.
+      const alreadyListed = db
+        .select({ id: grants.id })
+        .from(grants)
+        .where(and(eq(grants.canvasId, target.id), eq(grants.userId, t.id)));
       return (await db
         .select({ id: t.id, email: t.email, name: t.name })
         .from(t)
         .where(
           and(
+            inArray(t.id, recipients),
+            ne(t.id, actorId),
+            ne(t.id, target.ownerId),
+            notExists(alreadyListed),
             eq(t.isBlocked, false),
-            sql`(lower(${t.name}) like ${pattern} escape '\\' or lower(${t.email}) like ${pattern} escape '\\')`,
+            matchesPerson(q),
           ),
         )
         .orderBy(sql`lower(${t.email}) asc`, desc(t.id))

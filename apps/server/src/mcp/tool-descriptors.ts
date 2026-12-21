@@ -617,7 +617,7 @@ const descriptors = {
   search_people: {
     annotations: read,
     description:
-      "Find eligible people for canvas sharing (context=canvas with canvasId) or team membership (context=team with teamId). Scoped suggestions only.",
+      "Suggest people for a canvas (canvasId) or team (teamId). With organizations enabled, personal canvases suggest direct recipients of your other live personal canvases. For canvas sharing, grant_access accepts an exact email without a match. New users need a verified sign-in.",
     inputSchema: z.object({
       context: z.enum(["canvas", "team"]).describe("Which picker context to search."),
       canvasId: z.string().optional().describe("Required when context is canvas."),

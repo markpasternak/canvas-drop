@@ -1,20 +1,9 @@
-import type { Config } from "@canvas-drop/shared";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { CanvasesRepository } from "../db/repositories/canvases.js";
-import type { OrgMembersRepository } from "../db/repositories/org-members.js";
-import type { TeamsRepository } from "../db/repositories/teams.js";
-import type { UsersRepository } from "../db/repositories/users.js";
 import type { AppEnv } from "../http/types.js";
-import { searchPersonSuggestions } from "../people/search.js";
+import { type PeopleSearchDeps, searchPersonSuggestions } from "../people/search.js";
 
-export interface PeopleRoutesDeps {
-  config: Config;
-  canvases: Pick<CanvasesRepository, "findById" | "listAllowlist" | "isEffectiveEditor">;
-  teams: Pick<TeamsRepository, "findById" | "isTeamMember" | "getMembers">;
-  users: Pick<UsersRepository, "search">;
-  orgMembers: Pick<OrgMembersRepository, "searchMembers">;
-}
+export type PeopleRoutesDeps = PeopleSearchDeps;
 
 const searchSchema = z
   .object({
@@ -36,6 +25,8 @@ export function peopleRoutes(deps: PeopleRoutesDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   app.get("/search", async (c) => {
+    // Two editors can get different personal suggestions for the very same URL.
+    c.header("Cache-Control", "private, no-store");
     const parsed = searchSchema.safeParse(c.req.query());
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
     const actor = c.get("user");

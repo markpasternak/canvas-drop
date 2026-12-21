@@ -1428,6 +1428,37 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
     expect(result.people.map((p: { email: string }) => p.email)).toEqual(["colleague@example.com"]);
   });
 
+  it("search_people on a personal canvas only returns the caller's personal recipients", async () => {
+    client = await makeTestDb(dialect);
+    const owner = await seedUser(client, "owner@example.com");
+    const friend = await seedUser(client, "friend@outside.test");
+    await seedUser(client, "stranger@outside.test");
+    const canvases = canvasesRepository(client);
+    const source = await canvases.create({ ownerId: owner, slug: "source", apiKeyHash: "h" });
+    const target = await canvases.create({ ownerId: owner, slug: "target", apiKeyHash: "target" });
+    await canvases.setCurrentVersion(source.id, "live");
+    await canvases.addAllowlistEntry({
+      canvasId: source.id,
+      principalKind: "member",
+      userId: friend,
+    });
+    const mcp = await connect(
+      client,
+      { userId: owner, tenancyActive: true },
+      false,
+      loadConfig({ CANVAS_DROP_ORG_NAME: "Example" }),
+    );
+    const result = payload(
+      await mcp.callTool({
+        name: "search_people",
+        arguments: { context: "canvas", canvasId: target.id, q: "outside" },
+      }),
+    );
+    expect(result.people).toEqual([
+      { id: friend, name: "friend@outside.test", email: "friend@outside.test" },
+    ]);
+  });
+
   it("does not expose the retired resend_guest_invite tool", async () => {
     client = await makeTestDb(dialect);
     const owner = await seedUser(client, "owner@example.com");

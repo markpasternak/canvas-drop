@@ -1,5 +1,7 @@
 # Project status
 
+[Email sharing and personal suggestions](plans/2026-12-21-003-feat-personal-picker.md) ([#229](https://github.com/markpasternak/canvas-drop/issues/229)) clarifies first sign-in and lets people find recipients of their own personal canvases in Share and MCP. See [adding specific people](site/authoring/sharing.md#adding-specific-people) and [implementation notes](solutions/2026-12-21-personal-picker.md).
+
 [Silent sharing](plans/2026-12-21-002-feat-silent-sharing.md) ([#227](https://github.com/markpasternak/canvas-drop/issues/227)) lets owners and editors skip email to the person and owner for one grant or role change. See [sharing](site/authoring/sharing.md#share-with-one-colleague), [HTTP](site/authoring/sharing.md#http-notification-option), [MCP](site/agents/mcp.md) and [implementation notes](solutions/2026-12-21-silent-sharing.md).
 
 [Workspace themes](plans/2026-12-21-001-feat-theme-refresh-index.md) ([#225](https://github.com/markpasternak/canvas-drop/issues/225)) refreshes Canvas, Editorial, Studio and Workshop and adds Index. Canvas is the fallback. Saved settings keep priority. See [configuration](site/self-hosting/configuration.md#design-skins) and [implementation notes](solutions/2026-12-21-theme-refresh.md).

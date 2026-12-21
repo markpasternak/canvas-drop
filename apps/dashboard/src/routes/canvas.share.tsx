@@ -445,6 +445,9 @@ function ShareCanvas({ id }: { id: string }) {
             file={file || undefined}
             needsFile={missingTarget || linkConflict}
             canvasId={canvas.id}
+            suggestionScope={
+              canvas.orgId ? "org" : me?.isGuest || me?.orgs?.length ? "personal" : "instance"
+            }
             teams={shareableTeams}
             orgs={me?.orgs ?? []}
             onChanged={setPeople}

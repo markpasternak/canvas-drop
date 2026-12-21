@@ -1,5 +1,5 @@
 import { z } from "zod";
-export const CHAT_URI = "ui://canvas-drop/workspace-v7.html";
+export const CHAT_URI = "ui://canvas-drop/workspace-v8.html";
 // Match registerAppTool's current and legacy discovery keys. The resource
 // remains the same static, account-independent page in either case.
 export const chatMeta = {

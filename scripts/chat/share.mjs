@@ -259,7 +259,9 @@ export async function share(c, file) {
         status(
           [
             result.warning,
-            result.status === "pending" ? "Pending sign-in." : "Sharing updated.",
+            result.status === "pending" || result.status === "already_pending"
+              ? "Pending sign-in. Access starts when they first sign in with that exact address."
+              : "Sharing updated.",
             result.emailDelivery?.reason === "silent"
               ? "No email sent."
               : result.emailDelivery?.status,
@@ -456,7 +458,9 @@ export async function share(c, file) {
         `Add ${team ? teamName(team) : email} as ${role.value}?`,
         "This gives access to the whole canvas and its chat view. " +
           (role.value === "editor" ? "Editors can publish and manage sharing. " : "") +
-          (team ? "All team members are included." : "Email follows workspace settings."),
+          (team
+            ? "All team members are included."
+            : "New users get access on their first verified sign-in with this email. Email follows workspace settings."),
         "Grant access",
         "grant_access",
         {
