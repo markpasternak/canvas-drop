@@ -25,8 +25,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       const param = new URLSearchParams(location.search).get("theme");
       if (param === "light" || param === "dark") return param;
     }
-    const stored = typeof localStorage !== "undefined" ? localStorage.getItem(KEY) : null;
-    return stored === "light" || stored === "dark" ? stored : "system";
+    try {
+      const stored = localStorage.getItem(KEY);
+      return stored === "light" || stored === "dark" ? stored : "system";
+    } catch {
+      return "system";
+    }
   });
 
   useEffect(() => {

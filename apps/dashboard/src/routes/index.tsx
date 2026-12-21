@@ -10,6 +10,7 @@ import {
 } from "@phosphor-icons/react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { CreateCanvasButton } from "../app-layout.js";
 import { ActionMenu, ActionMenuItem } from "../components/ActionMenu.js";
 import { ACCESS_FILTER_OPTIONS } from "../components/Badge.js";
 import { BulkActionBar } from "../components/BulkActionBar.js";
@@ -54,6 +55,7 @@ import { useArchiveCanvas, useDeleteCanvas, useUnarchiveCanvas } from "../lib/mu
 import { type CanvasView, persistOwnerView, resolveOwnerView } from "../lib/owner-view.js";
 import { useCanvases, useCanvasTags, useMe, useSharedCanvases } from "../lib/queries.js";
 import { rowPrimaryActionClass } from "../lib/row-styles.js";
+import { useIndexLayout } from "../lib/skin.js";
 import { useDebouncedUrlSearch } from "../lib/use-debounced-url-search.js";
 import { useMediaQuery } from "../lib/use-media-query.js";
 import { usePagination } from "../lib/use-pagination.js";
@@ -103,6 +105,7 @@ interface RowSelectionProps {
   onSelectChange: (next: boolean) => void;
   /** Which presentation to render — the list row or the grid card. */
   view: CanvasView;
+  register: boolean;
   /** Focus this canvas in the detail rail (body click / Enter); distinct from the
    *  multi-select checkbox above. */
   onActivate: () => void;
@@ -128,6 +131,7 @@ function DetailsAction({ title, onActivate }: { title: string; onActivate: () =>
  * instead of pretending there is a useful public link to copy. */
 function ActiveRow({
   canvas,
+  register,
   selectable,
   selected,
   onSelectChange,
@@ -141,6 +145,8 @@ function ActiveRow({
   const [cloneOpen, setCloneOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const title = canvasTitle(canvas);
+  const navigate = useNavigate();
+  const compact = view === "grid" || register;
   const deployed = canvas.publicationState === "published" && canvas.lastDeploy !== null;
   const RowComponent = view === "grid" ? CanvasCard : CanvasRow;
 
@@ -148,6 +154,7 @@ function ActiveRow({
     return (
       <RowComponent
         canvas={canvas}
+        register={register}
         actions={<DetailsAction title={title} onActivate={onActivate} />}
       />
     );
@@ -178,31 +185,87 @@ function ActiveRow({
       selectable={selectable}
       selected={selected}
       onSelectChange={onSelectChange}
+      register={register}
+      coverAction={
+        compact &&
+        (deployed ? (
+          <a
+            className="cd-cover-action"
+            href={canvas.url}
+            target="_blank"
+            rel="noreferrer"
+            title={`Open ${title} in a new tab`}
+            aria-label={`Open ${title}`}
+          >
+            <span>
+              Open <ArrowSquareOut size={15} aria-hidden />
+            </span>
+          </a>
+        ) : (
+          <Link
+            className="cd-cover-action cd-setup"
+            to="/canvases/$id/editor"
+            params={{ id: canvas.id }}
+            aria-label={`Continue setup for ${title}`}
+          >
+            <span>Continue setup</span>
+          </Link>
+        ))
+      }
       actions={
         <>
-          {deployed ? (
-            <a
-              href={canvas.url}
-              target="_blank"
-              rel="noreferrer"
-              className={rowPrimaryActionClass}
-              aria-label={`Open ${title}`}
-            >
-              Open
-              <ArrowSquareOut size={13} weight="bold" aria-hidden />
-            </a>
-          ) : (
-            <Link
-              to="/canvases/$id/editor"
-              params={{ id: canvas.id }}
-              className={rowPrimaryActionClass}
-              aria-label={`Continue setup for ${title}`}
-            >
-              Continue setup
-            </Link>
+          {!compact && (
+            <>
+              {deployed ? (
+                <a
+                  href={canvas.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={rowPrimaryActionClass}
+                  aria-label={`Open ${title}`}
+                >
+                  Open
+                  <ArrowSquareOut size={13} weight="bold" aria-hidden />
+                </a>
+              ) : (
+                <Link
+                  to="/canvases/$id/editor"
+                  params={{ id: canvas.id }}
+                  className={rowPrimaryActionClass}
+                  aria-label={`Continue setup for ${title}`}
+                >
+                  Continue setup
+                </Link>
+              )}
+              <DetailsAction title={title} onActivate={onActivate} />
+            </>
           )}
-          <DetailsAction title={title} onActivate={onActivate} />
           <ActionMenu label={`More actions for ${title}`}>
+            {compact && (
+              <>
+                {deployed ? (
+                  <ActionMenuItem
+                    href={canvas.url}
+                    rel="noreferrer"
+                    target="_blank"
+                    icon={<ArrowSquareOut size={MENU_ICON_SIZE} aria-hidden />}
+                  >
+                    Open canvas
+                  </ActionMenuItem>
+                ) : (
+                  <ActionMenuItem
+                    onSelect={() =>
+                      navigate({ to: "/canvases/$id/editor", params: { id: canvas.id } })
+                    }
+                  >
+                    Continue setup
+                  </ActionMenuItem>
+                )}
+                <ActionMenuItem restoreFocus onSelect={onActivate}>
+                  Details
+                </ActionMenuItem>
+              </>
+            )}
             {deployed && (
               <ActionMenuItem
                 icon={<Copy size={MENU_ICON_SIZE} aria-hidden />}
@@ -380,6 +443,7 @@ function ViewToggle({ value, onChange }: { value: CanvasView; onChange: (v: Canv
   return (
     <SegmentedControl
       aria-label="Canvas layout"
+      className="sm:order-3"
       iconOnly
       value={value}
       onChange={onChange}
@@ -436,10 +500,9 @@ export default function CanvasList() {
     Array.isArray(search.tag) ? search.tag : search.tag ? [search.tag] : []
   ).filter((t): t is string => typeof t === "string" && t.length > 0);
   const isPhone = useMediaQuery("(width < 40rem)");
-  // Choose the fallback once per visit. Rotating a phone must not remount rows
-  // (and dismiss an open dialog). Explicit layouts and shared links still win.
-  const [initialView] = useState<CanvasView>(isPhone ? "list" : "grid");
-  const view = resolveOwnerView(search.view, initialView);
+  // The skin suggests a starting layout. Explicit views and saved choices still win.
+  const indexLayout = useIndexLayout();
+  const view = resolveOwnerView(search.view, indexLayout ? "list" : "grid");
   // Lifecycle scope: the active list (default) or the archived set. The attribute
   // chips (Shared/Listed/…) are active-only, so the archived view drops them.
   const archivedView = search.scope === "archived";
@@ -790,12 +853,14 @@ export default function CanvasList() {
     };
   }, [showRail, isXl]);
 
+  const register = indexLayout && !archivedView && view === "list";
   const Row = archivedView ? ArchivedRow : ActiveRow;
   const rows = items.map((canvas) => (
     <Row
       key={canvas.id}
       canvas={canvas}
       view={view}
+      register={register}
       selectable={selectable}
       selected={selected.has(canvas.id)}
       onSelectChange={(next) => toggleSelected(canvas.id, next)}
@@ -806,23 +871,28 @@ export default function CanvasList() {
   return (
     // The focused canvas (detail rail, U3) rides as a data attribute so route tests
     // (and U1) can assert the focus without depending on the rail's DOM.
-    <div className="space-y-3 sm:space-y-6" data-selected-canvas={focusedId ?? undefined}>
-      {/* The dominant create action lives once, in the navigation rail (available
-          on every page). No duplicate here. */}
+    <div
+      className="cd-library space-y-3 sm:space-y-6"
+      data-selected-canvas={focusedId ?? undefined}
+    >
+      {/* Index moves Create from the desktop rail to the title. Phones keep it in the toolbar. */}
       <PageHeader
         title="Your canvases"
-        description={!isPhone && "Pick up a draft or open something you've published."}
-        className="max-sm:flex-row max-sm:items-center max-sm:justify-between max-sm:border-none max-sm:pb-0"
+        className="max-sm:flex-row max-sm:items-center max-sm:justify-between border-none"
         actions={
-          isPhone &&
-          eligible.length > 0 && (
-            <button
-              type="button"
-              className="min-h-11 rounded-md px-1 text-sm font-medium text-accent hover:underline"
-              onClick={selectable ? endSelection : () => setSelecting(true)}
-            >
-              {selectable ? "Done" : "Select"}
-            </button>
+          indexLayout && !isPhone ? (
+            <CreateCanvasButton className="max-lg:hidden" />
+          ) : (
+            isPhone &&
+            eligible.length > 0 && (
+              <button
+                type="button"
+                className="min-h-11 rounded-md px-1 text-sm font-medium text-accent hover:underline"
+                onClick={selectable ? endSelection : () => setSelecting(true)}
+              >
+                {selectable ? "Done" : "Select"}
+              </button>
+            )
           )
         }
       />
@@ -838,7 +908,7 @@ export default function CanvasList() {
           showRail ? "2xl:grid 2xl:grid-cols-[minmax(0,1fr)_320px] 2xl:items-start" : "",
         )}
       >
-        <div className="min-w-0 space-y-2 sm:space-y-6">
+        <div className="min-w-0 space-y-2 sm:space-y-4">
           {pristineEmpty ? (
             <EmptyHome archivedCount={summary.archived} />
           ) : (
@@ -847,15 +917,21 @@ export default function CanvasList() {
                   Condition-driven (no dismiss); absent on a dense or filtered view. */}
               {finishCanvas && <FinishStrip canvas={finishCanvas} />}
 
+              <div className="cd-scope flex flex-wrap items-center justify-between gap-x-3 border-b border-border">
+                <ScopeToggle
+                  value={archivedView ? "archived" : "active"}
+                  onChange={setScope}
+                  summary={summary}
+                />
+                {!archivedView && <PrivatePins />}
+              </div>
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <div className="flex w-full items-center gap-2 sm:contents">
                   <SearchInput
                     value={text}
                     onChange={setText}
-                    className="max-sm:min-w-0"
-                    placeholder={
-                      isPhone ? "Search canvases" : "Search name, description, tags, or slug"
-                    }
+                    className="max-sm:min-w-0 sm:mr-auto sm:max-w-md"
+                    placeholder={isPhone ? "Search" : "Search canvases"}
                     aria-label="Search your canvases"
                     title="Search is forgiving — it matches names, descriptions, tags, and slugs (case-, accent-, and spacing-insensitive)."
                   />
@@ -863,7 +939,7 @@ export default function CanvasList() {
                     <Button
                       variant="secondary"
                       size="sm"
-                      className="max-sm:min-h-11 max-sm:px-4"
+                      className="max-sm:min-h-11 max-sm:px-4 sm:order-2"
                       aria-expanded={filtersOpen}
                       aria-controls="canvas-library-filters"
                       onClick={() => setFiltersOpen((open) => !open)}
@@ -873,14 +949,6 @@ export default function CanvasList() {
                   )}
                 </div>
                 <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:contents">
-                  <ScopeToggle
-                    value={archivedView ? "archived" : "active"}
-                    onChange={setScope}
-                    summary={summary}
-                  />
-                  <ViewToggle value={view} onChange={setView} />
-                </div>
-                <div className="flex w-full flex-wrap items-center justify-between gap-x-2 sm:contents">
                   <FilterSelect
                     label="Sort your canvases"
                     align={isPhone ? "start" : "end"}
@@ -889,7 +957,7 @@ export default function CanvasList() {
                     value={sort}
                     onValueChange={setSort}
                   />
-                  {!archivedView && <PrivatePins />}
+                  <ViewToggle value={view} onChange={setView} />
                 </div>
               </div>
 
@@ -975,9 +1043,25 @@ export default function CanvasList() {
                     !isPlaceholderData &&
                     !hasPrev &&
                     !hasNext &&
-                    "max-sm:sr-only",
+                    !(selectable && view === "grid") &&
+                    "sr-only",
                 )}
               >
+                {selectable && view === "grid" && items.length > 0 && (
+                  <label className="flex min-h-11 w-fit cursor-pointer sm:min-h-0 items-center gap-2 text-xs font-medium text-muted">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      ref={(el) => {
+                        if (el) el.indeterminate = someSelected;
+                      }}
+                      onChange={(event) => toggleSelectAll(event.target.checked)}
+                      aria-label="Select all canvases on this page"
+                      className="size-4 cursor-pointer accent-accent"
+                    />
+                    Select all
+                  </label>
+                )}
                 <p className="text-xs text-subtle">
                   {isLoading || isPlaceholderData ? "Loading canvases..." : resultLabel}
                 </p>
@@ -1051,21 +1135,6 @@ export default function CanvasList() {
                   )}
                   {view === "grid" ? (
                     <div className="space-y-3">
-                      {selectable && (
-                        <label className="flex min-h-11 w-fit cursor-pointer sm:min-h-0 items-center gap-2 text-xs font-medium text-muted">
-                          <input
-                            type="checkbox"
-                            checked={allSelected}
-                            ref={(el) => {
-                              if (el) el.indeterminate = someSelected;
-                            }}
-                            onChange={(event) => toggleSelectAll(event.target.checked)}
-                            aria-label="Select all canvases on this page"
-                            className="size-4 cursor-pointer accent-accent"
-                          />
-                          Select all
-                        </label>
-                      )}
                       <ul
                         className={cn(
                           "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3",
@@ -1082,6 +1151,7 @@ export default function CanvasList() {
                   ) : (
                     <div>
                       <CanvasListHeader
+                        register={register}
                         selectable={selectable}
                         allSelected={allSelected}
                         someSelected={someSelected}

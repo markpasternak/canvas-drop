@@ -28,7 +28,6 @@ export interface ViewPersistence {
  */
 export function createViewPersistence(key: string, fallback: LayoutView): ViewPersistence {
   function readStored(): LayoutView | null {
-    if (typeof localStorage === "undefined") return null;
     try {
       const stored = localStorage.getItem(key);
       return stored === "grid" || stored === "list" ? stored : null;

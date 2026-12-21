@@ -218,9 +218,12 @@ function DraftRow({ field }: { field: AdminConfigField }) {
   // real skin. Save commits it. See lib/skin.ts.
   const isSkinField = field.key === "core.designSkin";
   useEffect(() => {
-    if (!isSkinField) return;
+    // Filtering remounts rows, but their drafts live on the page. Restore a
+    // pending preview with its row, except after a rejected or acknowledged save.
+    if (!isSkinField || !dirty || error) return;
+    previewSkin(draft);
     return () => restoreSkinFromCache();
-  }, [isSkinField]);
+  }, [isSkinField, dirty, draft, error]);
 
   async function save() {
     const raw = draft.trim();
@@ -306,10 +309,22 @@ function DraftRow({ field }: { field: AdminConfigField }) {
         </div>
         {field.help ? <p className="text-xs text-muted">{field.help}</p> : null}
         {isSkinField ? (
-          <p className="text-xs text-accent">
-            Changing this previews it live across the app — Save to apply for everyone, or leave
-            this page to revert.
-          </p>
+          <div className="mt-2 flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-1.5" aria-hidden>
+              <span className="cd-sample grid size-11 place-items-center rounded-lg border border-border bg-surface text-2xl">
+                Aa
+              </span>
+              <div className="flex h-11 w-5 flex-col overflow-hidden rounded-md border border-border">
+                <span className="flex-1 bg-[var(--rail)]" />
+                <span className="flex-1 bg-action" />
+                <span className="flex-1 bg-accent-subtle" />
+              </div>
+            </div>
+            <p className="max-w-md text-xs text-muted">
+              Choosing a skin previews it live here. Save to apply it to everyone, or leave this
+              page to revert.
+            </p>
+          </div>
         ) : null}
         <p className="break-all font-mono text-xs text-muted">
           {field.env !== "—" ? field.env : field.key} · {acknowledged ? "last loaded" : "now"}:{" "}
@@ -324,7 +339,6 @@ function DraftRow({ field }: { field: AdminConfigField }) {
             disabled={pending}
             onChange={(e) => {
               setDraft(e.target.value);
-              if (isSkinField) previewSkin(e.target.value);
             }}
             controlSize="md"
             wrapperClassName="flex-1 sm:w-56"

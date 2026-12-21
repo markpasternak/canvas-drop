@@ -300,24 +300,24 @@ export const SYNTAX_ROLE_ORDER = [
 
 export const SYNTAX_TOKENS: Record<ThemeName, SyntaxTokens> = {
   light: {
-    "syn-tag": "oklch(0.55 0.16 25)",
-    "syn-attr": "oklch(0.56 0.12 65)",
-    "syn-string": "oklch(0.52 0.11 150)",
+    "syn-tag": "oklch(0.49 0.16 25)",
+    "syn-attr": "oklch(0.47 0.12 65)",
+    "syn-string": "oklch(0.46 0.11 150)",
     "syn-comment": "oklch(0.42 0.02 80)",
-    "syn-keyword": "oklch(0.5 0.16 300)",
-    "syn-fn": "oklch(0.5 0.14 250)",
-    "syn-num": "oklch(0.55 0.13 45)",
-    "syn-punc": "oklch(0.5 0.02 75)",
+    "syn-keyword": "oklch(0.48 0.16 300)",
+    "syn-fn": "oklch(0.47 0.14 250)",
+    "syn-num": "oklch(0.48 0.13 45)",
+    "syn-punc": "oklch(0.47 0.02 75)",
   },
   dark: {
-    "syn-tag": "oklch(0.72 0.15 22)",
-    "syn-attr": "oklch(0.82 0.12 72)",
-    "syn-string": "oklch(0.8 0.12 152)",
+    "syn-tag": "oklch(0.88 0.15 22)",
+    "syn-attr": "oklch(0.83 0.12 72)",
+    "syn-string": "oklch(0.81 0.12 152)",
     "syn-comment": "oklch(0.88 0.02 82)",
-    "syn-keyword": "oklch(0.74 0.14 300)",
-    "syn-fn": "oklch(0.74 0.12 250)",
-    "syn-num": "oklch(0.78 0.12 52)",
-    "syn-punc": "oklch(0.62 0.01 82)",
+    "syn-keyword": "oklch(0.84 0.14 300)",
+    "syn-fn": "oklch(0.83 0.12 250)",
+    "syn-num": "oklch(0.84 0.12 52)",
+    "syn-punc": "oklch(0.82 0.01 82)",
   },
 };
 

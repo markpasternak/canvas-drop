@@ -156,10 +156,9 @@ async function landingStory(browser, run) {
       assert.equal(await page.locator(".tour .slide").count(), 13);
       assert.equal(await page.locator("[data-embla-controls]").isVisible(), script);
       assert.ok(await guide.isVisible());
-      for (const skin of ["editorial", "studio", "workshop", "canvas"]) {
+      for (const skin of ["canvas", "editorial", "studio", "workshop", "index"]) {
         await page.evaluate((s) => {
-          if (s === "editorial") document.documentElement.removeAttribute("data-skin");
-          else document.documentElement.dataset.skin = s;
+          document.documentElement.dataset.skin = s;
         }, skin);
         for (const width of [320, 390, 768, 1024, 1280, 1440]) {
           await page.setViewportSize({ width, height: 844 });
@@ -196,7 +195,7 @@ async function landingStory(browser, run) {
       await page.locator("#upload-a-recording").waitFor();
       assert.deepEqual(writes, []);
       console.log(
-        "Team roadmap, walkthrough and recording guide work across 4 skins and 6 widths with script",
+        "Team roadmap, walkthrough and recording guide work across 5 skins and 6 widths with script",
         script,
       );
     } finally {

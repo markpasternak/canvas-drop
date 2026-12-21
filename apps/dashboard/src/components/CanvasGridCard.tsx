@@ -48,6 +48,8 @@ export interface CanvasGridCardProps {
   description?: string | null;
   /** Top-left overlay (owner: bulk-select checkbox). Raised above the card click. */
   topLeft?: ReactNode;
+  /** Optional cover link. Its overflow menu sits beside the name. */
+  coverAction?: ReactNode;
   /** Caption actions, always visible and outside the preview. Raised + stop-prop. */
   actions?: ReactNode;
   /** Bottom strip extra (gallery: owner avatar/name). Raised above the card click. */
@@ -83,6 +85,7 @@ export function CanvasGridCard({
   onTagClick,
   description,
   topLeft,
+  coverAction,
   actions,
   footer,
   selected = false,
@@ -94,6 +97,8 @@ export function CanvasGridCard({
   return (
     <li
       data-canvas-item
+      data-card=""
+      data-compact={coverAction ? "" : undefined}
       className={cn(
         "group relative flex w-full max-w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-[var(--shadow-panel)]",
         cardHoverClass,
@@ -110,13 +115,14 @@ export function CanvasGridCard({
         onActivate();
       }}
     >
-      <div className="relative aspect-[3/2] overflow-hidden bg-surface-sunken">
+      <div className="cd-cover relative aspect-[5/3] overflow-hidden bg-surface-sunken">
         <div className="absolute inset-0">
           <CanvasCover seed={seed} previewUrl={previewUrl} type={type} status={status} plain />
         </div>
 
+        {coverAction}
         {topLeft && (
-          <div className="absolute left-2 top-2">
+          <div className="cd-select absolute left-2 top-2">
             <CardControls className="rounded-md border border-border bg-surface p-2 max-sm:p-0">
               {topLeft}
             </CardControls>
@@ -125,10 +131,13 @@ export function CanvasGridCard({
       </div>
 
       {/* An opaque themed caption keeps identity legible regardless of the preview. */}
-      <div className="relative flex flex-1 flex-col gap-2 p-3">
+      <div className="cd-caption relative flex flex-1 flex-col gap-2 p-3">
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            {nameLink}
+            <div className="flex w-full min-w-0 items-center justify-between gap-1">
+              {nameLink}
+              {coverAction && <CardControls className="shrink-0">{actions}</CardControls>}
+            </div>
             {badges && (
               <span className="relative z-10 flex max-w-full shrink-0 flex-wrap items-center gap-1">
                 {badges}
@@ -165,10 +174,10 @@ export function CanvasGridCard({
             </CardControls>
           )}
         </div>
-        {(footer || actions) && (
+        {(footer || (!coverAction && actions)) && (
           <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-1">
             {footer && <CardControls className="min-w-0 max-w-full flex-1">{footer}</CardControls>}
-            {actions && (
+            {!coverAction && actions && (
               <CardControls className="ml-auto flex-wrap max-sm:gap-4">{actions}</CardControls>
             )}
           </div>

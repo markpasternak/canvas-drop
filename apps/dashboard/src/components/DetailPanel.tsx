@@ -15,7 +15,7 @@ const actionBase =
   "outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
 
 /** The single coloured CTA — the teal accent moment in the rail. */
-const primaryClass = `${actionBase} bg-accent text-accent-fg hover:bg-accent-hover`;
+const primaryClass = `${actionBase} bg-action text-action-fg hover:bg-action-hover`;
 
 /** Flat secondary actions — no raised card, just a quiet hairline + subtle hover. */
 const secondaryClass = `${actionBase} border border-border text-fg hover:bg-surface-sunken`;

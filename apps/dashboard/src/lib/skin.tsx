@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import type { DesignSkin } from "./api.js";
 import { useMe } from "./queries.js";
 
@@ -9,6 +9,8 @@ const SKINS: readonly DesignSkin[] = ["canvas", "editorial", "studio", "workshop
 /** Cache all choices, including an explicit Editorial selection. */
 function applySkin(skin: DesignSkin) {
   document.documentElement.dataset.skin = skin;
+  // A real selection must outlive a preview even in a storage-disabled browser.
+  document.documentElement.dataset.savedSkin = skin;
   try {
     localStorage.setItem(KEY, skin);
   } catch {
@@ -38,6 +40,12 @@ export function commitSkin(skin: string) {
 /** Revert a live preview to the cached real skin (e.g. when the admin leaves without
  *  saving). Reads the persisted value the pre-paint bootstrap also uses. */
 export function restoreSkinFromCache() {
+  const root = document.documentElement;
+  const saved = root.dataset.savedSkin;
+  if (saved && isDesignSkin(saved)) {
+    previewSkin(saved);
+    return;
+  }
   let cached: string | null = null;
   try {
     cached = localStorage.getItem(KEY);
@@ -52,12 +60,23 @@ export function restoreSkinFromCache() {
  * The skin is instance-wide config delivered on `/api/me` (admin-set, NOT a per-user
  * preference — that axis is light/dark). Caching it in localStorage lets the
  * pre-paint dashboard bootstrap set the attribute before first paint on reload, so
- * the app never flashes editorial before resolving the configured skin. Renders nothing.
+ * the app never flashes the default before resolving the configured skin. Renders nothing.
  */
 export function SkinSync() {
   const skin = useMe().data?.designSkin;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (skin && SKINS.includes(skin)) applySkin(skin);
   }, [skin]);
   return null;
+}
+
+/** The admin picker can change navigation before the next /me request. Watch
+ * the same attribute as CSS and keep the routed page mounted across previews. */
+function watchSkin(refresh: () => void) {
+  const observer = new MutationObserver(refresh);
+  observer.observe(document.documentElement, { attributeFilter: ["data-skin"] });
+  return () => observer.disconnect();
+}
+export function useIndexLayout() {
+  return useSyncExternalStore(watchSkin, () => document.documentElement.dataset.skin === "index");
 }

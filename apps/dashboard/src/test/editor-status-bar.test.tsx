@@ -10,7 +10,7 @@ import { EditorStatusBar } from "../components/EditorStatusBar.js";
  */
 describe("EditorStatusBar (opt-in structural chrome)", () => {
   it("renders the file + counts behind the CSS gate class", () => {
-    const { container } = render(<EditorStatusBar path="index.html" fileCount={3} />);
+    const { container } = render(<EditorStatusBar path="index.html" fileCount={3} editable />);
     const bar = container.querySelector(".cd-statusbar");
     expect(bar).not.toBeNull();
     expect(bar?.textContent).toContain("index.html");
@@ -18,8 +18,13 @@ describe("EditorStatusBar (opt-in structural chrome)", () => {
     expect(bar?.textContent).toContain("UTF-8");
   });
 
+  it("never labels an image as UTF-8", () => {
+    const { container } = render(<EditorStatusBar path="map.png" fileCount={2} editable={false} />);
+    expect(container.textContent).not.toContain("UTF-8");
+  });
+
   it("handles no selected file + a singular count", () => {
-    const { container } = render(<EditorStatusBar path={null} fileCount={1} />);
+    const { container } = render(<EditorStatusBar path={null} fileCount={1} editable={false} />);
     const bar = container.querySelector(".cd-statusbar");
     expect(bar?.textContent).toContain("no file selected");
     expect(bar?.textContent).toContain("1 file");

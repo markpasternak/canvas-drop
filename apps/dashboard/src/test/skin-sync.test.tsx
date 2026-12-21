@@ -31,6 +31,7 @@ function renderWithMe(me: Me) {
 
 afterEach(() => {
   document.documentElement.removeAttribute("data-skin");
+  delete document.documentElement.dataset.savedSkin;
   try {
     localStorage.clear();
   } catch {
@@ -75,6 +76,15 @@ describe("skin preview helpers (admin picker)", () => {
     expect(document.documentElement.getAttribute("data-skin")).toBe("canvas");
     restoreSkinFromCache();
     expect(document.documentElement.getAttribute("data-skin")).toBe("studio");
+  });
+
+  it("restores the last real choice even when local storage is unavailable or stale", () => {
+    commitSkin("editorial");
+    localStorage.clear();
+    previewSkin("index");
+    previewSkin("studio");
+    restoreSkinFromCache();
+    expect(document.documentElement.dataset.skin).toBe("editorial");
   });
 
   it("commitSkin persists the previewed skin (attribute + cache)", () => {

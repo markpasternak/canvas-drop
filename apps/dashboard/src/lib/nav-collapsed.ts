@@ -4,7 +4,6 @@ const KEY = "canvas-drop-nav-collapsed";
 
 /** Read the persisted collapse choice. Defaults to expanded (false). SSR/private-mode safe. */
 function read(): boolean {
-  if (typeof localStorage === "undefined") return false;
   try {
     return localStorage.getItem(KEY) === "1";
   } catch {

@@ -1,14 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { oklchToHex } from "./contrast.js";
-import { SKIN_NAMES, SKINS, SYNTAX_TOKENS } from "./skins.js";
+import { SKIN_NAMES, SKINS, SYNTAX_ROLE_ORDER, SYNTAX_TOKENS } from "./skins.js";
 
 const css = readFileSync(
   new URL("../../../../apps/dashboard/src/styles/tokens.css", import.meta.url),
   "utf8",
 );
-const comments = [...css.matchAll(/--syn-comment:\s*(oklch\([^;]+\))/g)].map(
-  (match) => match[1] as string,
+const editor = readFileSync(
+  new URL("../../../../apps/dashboard/src/components/CodeEditor.tsx", import.meta.url),
+  "utf8",
 );
 const rgb = (value: string) => {
   const hex = oklchToHex(value);
@@ -23,22 +24,33 @@ const luminance = (values: number[]) =>
 const ratio = (a: number[], b: number[]) =>
   (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
 
-describe("code comment contrast on real editor surfaces", () => {
+describe("syntax contrast on real editor surfaces", () => {
   it("keeps CSS themes aligned with the canonical syntax palette", () => {
-    expect(comments).toHaveLength(3);
-    expect(comments[0]).toBe(SYNTAX_TOKENS.light["syn-comment"]);
-    expect(comments[1]).toBe(SYNTAX_TOKENS.dark["syn-comment"]);
-    expect(comments[1]).toBe(comments[2]);
+    for (const role of SYNTAX_ROLE_ORDER) {
+      const colors = css
+        .split(`--${role}: `)
+        .slice(1)
+        .map((part) => part.split(";")[0]);
+      expect(colors, role).toEqual([
+        SYNTAX_TOKENS.light[role],
+        SYNTAX_TOKENS.dark[role],
+        SYNTAX_TOKENS.dark[role],
+      ]);
+    }
+    expect(editor).toContain("var(--accent-subtle) 35%, transparent");
+    expect(editor).toContain("var(--accent) 16%, transparent");
   });
   for (const theme of ["light", "dark"] as const) {
     for (const skin of SKIN_NAMES) {
       it(`${theme}/${skin} clears 4.5:1 on plain, active and selected lines`, () => {
-        const foreground = rgb(SYNTAX_TOKENS[theme]["syn-comment"]);
         const surface = rgb(SKINS[skin][theme].surface);
-        const active = blend(rgb(SKINS[skin][theme]["accent-subtle"]), surface, 0.58);
-        const selected = blend(rgb(SKINS[skin][theme].accent), active, 0.21);
-        for (const background of [surface, active, selected])
-          expect(ratio(foreground, background)).toBeGreaterThanOrEqual(4.5);
+        const active = blend(rgb(SKINS[skin][theme]["accent-subtle"]), surface, 0.35);
+        const selected = blend(rgb(SKINS[skin][theme].accent), active, 0.16);
+        for (const role of SYNTAX_ROLE_ORDER) {
+          const foreground = rgb(SYNTAX_TOKENS[theme][role]);
+          for (const background of [surface, active, selected])
+            expect(ratio(foreground, background), role).toBeGreaterThanOrEqual(4.5);
+        }
       });
     }
   }

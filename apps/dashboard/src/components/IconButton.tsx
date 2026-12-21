@@ -14,7 +14,7 @@ const base =
 
 const tones: Record<Tone, string> = {
   default: "border-transparent text-muted hover:bg-surface-hover hover:text-fg",
-  accent: "border-transparent bg-accent text-accent-fg hover:bg-accent-hover",
+  accent: "border-transparent bg-action text-action-fg hover:bg-action-hover",
   danger: "border-transparent text-danger hover:bg-danger-subtle hover:text-danger",
 };
 

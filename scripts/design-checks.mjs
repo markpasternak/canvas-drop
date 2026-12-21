@@ -68,6 +68,9 @@ async function phoneLibrary(page, server) {
   }
   await row.waitFor();
   await page.unroute(isLibrary);
+  assert.equal(await grid.getAttribute("aria-pressed"), "true");
+  await list.tap();
+  await page.waitForURL(/view=list/);
   assert.equal(await list.getAttribute("aria-pressed"), "true");
   assert.equal(await row.getByRole("checkbox").count(), 0);
   await action("Select").tap();

@@ -174,7 +174,7 @@ export default function Onboarding() {
           <AgentSetup />
           <a
             href="/docs/agents/mcp"
-            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg hover:bg-accent-hover"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-action px-4 text-sm font-medium text-action-fg hover:bg-action-hover"
           >
             How to connect your agent <ArrowRight size={16} aria-hidden />
           </a>

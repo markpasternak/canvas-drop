@@ -698,7 +698,7 @@ describe("share route", () => {
     expect(emailInput).toBeVisible();
     expect(emailInput).toHaveClass("h-10");
     expect(personRole).toHaveClass("h-10");
-    expect(addButton).toHaveClass("h-10", "bg-accent");
+    expect(addButton).toHaveClass("h-10", "bg-action");
     expect(personRole).toHaveAccessibleDescription(
       /Viewers can open this canvas.*Editors can also change/,
     );
