@@ -385,6 +385,17 @@ export async function verifyDesign(browser, { server }, example) {
         assert.equal(await caption.textContent(), "Roadmap · H2");
         assert.ok(await caption.evaluate((el) => Number(getComputedStyle(el).fontWeight) >= 550));
         assert.equal(await page.locator(".roadmap-stream").count(), 5);
+        await page.getByRole("link", { name: "Compare all five styles" }).click();
+        await page.waitForURL("**/docs/self-hosting/configuration#design-skins");
+        const previews = page.locator('a[href^="/docs/assets/skin-"]');
+        assert.equal(await previews.count(), 5);
+        for (const link of await previews.all()) {
+          const box = await link.boundingBox();
+          assert.ok(
+            box && box.x >= 0 && box.x + box.width <= page.viewportSize().width,
+            "Theme previews must be reachable without sideways scrolling on a phone",
+          );
+        }
       }
     }
     await dailyTasks(page, server, canvas);

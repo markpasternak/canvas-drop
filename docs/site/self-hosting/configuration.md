@@ -153,25 +153,26 @@ sign-in action instead of instance or org branding.
 
 ## Design skins
 
-Open **Admin → Configuration**, search for **Design skin**, then choose a skin to
-preview it in your browser. **Save** applies the choice to the instance. Leave
-Configuration without saving to end the preview. Users with an open tab can
-reload to pick up the change. Cached public pages can keep the earlier style
-until they refresh, for up to an hour.
+Choose a name to open a full-size screenshot of the same workspace in each skin.
 
-| Skin | What changes | Starting view | Full preview |
-|------|--------------|---------------|--------------|
-| `canvas` (default) | Violet actions, a pale navigation rail and framed covers | Grid | [Canvas screenshot](/docs/assets/skin-canvas.webp) |
-| `editorial` | A forest green rail and Newsreader for page titles | Grid | [Editorial screenshot](/docs/assets/skin-editorial.webp) |
-| `studio` | Warm surfaces, terracotta actions and unframed covers | Grid | [Studio screenshot](/docs/assets/skin-studio.webp) |
-| `workshop` | Blue controls, tighter spacing and smaller corners | Grid | [Workshop screenshot](/docs/assets/skin-workshop.webp) |
-| `index` | A dark top bar on desktop, lime actions and rows with access and update times | List | [Index screenshot](/docs/assets/skin-index.webp) |
+- **[Canvas](/docs/assets/skin-canvas.webp)** (default) frames each cover and pairs a pale sidebar with violet buttons.
+- **[Editorial](/docs/assets/skin-editorial.webp)** uses a forest green sidebar and Newsreader for page titles.
+- **[Studio](/docs/assets/skin-studio.webp)** gives covers more space with open edges and terracotta buttons.
+- **[Workshop](/docs/assets/skin-workshop.webp)** fits more on screen with tighter spacing and compact blue controls.
+- **[Index](/docs/assets/skin-index.webp)** puts access and recent edits side by side in a list. A dark top bar and lime buttons replace the desktop sidebar.
 
 ![The same projects in Canvas and Index](/docs/assets/landing-skins.webp)
+
+To try a skin, open **Admin → Configuration** and search for **Design skin**.
+Select one to preview it in your browser. **Save** applies it to the instance.
+Leave Configuration without saving to end the preview. Users with an open tab
+can reload to pick up the change. Cached public pages can keep the earlier style
+until they refresh, for up to an hour.
 
 The dashboard, editor, welcome page, documentation and legal pages use the
 selected skin. Published canvas files keep their own styling. Each person can
 still choose light or dark mode and [switch views](/docs/authoring/sharing).
+Index starts in list view. The other four skins start in grid view.
 A link with `?view=grid` or `?view=list` takes priority for that visit, followed
 by the browser's saved choice and finally the skin's starting view.
 
