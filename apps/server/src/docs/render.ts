@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { SkinName } from "@canvas-drop/shared";
+import { DEFAULT_SKIN, type SkinName, syntaxCssVars } from "@canvas-drop/shared";
 import { escapeHtml } from "../http/error-pages.js";
 import { SITE_STYLES, SITE_THEME_SCRIPT, siteFooter, siteHeader } from "../http/site-chrome.js";
 import { skinnedHtmlTag } from "../http/skin-html.js";
@@ -122,12 +122,24 @@ const DOCS_STYLES = `${SITE_STYLES}
   .doc tr:last-child td { border-bottom: 0; }
   .doc blockquote { margin: 1rem 0; padding: .75rem 1rem; border-left: 3px solid var(--accent); background: var(--accent-subtle); border-radius: 0 .5rem .5rem 0; }
   .doc blockquote p { margin: .25rem 0; color: var(--fg); }
-  /* minimal hljs token colors (token classes emitted at build time) */
-  .hljs-keyword, .hljs-built_in, .hljs-literal { color: #8250df; }
-  .hljs-string, .hljs-attr { color: #0a7d28; }
-  .hljs-comment { color: var(--subtle); font-style: italic; }
-  .hljs-title, .hljs-section, .hljs-name { color: #1f6feb; }
-  .hljs-number { color: #b5500a; }
+  /* Share the editor's syntax colors on the docs code surface. */
+  :root {
+${syntaxCssVars("light", "    ")}
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+${syntaxCssVars("dark", "      ")}
+    }
+  }
+  :root[data-theme="dark"] {
+${syntaxCssVars("dark", "    ")}
+  }
+  .hljs-keyword, .hljs-built_in, .hljs-literal { color: var(--syn-keyword); }
+  .hljs-string { color: var(--syn-string); }
+  .hljs-attr { color: var(--syn-attr); }
+  .hljs-comment { color: var(--syn-comment); font-style: italic; }
+  .hljs-title, .hljs-section, .hljs-name { color: var(--syn-fn); }
+  .hljs-number { color: var(--syn-num); }
   .prevnext { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
   .prevnext a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); text-decoration: none; font-size: .875rem; }
   @media (max-width: 48rem) {
@@ -141,20 +153,6 @@ const DOCS_STYLES = `${SITE_STYLES}
     nav.toc a { min-height: 44px; }
     .content { padding-block: 2rem 3rem; }
   }
-  /* dark syntax colors: when following the OS (no explicit data-theme) and dark,
-     or when dark is explicitly chosen. The \`:root[data-theme="dark"]\` selectors
-     also outrank the light defaults above so an explicit dark choice wins on a
-     light OS. */
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme]) .hljs-keyword, :root:not([data-theme]) .hljs-built_in, :root:not([data-theme]) .hljs-literal { color: #d2a8ff; }
-    :root:not([data-theme]) .hljs-string, :root:not([data-theme]) .hljs-attr { color: #7ee787; }
-    :root:not([data-theme]) .hljs-title, :root:not([data-theme]) .hljs-section, :root:not([data-theme]) .hljs-name { color: #79c0ff; }
-    :root:not([data-theme]) .hljs-number { color: #ffa657; }
-  }
-  :root[data-theme="dark"] .hljs-keyword, :root[data-theme="dark"] .hljs-built_in, :root[data-theme="dark"] .hljs-literal { color: #d2a8ff; }
-  :root[data-theme="dark"] .hljs-string, :root[data-theme="dark"] .hljs-attr { color: #7ee787; }
-  :root[data-theme="dark"] .hljs-title, :root[data-theme="dark"] .hljs-section, :root[data-theme="dark"] .hljs-name { color: #79c0ff; }
-  :root[data-theme="dark"] .hljs-number { color: #ffa657; }
   /* ---- mermaid diagrams ----
      Rendered client-side by the self-hosted renderer into an <svg> (themed from the
      live design tokens). Before the script runs (or with JS off) the raw diagram
@@ -212,13 +210,13 @@ function socialMeta(path: string, title: string, description: string, origin: st
 
 /** Render the full HTML for a doc page, or null if the path is unknown.
  *  `origin` (config.baseUrl) makes the social-card URLs absolute. `skin` is the
- *  effective instance design skin (resolved per-request, default editorial), stamped
+ *  effective instance design skin (resolved per-request, default Canvas), stamped
  *  on <html> via the shared helper exactly like the landing page. Pages with a
  *  ```mermaid block lazily load the self-hosted /docs/mermaid.js renderer. */
 export function renderDocPage(
   path: string,
   origin = "",
-  skin: SkinName = "editorial",
+  skin: SkinName = DEFAULT_SKIN,
 ): string | null {
   const page = byPath.get(path);
   if (!page) return null;

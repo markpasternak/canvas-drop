@@ -43,7 +43,7 @@ export function CreateSuccess({
               value={result.url}
               label="Copy link"
               toastMessage="Canvas link copied"
-              className="min-h-11 bg-accent px-4 text-sm text-accent-fg hover:bg-accent/90 hover:text-accent-fg"
+              className="min-h-11 bg-action px-4 text-sm text-action-fg hover:bg-action/90 hover:text-action-fg"
             />
           )}
           {result.action === "add" && (
@@ -51,7 +51,7 @@ export function CreateSuccess({
               href={`/canvases/${result.id}/share${result.file ? `?file=${encodeURIComponent(result.file)}` : ""}#people`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 rounded-md bg-accent px-4 font-medium text-accent-fg"
+              className="inline-flex min-h-11 items-center gap-2 rounded-md bg-action px-4 font-medium text-action-fg"
             >
               Add a teammate
               <ArrowSquareOut size={16} aria-label="in a new tab" />

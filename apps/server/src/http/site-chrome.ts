@@ -44,7 +44,7 @@ code, pre { font-family: ${BRAND.fontMono}; }
 .site-header-inner { min-height: var(--site-header-height); display: flex; align-items: center; gap: 1.5rem; }
 .site-brand { display: inline-flex; align-items: center; gap: .625rem; flex-shrink: 0; color: var(--fg); text-decoration: none; font-size: .9375rem; font-weight: 650; letter-spacing: -.025em; line-height: 1; }
 .site-brand:hover { color: var(--fg); text-decoration: none; }
-.site-logo { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: .625rem; background: var(--accent); --logo-frame: var(--accent-fg); --logo-drop: var(--accent-fg); }
+.site-logo { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: .625rem; background: var(--action); --logo-frame: var(--action-fg); --logo-drop: var(--action-fg); }
 .site-logo .mark { width: 1.25rem; height: 1.25rem; }
 .site-header .site-brand { margin-right: auto; }
 .site-nav, .site-links { display: flex; align-items: center; gap: 1.25rem; }

@@ -29,6 +29,7 @@ import { UserMenu, useSwitchedAccountNotice } from "./components/UserMenu.js";
 import { cn } from "./lib/cn.js";
 import { useNavCollapsed } from "./lib/nav-collapsed.js";
 import { useMe } from "./lib/queries.js";
+import { useIndexLayout } from "./lib/skin.js";
 
 /** Section links shown in the left rail and the mobile menu. `exact` keeps
  *  "Canvases" from lighting on canvas detail pages; `adminOnly` is filtered by
@@ -72,7 +73,7 @@ const SECTION_LINKS: readonly SectionLink[] = [
   { to: "/admin", label: "Admin", icon: ShieldCheck, adminOnly: true },
 ];
 
-/** The teal logo tile from the preview's `.brand .mark`: a rounded accent-filled
+/** The logo tile from the preview's `.brand .mark`: a rounded accent-filled
  *  square with the white brand mark, paired with the "canvas-drop" wordmark. A
  *  link home; org-agnostic and re-skinnable. */
 function Brand({ collapsed, compact }: { collapsed?: boolean; compact?: boolean }) {
@@ -86,7 +87,7 @@ function Brand({ collapsed, compact }: { collapsed?: boolean; compact?: boolean 
         collapsed && "justify-center",
       )}
     >
-      <span className="grid size-9 shrink-0 place-items-center rounded-[0.625rem] bg-accent shadow-[var(--shadow-ctrl,0_1px_2px_hsl(var(--shadow-color)/0.12))] [--logo-frame:var(--accent-fg)] [--logo-drop:var(--accent-fg)]">
+      <span className="grid size-9 shrink-0 place-items-center rounded-[0.625rem] bg-action shadow-[var(--shadow-ctrl,0_1px_2px_hsl(var(--shadow-color)/0.12))] [--logo-frame:var(--action-fg)] [--logo-drop:var(--action-fg)]">
         <BrandMark className="size-5" />
       </span>
       {!collapsed && (
@@ -105,7 +106,7 @@ function Brand({ collapsed, compact }: { collapsed?: boolean; compact?: boolean 
 
 /** The prominent "Create canvas" button — the dominant create action, pinned near
  *  the brand in the rail (and in the mobile top bar). */
-function CreateCanvasButton({
+export function CreateCanvasButton({
   onSelect,
   className,
   compact,
@@ -124,9 +125,9 @@ function CreateCanvasButton({
       title="Create canvas"
       onClick={onSelect}
       className={cn(
-        "cd-touch-target inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-accent text-[0.8125rem] font-semibold text-accent-fg",
+        "cd-touch-target inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-action text-[0.8125rem] font-semibold text-action-fg",
         collapsed ? "px-0" : "px-3.5",
-        "shadow-[var(--shadow-panel)] transition-all duration-100 [transition-timing-function:var(--ease-out)] hover:bg-accent-hover active:translate-y-px",
+        "shadow-[var(--shadow-panel)] transition-all duration-100 [transition-timing-function:var(--ease-out)] hover:bg-action-hover active:translate-y-px",
         className,
       )}
     >
@@ -288,6 +289,7 @@ export function AppLayout() {
     };
   }, [menuOpen]);
 
+  const indexLayout = useIndexLayout();
   const inEditor = /^\/canvases\/[^/]+\/editor\/?$/.test(pathname);
   const admin = me.data?.isAdmin && (pathname === "/admin" || pathname.startsWith("/admin/"));
   const links = admin ? ADMIN_LINKS : SECTION_LINKS.filter((l) => !l.adminOnly || me.data?.isAdmin);
@@ -326,7 +328,7 @@ export function AppLayout() {
     <div
       className={cn(
         "min-h-dvh bg-canvas",
-        !inEditor && "lg:grid",
+        !inEditor && !indexLayout && "lg:grid",
         // The rail column width follows the collapse state so the content area
         // reflows. The width transition is reduced-motion-safe — base.css zeroes
         // transition-duration under prefers-reduced-motion.
@@ -355,10 +357,46 @@ export function AppLayout() {
           nav in the middle, Docs + the account row pinned at the bottom. The theme
           switch lives inside the account menu.
           When collapsed every item is icon-only but keeps its accessible name. ── */}
-      {!inEditor && (
+      {!inEditor && indexLayout && (
+        <header className="cd-topnav cd-chrome relative z-30 hidden lg:flex items-center gap-4 px-6 xl:gap-8">
+          <Brand />
+          {admin && (
+            <Link
+              to="/"
+              className="flex items-center gap-1 text-sm text-muted hover:text-fg"
+              aria-label="Back to workspace"
+              title="Back to workspace"
+            >
+              <ArrowLeft size={17} aria-hidden />
+              <span className="hidden xl:inline">Workspace</span>
+            </Link>
+          )}
+          <nav
+            className="flex items-stretch self-stretch gap-1"
+            aria-label={admin ? "Admin sections" : "Sections"}
+          >
+            {links.map((link) => renderLink(link))}
+          </nav>
+          <div className="ml-auto flex items-center gap-2">
+            {!admin && pathname !== "/" && <CreateCanvasButton compact />}
+            <button
+              type="button"
+              className="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-hover hover:text-fg"
+              aria-label="Search commands and canvases"
+              title="Search commands and canvases (⌘K / Ctrl+K)"
+              onClick={openCommandPalette}
+            >
+              <MagnifyingGlass size={18} aria-hidden />
+            </button>
+            <DocsLink collapsed />
+            {me.data && <UserMenu me={me.data} />}
+          </div>
+        </header>
+      )}
+      {!inEditor && !indexLayout && (
         <aside
           className={cn(
-            "sticky top-0 hidden h-dvh flex-col gap-5 border-border/80 border-r bg-surface py-4 lg:flex",
+            "cd-sidebar cd-chrome sticky top-0 hidden h-dvh flex-col gap-5 border-border/80 border-r bg-surface py-4 lg:flex",
             collapsed ? "px-2" : "px-3.5",
           )}
           aria-label="Sidebar"
@@ -400,7 +438,7 @@ export function AppLayout() {
             aria-label="Search commands and canvases"
             title="Search commands and canvases (⌘K / Ctrl+K)"
             className={cn(
-              "cd-touch-target flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm text-muted hover:bg-surface-hover hover:text-fg",
+              "cd-touch-target flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm text-muted hover:bg-surface-hover hover:text-fg",
               collapsed && "justify-center px-0",
             )}
           >
@@ -449,7 +487,7 @@ export function AppLayout() {
       <div className="flex min-w-0 flex-col">
         {!inEditor && (
           <header className="sticky top-0 z-30 border-b border-border/80 bg-surface/90 backdrop-blur-xl supports-[backdrop-filter]:bg-surface/78 lg:hidden">
-            <div className="flex h-16 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5">
+            <div className="cd-mobilebar cd-chrome flex h-16 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5">
               <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                 {/* Mobile menu toggle — the section nav lives in the rail, hidden
                   below `lg`, so this hamburger is the only way to reach the

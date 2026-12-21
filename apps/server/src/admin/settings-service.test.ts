@@ -50,13 +50,15 @@ describe("adminSettingsService — effectiveDesignSkin (admin runtime flip)", ()
   it("lets a DB override win over env/default, and reverts when cleared", async () => {
     const s = adminSettingsService({
       settings: fakeSettings(),
-      config: loadConfig({ CANVAS_DROP_AUTH_MODE: "dev" }), // default editorial
+      config: loadConfig({ CANVAS_DROP_AUTH_MODE: "dev" }), // default Canvas
     });
-    expect(await s.effectiveDesignSkin()).toBe("editorial");
+    expect(await s.effectiveDesignSkin()).toBe("canvas");
+    await s.setConfigOverride("core.designSkin", "index");
+    expect(await s.effectiveDesignSkin()).toBe("index");
     await s.setConfigOverride("core.designSkin", "workshop");
     expect(await s.effectiveDesignSkin()).toBe("workshop");
     await s.clearConfigOverride("core.designSkin");
-    expect(await s.effectiveDesignSkin()).toBe("editorial");
+    expect(await s.effectiveDesignSkin()).toBe("canvas");
   });
 
   it("ignores a stored value that isn't a known skin (falls back to config)", async () => {

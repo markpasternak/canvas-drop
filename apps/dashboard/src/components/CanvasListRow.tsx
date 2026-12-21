@@ -30,7 +30,9 @@ export interface CanvasListRowProps {
   previewUrl?: string;
   /** Cover content axis — drives the (aria-hidden) fallback marker. */
   coverType?: CoverType;
-  /** The single accessible affordance: a router <Link> or external <a>. */
+  /** Index keeps the same management link and activation behavior in a register. */
+  register?: { coverAction?: ReactNode; address: string; access: ReactNode; updated: ReactNode };
+  /** A router <Link> or external <a>. */
   nameLink: ReactNode;
   /** Whole-row navigation (mirrors the name link target). */
   onActivate: () => void;
@@ -59,6 +61,7 @@ export function CanvasListRow({
   previewUrl,
   coverType: type,
   nameLink,
+  register,
   onActivate,
   badges,
   meta,
@@ -93,62 +96,99 @@ export function CanvasListRow({
         onActivate();
       }}
     >
-      {/* On a phone the menu sits by the title. Keep its touch target clear of
+      {register ? (
+        <div className="cd-register">
+          <div className="cd-identity flex min-w-0 items-center gap-3 lg:gap-4">
+            {leading}
+            <div
+              className={cn(
+                "cd-thumb relative shrink-0 overflow-hidden rounded-md",
+                !!leading && "max-sm:hidden",
+              )}
+            >
+              <CanvasCover seed={seed} previewUrl={previewUrl} type={type} plain />
+              {register.coverAction}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {nameLink}
+                {badges}
+              </div>
+              <p className="mt-1 truncate font-mono text-xs text-muted" title={register.address}>
+                {register.address}
+              </p>
+              {meta && <p className="truncate text-xs text-muted">{meta}</p>}
+            </div>
+          </div>
+          <div className="cd-access flex min-w-0 flex-wrap items-center gap-1.5">
+            {register.access}
+          </div>
+          <div className="cd-updated text-muted text-xs">{register.updated}</div>
+          <div className="cd-commands">{actions}</div>
+        </div>
+      ) : (
+        <>
+          {/* On a phone the menu sits by the title. Keep its touch target clear of
           the title link, including on rows with long project or workspace names. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-4">
-        <div className="flex min-w-0 grow basis-full items-start gap-3 sm:items-center sm:gap-4 lg:basis-0">
-          {leading}
-          {/* Hero thumbnail (decorative; the name is the affordance). The row thumb is
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-4">
+            <div className="flex min-w-0 grow basis-full items-start gap-3 sm:items-center sm:gap-4 lg:basis-0">
+              {leading}
+              {/* Hero thumbnail (decorative; the name is the affordance). The row thumb is
               too small to legibly overlay a title, so it stays the plain seeded mesh —
               pure background, no baked-in text — the row's own columns carry the labels. */}
-          <div
-            className={cn(
-              "aspect-[3/2] w-[4.625rem] shrink-0 overflow-hidden rounded-md border border-border/60 max-sm:mt-1 sm:w-20",
-              !!leading && "max-sm:hidden",
-            )}
-          >
-            <CanvasCover seed={seed} previewUrl={previewUrl} type={type} plain />
-          </div>
-          <div className="min-w-0 flex-1 max-sm:pr-10">
-            <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-1.5">
-              {nameLink}
-              {badges && (
-                <span className="flex min-w-0 flex-wrap items-center gap-1">{badges}</span>
-              )}
+              <div
+                className={cn(
+                  "aspect-[3/2] w-[4.625rem] shrink-0 overflow-hidden rounded-md border border-border/60 max-sm:mt-1 sm:w-20",
+                  !!leading && "max-sm:hidden",
+                )}
+              >
+                <CanvasCover seed={seed} previewUrl={previewUrl} type={type} plain />
+              </div>
+              <div className="min-w-0 flex-1 max-sm:pr-10">
+                <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-1.5">
+                  {nameLink}
+                  {badges && (
+                    <span className="flex min-w-0 flex-wrap items-center gap-1">{badges}</span>
+                  )}
+                </div>
+                {meta && (
+                  <div
+                    data-row-meta
+                    className="mt-0.5 text-xs text-subtle max-sm:[overflow-wrap:anywhere] sm:truncate"
+                  >
+                    {meta}
+                  </div>
+                )}
+                {desc && (
+                  <div
+                    className={cn(
+                      "mt-1 truncate text-xs text-muted",
+                      hasDetails && "max-sm:hidden",
+                    )}
+                    title={desc}
+                  >
+                    {desc}
+                  </div>
+                )}
+                {tags && <div className={cn("mt-1.5", hasDetails && "max-sm:hidden")}>{tags}</div>}
+              </div>
             </div>
-            {meta && (
+
+            {stats && <div className="hidden shrink-0 items-center gap-8 lg:flex">{stats}</div>}
+
+            {actions && (
               <div
-                data-row-meta
-                className="mt-0.5 text-xs text-subtle max-sm:[overflow-wrap:anywhere] sm:truncate"
+                className={cn(
+                  "flex max-w-full flex-wrap items-center gap-1 max-sm:gap-4 sm:ml-auto lg:shrink-0 max-sm:[&_[data-action-menu]]:absolute max-sm:[&_[data-action-menu]]:right-0 max-sm:[&_[data-action-menu]]:top-1",
+                  leading ? "max-sm:ml-14" : "max-sm:ml-[5.375rem]",
+                )}
               >
-                {meta}
+                {actions}
               </div>
             )}
-            {desc && (
-              <div
-                className={cn("mt-1 truncate text-xs text-muted", hasDetails && "max-sm:hidden")}
-                title={desc}
-              >
-                {desc}
-              </div>
-            )}
-            {tags && <div className={cn("mt-1.5", hasDetails && "max-sm:hidden")}>{tags}</div>}
           </div>
-        </div>
-
-        {stats && <div className="hidden shrink-0 items-center gap-8 lg:flex">{stats}</div>}
-
-        {actions && (
-          <div
-            className={cn(
-              "flex max-w-full flex-wrap items-center gap-1 max-sm:gap-4 sm:ml-auto lg:shrink-0 max-sm:[&_[data-action-menu]]:absolute max-sm:[&_[data-action-menu]]:right-0 max-sm:[&_[data-action-menu]]:top-1",
-              leading ? "max-sm:ml-14" : "max-sm:ml-[5.375rem]",
-            )}
-          >
-            {actions}
-          </div>
-        )}
-      </div>
+        </>
+      )}
     </li>
   );
 }

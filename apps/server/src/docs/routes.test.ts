@@ -163,9 +163,7 @@ describe("docs routes", () => {
     const skinned = docsRoutes(config, { skin: async () => "canvas" });
     const html = await (await skinned.request("/docs")).text();
     expect(html).toContain('data-skin="canvas"');
-    // Default (no resolver) stays editorial — no skin attribute on <html>.
     const plain = await (await app().request("/docs")).text();
-    expect(plain).toContain('<html lang="en">');
-    expect(plain).not.toContain('data-skin="editorial"');
+    expect(plain).toContain('<html lang="en" data-skin="canvas">');
   });
 });

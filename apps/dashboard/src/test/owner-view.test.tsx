@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/Toast.js";
 import { persistOwnerView, readStoredOwnerView, resolveOwnerView } from "../lib/owner-view.js";
+import { SkinSync } from "../lib/skin.js";
 import { ThemeProvider } from "../lib/theme.js";
 import { routeTree } from "../router.js";
 
@@ -50,7 +51,7 @@ function summaryFor(canvases: Array<ReturnType<typeof canvas>>) {
   };
 }
 
-function stub(all: Array<ReturnType<typeof canvas>>) {
+function stub(all: Array<ReturnType<typeof canvas>>, designSkin = "canvas") {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -67,6 +68,7 @@ function stub(all: Array<ReturnType<typeof canvas>>) {
           name: "U",
           avatarUrl: null,
           isAdmin: false,
+          designSkin,
           authMode: "dev",
         });
       }
@@ -94,6 +96,7 @@ function renderAt(path: string) {
   render(
     <ThemeProvider>
       <QueryClientProvider client={qc}>
+        <SkinSync />
         <ToastProvider>
           {/* biome-ignore lint/suspicious/noExplicitAny: test router instance */}
           <RouterProvider router={router as any} />
@@ -127,6 +130,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete document.documentElement.dataset.skin;
+  delete document.documentElement.dataset.savedSkin;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   try {
@@ -166,6 +171,77 @@ describe("resolveOwnerView — precedence URL > localStorage > default(grid)", (
 });
 
 describe("Owner list — default view + persisted preference (U8)", () => {
+  it("renders the Index library and menu even when the browser blocks storage", async () => {
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("Storage access denied", "SecurityError");
+    });
+    stub([canvas({ access: "private" })], "index");
+    renderAt("/");
+    expect(await screen.findByText("Updated")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Alpha canvas" })).toHaveAttribute(
+      "href",
+      "http://x/c/alpha",
+    );
+    expect(screen.getByRole("button", { name: "More actions for Alpha canvas" })).toBeEnabled();
+  });
+
+  it("Index shows the register with its own open link, details and draft setup", async () => {
+    stub(
+      [
+        canvas({ access: "whole_org" }),
+        canvas({
+          id: "beta",
+          slug: "beta",
+          title: "Beta",
+          access: "private",
+          publicationState: "draft",
+          lastDeploy: null,
+        }),
+      ],
+      "index",
+    );
+    const router = renderAt("/");
+    expect(await screen.findByRole("link", { name: "Open Alpha canvas" })).toHaveAttribute(
+      "href",
+      "http://x/c/alpha",
+    );
+    expect(await screen.findByText("Updated")).toBeInTheDocument();
+    expect(isListRendered()).toBe(true);
+    expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
+    expect(screen.getByText("Whole org")).toBeInTheDocument();
+    expect(screen.getByText("Restricted")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Continue setup for Beta" })).toHaveAttribute(
+      "href",
+      "/canvases/beta/editor",
+    );
+    expect(screen.queryByRole("link", { name: "Open Beta" })).toBeNull();
+    const trigger = screen.getByRole("button", { name: "More actions for Alpha canvas" });
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Details" }));
+    await screen.findByRole("button", { name: "Close details" });
+    expect(router.state.location.search).toMatchObject({ selected: "alpha" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it.each(["/", "/?view=grid"])(
+    "Index respects a chosen grid and keeps the project menu on %s",
+    async (path) => {
+      persistOwnerView(path === "/" ? "grid" : "list");
+      stub([canvas({ access: "private" })], "index");
+      renderAt(path);
+      await screen.findByRole("link", { name: "View details for Alpha canvas" });
+      expect(isGridRendered()).toBe(true);
+      await userEvent.click(screen.getByRole("button", { name: "More actions for Alpha canvas" }));
+      expect(await screen.findByRole("menuitem", { name: "Open canvas" })).toHaveAttribute(
+        "href",
+        "http://x/c/alpha",
+      );
+      expect(screen.getByRole("menuitem", { name: "Details" })).toBeInTheDocument();
+    },
+  );
+
   it("first visit (no stored pref, no param) renders grid on first paint — no flash", async () => {
     stub([canvas()]);
     renderAt("/");

@@ -39,7 +39,7 @@ const designSkinField: AdminConfigField = {
   group: "Core",
   label: "Design skin",
   type: "enum",
-  enumValues: ["editorial", "studio", "workshop", "canvas"],
+  enumValues: ["canvas", "editorial", "studio", "workshop", "index"],
   editable: true,
   source: "environment",
   overridden: false,
@@ -64,7 +64,7 @@ describe("admin configuration — enum field (the design-skin flip control)", ()
     renderRow(designSkinField);
     const select = screen.getByRole("combobox", { name: "Design skin" }) as HTMLSelectElement;
     expect(select).toBeInTheDocument();
-    for (const v of ["editorial", "studio", "workshop", "canvas"]) {
+    for (const v of ["canvas", "editorial", "studio", "workshop", "index"]) {
       expect(within(select).getByRole("option", { name: v })).toBeInTheDocument();
     }
     expect(select.value).toBe("editorial");

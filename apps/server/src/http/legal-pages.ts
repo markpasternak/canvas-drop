@@ -1,4 +1,4 @@
-import type { Config, SkinName } from "@canvas-drop/shared";
+import { type Config, DEFAULT_SKIN, type SkinName } from "@canvas-drop/shared";
 import { Hono } from "hono";
 import { escapeAttribute, escapeHtml } from "./error-pages.js";
 import { baseSecurityHeaders } from "./security-headers.js";
@@ -35,7 +35,7 @@ const OPERATOR = {
 /**
  * `opts.skin` resolves the effective instance design skin per-request (admin DB
  * override over env/default), threaded in from `app.ts` like the landing + docs
- * surfaces, so the legal pages wear the active skin too. Default editorial when no
+ * surfaces, so the legal pages wear the active skin too. Use the configured skin when no
  * resolver is supplied.
  */
 export function legalRoutes(
@@ -44,7 +44,7 @@ export function legalRoutes(
 ): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const origin = config.baseUrl;
-  const resolveSkin = opts.skin ?? (async () => "editorial" as const);
+  const resolveSkin = opts.skin ?? (async () => config.designSkin);
   app.get("/privacy", async () => htmlResponse(renderPrivacyPage(origin, await resolveSkin())));
   app.get("/terms", async () => htmlResponse(renderTermsPage(origin, await resolveSkin())));
   return app;
@@ -126,7 +126,7 @@ ${SITE_STYLES}
 
 const CONTACT_LINK = `<a href="mailto:${escapeAttribute(OPERATOR.contactEmail)}">${escapeHtml(OPERATOR.contactEmail)}</a>`;
 
-export function renderPrivacyPage(origin = "", skin: SkinName = "editorial"): string {
+export function renderPrivacyPage(origin = "", skin: SkinName = DEFAULT_SKIN): string {
   const body = `
     <h2>Who we are</h2>
     <p>${escapeHtml(OPERATOR.name)} ("canvas-drop", "we", "us") operates this instance and is the data
@@ -189,7 +189,7 @@ export function renderPrivacyPage(origin = "", skin: SkinName = "editorial"): st
   });
 }
 
-export function renderTermsPage(origin = "", skin: SkinName = "editorial"): string {
+export function renderTermsPage(origin = "", skin: SkinName = DEFAULT_SKIN): string {
   const body = `
     <h2>Acceptance</h2>
     <p>By accessing or using canvas-drop, you agree to these Terms. If you do not agree, do not use

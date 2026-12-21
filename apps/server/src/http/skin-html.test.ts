@@ -6,12 +6,12 @@ import { renderPrivacyPage } from "./legal-pages.js";
 import { skinnedHtmlTag, skinStyleCss } from "./skin-html.js";
 
 describe("shared skin-html emitter", () => {
-  it("stamps data-skin on <html> for alternates but never for editorial", () => {
-    expect(skinnedHtmlTag("editorial")).toBe('<html lang="en">');
+  it("stamps data-skin on <html> for every named skin", () => {
+    expect(skinnedHtmlTag("editorial")).toBe('<html lang="en" data-skin="editorial">');
     expect(skinnedHtmlTag("studio")).toBe('<html lang="en" data-skin="studio">');
     // Extra root attrs (e.g. an explicit theme) compose before the skin attr.
     expect(skinnedHtmlTag("editorial", 'data-theme="dark"')).toBe(
-      '<html lang="en" data-theme="dark">',
+      '<html lang="en" data-theme="dark" data-skin="editorial">',
     );
     expect(skinnedHtmlTag("canvas", 'data-theme="dark"')).toBe(
       '<html lang="en" data-theme="dark" data-skin="canvas">',
@@ -25,7 +25,6 @@ describe("shared skin-html emitter", () => {
     expect(skinStyleCss({ darkToggle: true })).toContain(skinOverridesCss({ darkToggle: true }));
     // The dark-toggle variant is a strict superset (adds [data-theme="dark"] selectors).
     for (const skin of SKIN_NAMES) {
-      if (skin === "editorial") continue;
       expect(skinStyleCss({ darkToggle: true })).toContain(
         `:root[data-skin="${skin}"][data-theme="dark"]`,
       );

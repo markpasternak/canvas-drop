@@ -44,12 +44,12 @@ it("provides an isolated workshop download with an explicit authenticated import
   }
 });
 describe("landing page design skin", () => {
-  it("omits data-skin for the default editorial skin (matches the SPA's attribute-free default)", () => {
+  it("stamps the canvas skin explicitly", () => {
     const html = renderLandingPage("https://x.com", "oidc", false);
-    // The <html> tag carries no skin attribute (editorial is the base :root); the CSS still
-    // ships the alternate [data-skin] override blocks, so assert against the tag specifically.
-    expect(html).toContain('<html lang="en">');
-    expect(html).not.toContain('data-skin="editorial"');
+    expect(html).toContain('<html lang="en" data-skin="canvas">');
+    expect(html).toContain("Preview five styles in Admin");
+    expect(html).toContain("shown in the Canvas skin");
+    expect(html).toContain('href="/docs/self-hosting/configuration#design-skins"');
   });
 
   it("stamps the chosen skin on <html> and ships the skin override CSS", () => {
@@ -64,7 +64,7 @@ describe("landing page design skin", () => {
     const html = renderLandingPage("https://x.com", "oidc", false, "workshop");
     expect(html).toContain("font-family: var(--font-display)");
     expect(html).toContain("h1 .accent { font-style: italic; color: var(--accent); }");
-    expect(html).toContain(".btn-primary { background: var(--accent); color: var(--accent-fg);");
+    expect(html).toContain(".btn-primary { background: var(--action); color: var(--action-fg);");
   });
 
   it("landingResponse stamps the instance's configured skin", async () => {

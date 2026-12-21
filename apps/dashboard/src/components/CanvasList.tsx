@@ -1,4 +1,4 @@
-import { ArrowSquareOut, LockSimple } from "@phosphor-icons/react";
+import { ArrowSquareOut, Buildings, LockSimple } from "@phosphor-icons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { CanvasListItem } from "../lib/api.js";
@@ -36,19 +36,21 @@ function canvasTags(canvas: CanvasListItem): string[] {
     : [];
 }
 
-function RowBadges({ canvas }: { canvas: CanvasListItem }) {
+function RowBadges({ canvas, register }: { canvas: CanvasListItem; register?: boolean }) {
   const me = useMe().data;
   return (
     <>
       {canvas.starterExample && <Badge tone="accent">Example</Badge>}
       {/* Surface the lifecycle near the title only when it's not the happy
           Published state — the Publication column carries the full detail. */}
-      {canvas.publicationState !== "published" && (
-        <PublicationBadge state={canvas.publicationState} />
+      {(register || canvas.publicationState !== "published") && (
+        <span className="cd-state">
+          <PublicationBadge state={canvas.publicationState} />
+        </span>
       )}
       {/* Home tenant (plan 002): Personal vs the org workspace. Only shows for org members. */}
       <ScopeBadge canvas={canvas} orgs={me?.orgs ?? []} />
-      <Audience canvas={canvas} />
+      {!register && <Audience canvas={canvas} />}
       {canvas.hasPassword && (
         <ConceptBadge concept="protected">
           <LockSimple size={12} weight="bold" aria-hidden />
@@ -90,7 +92,14 @@ function Audience({ canvas }: { canvas: CanvasListItem }) {
       {canvas.access === "public_link" ? (
         <AccessBadge access={canvas.access} />
       ) : (
-        <span>{accessRungLabel(canvas.access)}</span>
+        <span className="inline-flex items-center gap-1">
+          {canvas.access === "whole_org" ? (
+            <Buildings size={14} aria-hidden />
+          ) : (
+            <LockSimple size={14} aria-hidden />
+          )}
+          {accessRungLabel(canvas.access)}
+        </span>
       )}
       {gallery && (
         <span>
@@ -182,17 +191,19 @@ function StatCol({
 }
 
 export function CanvasListHeader({
+  register = false,
   selectable = false,
   allSelected = false,
   someSelected = false,
   onSelectAll,
 }: {
   selectable?: boolean;
+  register?: boolean;
   allSelected?: boolean;
   someSelected?: boolean;
   onSelectAll?: (next: boolean) => void;
 } = {}) {
-  return (
+  const title = (
     <div className="flex items-center gap-3 border-border border-b text-xs font-medium text-muted lg:px-4 lg:py-2">
       {selectable && (
         <label className="flex min-h-11 cursor-pointer items-center gap-2 lg:min-h-0">
@@ -210,6 +221,14 @@ export function CanvasListHeader({
         </label>
       )}
       <span className="hidden lg:block">Canvas</span>
+    </div>
+  );
+  if (!register) return title;
+  return (
+    <div className="cd-register cd-register-head">
+      {title}
+      <span>Access</span>
+      <span>Updated</span>
     </div>
   );
 }
@@ -251,18 +270,22 @@ export function DefaultRowActions({ canvas }: { canvas: CanvasListItem }) {
 }
 
 export function CanvasRow({
+  register,
   canvas,
   actions,
+  coverAction,
   selectable = false,
   selected = false,
   onSelectChange,
 }: {
   canvas: CanvasListItem;
   actions?: ReactNode;
+  coverAction?: ReactNode;
   /** Opt-in bulk-selection mode: renders a leading checkbox (Your-canvases). */
   selectable?: boolean;
   selected?: boolean;
   onSelectChange?: (next: boolean) => void;
+  register?: boolean;
   /** The row's "Details" action (opening the inline detail rail) is wired by the
    *  caller directly to the Details button in the `actions` slot — the body click no
    *  longer routes through this component, so there is no `onActivate` body handler. */
@@ -299,11 +322,32 @@ export function CanvasRow({
           {title}
         </Link>
       }
-      badges={<RowBadges canvas={canvas} />}
+      register={
+        register
+          ? {
+              coverAction,
+              address: canvas.url.replace(/^https?:\/\//, ""),
+              access: <Audience canvas={canvas} />,
+              updated: (
+                <time
+                  dateTime={new Date(lastActivity(canvas)).toISOString()}
+                  title={fullTime(lastActivity(canvas))}
+                >
+                  {relativeTime(lastActivity(canvas))}
+                </time>
+              ),
+            }
+          : undefined
+      }
+      badges={<RowBadges canvas={canvas} register={register} />}
       meta={
-        <span className="mt-0.5 block sm:truncate" title={fullTime(lastActivity(canvas))}>
-          {metaLine(canvas)}
-        </span>
+        register ? (
+          ownerMarker(canvas)
+        ) : (
+          <span className="mt-0.5 block sm:truncate" title={fullTime(lastActivity(canvas))}>
+            {metaLine(canvas)}
+          </span>
+        )
       }
       description={canvas.description}
       tags={tags.length > 0 ? <RowTags tags={tags} /> : undefined}
@@ -360,12 +404,14 @@ export function ListSkeleton() {
 export function CanvasCard({
   canvas,
   actions,
+  coverAction,
   selectable = false,
   selected = false,
   onSelectChange,
 }: {
   canvas: CanvasListItem;
   actions?: ReactNode;
+  coverAction?: ReactNode;
   selectable?: boolean;
   selected?: boolean;
   onSelectChange?: (next: boolean) => void;
@@ -382,6 +428,7 @@ export function CanvasCard({
 
   return (
     <CanvasGridCard
+      coverAction={coverAction}
       seed={canvas.id}
       title={title}
       description={canvas.starterExample ? canvas.description : undefined}
@@ -410,7 +457,9 @@ export function CanvasCard({
       }
       badges={
         <>
-          <PublicationBadge state={canvas.publicationState} />
+          <span className="cd-state">
+            <PublicationBadge state={canvas.publicationState} />
+          </span>
           <Audience canvas={canvas} />
           {canvas.hasPassword && (
             <ConceptBadge concept="protected">

@@ -97,7 +97,7 @@ export function NonEditableFileView({
             <a
               href={src}
               download={downloadName}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg shadow-[var(--shadow-panel)] transition-colors hover:bg-accent-hover"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-action px-4 text-sm font-medium text-action-fg shadow-[var(--shadow-panel)] transition-colors hover:bg-action-hover"
             >
               <DownloadSimple size={16} weight="bold" aria-hidden />
               Download file

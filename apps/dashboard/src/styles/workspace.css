@@ -1,0 +1,181 @@
+/* The rail and the desktop Index bar share the mobile toolbar's ink. Keep
+   these overrides on triggers so account popovers inherit the page palette. */
+.cd-chrome { background: var(--rail); }
+.cd-topnav { min-height: 4.25rem; }
+.cd-topnav nav a { border-radius: 0; border-bottom: 3px solid transparent; padding-top: calc(.5rem + 3px); }
+.cd-topnav nav a svg { display: none; }
+.cd-topnav nav a[aria-current="page"] {
+  border-color: var(--action);
+  background: transparent;
+  color: var(--action);
+}
+.cd-chrome a[href="/docs"], .cd-chrome button[aria-haspopup="menu"] {
+  background: transparent;
+  border-color: transparent;
+}
+.cd-chrome a[href="/docs"]:hover, .cd-chrome button[aria-haspopup="menu"]:hover {
+  background: var(--surface-hover);
+}
+:root:is([data-skin="editorial"],[data-skin="index"]) .cd-chrome {
+  --rail-ink: oklch(0.975 0.012 145);
+  --rail-muted: oklch(0.864 0.018 145);
+  --rail-hover: color-mix(in srgb, var(--rail-ink) 12%, var(--rail));
+}
+:root[data-skin="editorial"] .cd-chrome {
+  --rail-action: oklch(0.91 0.061 155);
+}
+:root:is([data-skin="editorial"],[data-skin="index"]) .cd-chrome :where(a, button, nav, [class~="text-fg"]):not([role="menu"],[role="menu"] *) {
+  --fg: var(--rail-ink);
+  --muted: var(--rail-muted);
+  --subtle: var(--rail-muted);
+  --border: color-mix(in srgb, var(--rail-ink) 24%, var(--rail));
+  --surface: var(--rail);
+  --surface-hover: var(--rail-hover);
+  --surface-sunken: var(--rail-hover);
+  --ring: var(--rail-ink);
+}
+:root[data-skin="editorial"] .cd-chrome :where(a, button):not([role="menu"] *) {
+  --action: var(--rail-action);
+  --action-hover: var(--rail-ink);
+  --action-fg: var(--rail);
+  --accent-subtle: var(--rail-hover);
+  --accent: var(--rail-ink);
+}
+:root[data-skin="editorial"] .cd-sidebar .border-t { border-color: var(--rail-hover); }
+:root[data-skin="editorial"] .cd-sidebar nav [aria-current="page"] { font-weight: 650; }
+:root[data-skin="workshop"] .cd-sidebar { gap: .875rem; }
+:root[data-skin="workshop"] .cd-sidebar nav a { padding-block: .385rem; }
+:root[data-skin="workshop"] [data-canvas-item]:not([data-card]) { padding-block: .375rem; }
+:root[data-skin="workshop"] .cd-caption { padding-block: .5rem; }
+
+/* Let the title, scope and filters read as one group. */
+.cd-library > header { align-items: center; margin-bottom: .75rem; padding-bottom: 0; }
+.cd-scope [role="group"] {
+  gap: 1.5rem;
+  padding: 0;
+  background: transparent;
+  border: none;
+  height: auto;
+}
+.cd-scope [aria-pressed] {
+  padding: .6rem 0;
+  height: auto;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.cd-scope [aria-pressed="true"] { border-color: currentColor; color: var(--accent); }
+.cd-scope [aria-pressed] > :last-child {
+  padding: .05rem .32rem;
+  border-radius: var(--radius-sm);
+}
+.cd-scope [aria-pressed="true"] > :last-child { background: var(--accent-subtle); color: inherit; }
+.cd-scope section { margin-block: .5rem; }
+
+/* An ordinary link over the preview, separate from the management link
+   in the caption. Selection and the action menu retain their own hit areas. */
+.cd-cover-action {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: .65rem;
+}
+.cd-cover-action > span {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  background: var(--surface);
+  color: var(--fg);
+  font-weight: 550;
+  padding: .35rem .65rem;
+  font-size: .8125rem;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-panel);
+  transition: opacity .13s;
+}
+.cd-cover-action:not(.cd-setup, :focus-visible, :hover) > span { opacity: 0; }
+.cd-cover-action:focus-visible { outline: 3px solid var(--ring); outline-offset: -3px; }
+.cd-thumb .cd-cover-action > span { display: none; }
+.cd-select { z-index: 1; }
+@media (hover: hover) and (pointer: fine) {
+  [data-card]:not(:hover,:focus-within,:has(:checked)) .cd-select { opacity: 0; }
+}
+[data-compact] .cd-caption { padding-top: .45rem; }
+[data-compact] .cd-caption [data-action-menu] { margin-right: -.25rem; }
+[data-compact] .cd-caption [data-action-menu] button { border-color: transparent; }
+[data-compact] .cd-caption .cd-state > span, .cd-register .cd-state > span {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-right: .4rem;
+}
+:root[data-skin="studio"] [data-card]:not(:has(:checked)) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+:root[data-skin="studio"] .cd-cover { border-radius: var(--radius-xl); }
+:root[data-skin="studio"] .cd-caption { padding-inline: .125rem; }
+:root[data-skin="studio"] [data-card] .cd-caption { padding-bottom: .5rem; }
+
+/* Index. The same tracks line up across header and rows. Collapse metadata
+   under the title on narrow screens, retaining access and relative time. */
+.cd-register {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 21% 15% 3.25rem;
+  gap: 1rem;
+}
+.cd-register-head {
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 500;
+  border-bottom: 1px solid var(--fg);
+  padding-inline: 1rem;
+}
+.cd-register-head > div { border: none; padding-inline: 0; }
+.cd-register .cd-identity a { flex-basis: auto; }
+.cd-thumb { width: clamp(5rem, 9vw, 8rem); aspect-ratio: 5 / 3; }
+.cd-commands { justify-self: end; }
+.cd-register .cd-access > span, .cd-register .cd-state > span { color: var(--fg); }
+@media (width < 64rem) {
+  .cd-register { grid-template-columns: minmax(0,1fr) auto; gap: .375rem .75rem; }
+  .cd-identity { grid-row: 1; grid-column: 1; }
+  .cd-register-head { display: block; padding: 0; border: none; }
+  .cd-register-head > span { display: none; }
+  .cd-commands { grid-column: 2; grid-row: 1; }
+  .cd-updated { grid-row: 2; grid-column: 2; justify-self: end; }
+  .cd-access { grid-column: 1; grid-row: 2; }
+}
+@media (width < 40rem) {
+  .cd-register { column-gap: .35rem; }
+  .cd-thumb { width: 4.45rem; }
+  .cd-register .cd-identity { grid-column: 1 / -1; padding-right: 3.1rem; }
+  .cd-commands { align-self: start; }
+  .cd-register .cd-identity p[title] { display: none; }
+  .cd-register .cd-access { padding-left: 5.2rem; }
+  .cd-register:has(input) .cd-access { padding-left: 3.5rem; }
+}
+@media (width < 24rem) {
+  .cd-register .cd-access { padding-left: 0; }
+  .cd-scope [role="group"] { gap: .75rem; }
+  .cd-scope button { font-size: .8125rem; gap: .25rem; }
+}
+
+.cd-sample { font-family: var(--font-display); font-weight: var(--display-weight); }
+
+
+:root[data-skin="index"] .cd-editor-heading {
+  background: var(--rail);
+  --fg: oklch(0.975 0.012 145);
+  --muted: oklch(0.864 0.018 145);
+  --subtle: var(--muted);
+  --surface-hover: color-mix(in srgb, var(--rail) 85%, var(--fg));
+  --accent: var(--action);
+  --ring: var(--action);
+  --danger: oklch(0.8 0.14 25);
+  --warning: oklch(0.82 0.15 80);
+}

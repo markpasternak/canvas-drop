@@ -172,7 +172,7 @@ export default function CanvasLayout() {
   return (
     <div className={editing ? "flex h-dvh flex-col bg-surface [&>*]:shrink-0" : "space-y-3"}>
       {editing && (
-        <div className="flex min-h-12 min-w-0 items-center gap-1 border-b border-border bg-surface px-2 sm:gap-3 sm:px-4">
+        <div className="cd-editor-heading flex min-h-12 min-w-0 items-center gap-1 border-b border-border bg-surface px-2 sm:gap-3 sm:px-4">
           <Link
             to="/canvases/$id"
             params={{ id }}

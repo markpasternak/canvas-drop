@@ -42,7 +42,7 @@ describe("legal pages — rendered content", () => {
       expect(html).toContain('href="/privacy"');
       expect(html).toContain('href="/terms"');
       // The shared theme client applies the saved choice before paint.
-      expect(html).toContain('<html lang="en">');
+      expect(html).toContain('<html lang="en" data-skin="canvas">');
       expect(html).toContain("data-theme-switch");
       expect(html).toContain("prefers-color-scheme: dark");
     }
@@ -50,11 +50,9 @@ describe("legal pages — rendered content", () => {
 });
 
 describe("legal pages — design skin", () => {
-  it("omits data-skin on <html> for the default editorial skin", () => {
+  it("stamps the editorial skin explicitly", () => {
     for (const html of [renderPrivacyPage("", "editorial"), renderTermsPage("", "editorial")]) {
-      // Editorial is the attribute-free base.
-      expect(html).toContain('<html lang="en">');
-      expect(html).not.toContain('data-skin="editorial"');
+      expect(html).toContain('<html lang="en" data-skin="editorial">');
     }
   });
 

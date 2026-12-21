@@ -2,7 +2,13 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BRAND_TOKENS, type Config, oklchToHex, type SkinName } from "@canvas-drop/shared";
+import {
+  BRAND_TOKENS,
+  type Config,
+  DEFAULT_SKIN,
+  oklchToHex,
+  type SkinName,
+} from "@canvas-drop/shared";
 import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { SESSION_COOKIE } from "../auth/session.js";
@@ -231,7 +237,7 @@ const TEAM: ReadonlyArray<{ title: string; body: string }> = [
   },
   {
     title: "Your brand, your look",
-    body: "Choose from four design skins for your dashboard, editor, and public pages. Change the whole instance from the admin console without a restart.",
+    body: "Preview five styles in Admin. Browse covers in Canvas or scan access and recent edits in Index. Your choice carries through to the editor, welcome page, and docs.",
   },
   {
     title: "A clear handover",
@@ -418,7 +424,7 @@ export function renderLandingPage(
   origin = "",
   authMode: Config["auth"]["mode"] = "oidc",
   signedIn = false,
-  skin: SkinName = "editorial",
+  skin: SkinName = DEFAULT_SKIN,
 ): string {
   // Primary CTA target. A signed-in viewer (only possible on the always-public
   // `/welcome` alias. `/` only renders this page when signed out) gets a direct
@@ -432,10 +438,6 @@ export function renderLandingPage(
       ? { href: "/auth/login", label: "Sign in with your org", short: "Sign in" }
       : { href: "/", label: "Open canvas-drop", short: "Open app" };
 
-  // editorial is the attribute-free base (matches the SPA's applySkin, which removes the
-  // attribute for editorial). Only the alternates stamp data-skin, so there's no surface
-  // divergence and no [data-skin="editorial"] rule is ever needed. The tag + the override
-  // CSS both come from the shared skin-html helper, so the landing can't drift from docs/legal.
   return `<!doctype html>
 ${skinnedHtmlTag(skin)}
 <head>
@@ -480,7 +482,7 @@ ${siteHeader({ action: { href: cta.href, label: cta.short } })}
         </div>
       </div>
       <div class="viewport" data-embla-viewport tabindex="0" role="region" aria-label="Product screens" aria-describedby="tour-instructions"><div class="embla-container">${TOUR.map(tourSlide).join("\n")}</div></div>
-      <p id="tour-instructions" class="tour-note"><span data-embla-instructions>Scroll sideways to explore.</span> Actual product screens with example content, shown in the Editorial skin.</p>
+      <p id="tour-instructions" class="tour-note"><span data-embla-instructions>Scroll sideways to explore.</span> Actual product screens with example content, shown in the Canvas skin. <a class="text-link" href="/docs/self-hosting/configuration#design-skins">Compare all five styles</a></p>
     </div>
     <details class="capabilities">
       <summary>Add data, AI and live updates</summary>

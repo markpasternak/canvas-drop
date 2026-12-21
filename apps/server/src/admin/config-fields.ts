@@ -107,7 +107,7 @@ export const CONFIG_FIELDS: readonly ConfigField[] = [
     env: "CANVAS_DROP_DESIGN_SKIN",
     group: "Core",
     label: "Design skin",
-    help: "Instance-wide visual design language. editorial is the default; studio (warm editorial), workshop (developer/IDE), and canvas (playful/bold) are alternates. Applies to the dashboard, editor, and landing page.",
+    help: "Canvas is the default. Choose Editorial for serif titles, Studio for larger covers, Workshop for compact controls or Index for top navigation and a project list.",
     type: "enum",
     enumValues: SKIN_NAMES,
     secret: false,

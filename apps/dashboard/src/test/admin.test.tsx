@@ -610,6 +610,37 @@ describe("admin dashboard", () => {
     expect(await screen.findByText("Quarterly report")).toBeVisible();
   });
 
+  it("restores the preview for a filtered skin draft, and restores the original on discard", async () => {
+    const field = {
+      ...CONFIG_FIELDS[0],
+      key: "core.designSkin",
+      label: "Design skin",
+      type: "enum",
+      group: "Core",
+      editable: true,
+      secret: false,
+      value: "canvas",
+      enumValues: ["canvas", "editorial", "studio", "workshop", "index"],
+    };
+    mockFetch({
+      "GET /api/me": () => json({ ...ADMIN_ME, designSkin: "canvas" }),
+      "GET /api/admin/config": () => json({ fields: [field] }),
+      "GET /api/admin/email-templates": () => json({ templates: [] }),
+    });
+    renderAt("/admin/settings");
+    const user = userEvent.setup();
+    const root = document.documentElement;
+    await user.selectOptions(await screen.findByLabelText("Design skin"), "index");
+    await waitFor(() => expect(root.dataset.skin).toBe("index"));
+    await user.click(screen.getByRole("button", { name: "Read-only" }));
+    expect(screen.queryByLabelText("Design skin")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Editable" }));
+    expect(await screen.findByLabelText("Design skin")).toHaveValue("index");
+    expect(root.dataset.skin).toBe("index");
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(root.dataset.skin).toBe("canvas"));
+  });
+
   it("keeps configuration drafts through filters, failed saves, refresh failures and canceled navigation", async () => {
     let failRead = false;
     mockFetch({

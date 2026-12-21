@@ -3,12 +3,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { oklchToHex } from "./contrast.js";
 import {
-  ACCENT_ROLE_ORDER,
+  SKIN_COLOR_ROLES,
   SKIN_NAMES,
   SKINS,
-  type SkinName,
   SYNTAX_ROLE_ORDER,
   SYNTAX_TOKENS,
+  skinOverridesCss,
 } from "./skins.js";
 import { BRAND_TOKENS, RAMP_ROLE_ORDER, type ThemeName } from "./tokens.js";
 
@@ -49,7 +49,8 @@ function roleValue(blockBody: string, role: string): string | undefined {
 // the SaaS default the rebrand rejected.
 const INDIGO = /oklch\(\s*[0-9.]+%?\s+[0-9.]+%?\s+27[0-9](?:\.[0-9]+)?(?:deg)?(?=[\s/)])/;
 
-const dashboardCss = read("../../../../apps/dashboard/src/styles/tokens.css");
+const generatedSkins = read("../../../../apps/dashboard/src/styles/skins.css");
+const dashboardCss = read("../../../../apps/dashboard/src/styles/tokens.css") + generatedSkins;
 
 // All three theme blocks of the hand-authored dashboard tokens.css must match
 // the canonical ramp — including the OS-dark @media block (not just the toggled
@@ -116,7 +117,7 @@ describe("BRAND_TOKENS parity", () => {
 /**
  * Design-skin parity (expression layer). The hand-authored `[data-skin]` blocks in
  * tokens.css must match the canonical `SKINS` / `SYNTAX_TOKENS` in skins.ts — same
- * guard as the ramp, so a skin can't silently drift. editorial is the base :root.
+ * guard as the ramp, so a skin can't silently drift. All named skins have explicit selectors.
  */
 describe("design-skin parity", () => {
   // Syntax tokens are theme-scoped, skin-independent: base :root (light) + both dark blocks.
@@ -134,24 +135,20 @@ describe("design-skin parity", () => {
     }
   }
 
-  // The editorial defaults live in the base :root; the other skins are override blocks.
-  const NON_DEFAULT: SkinName[] = ["studio", "workshop", "canvas"];
-
-  it("base :root carries the editorial display bundle (the default no-op)", () => {
-    const body = block(dashboardCss, ":root");
-    const d = SKINS.editorial.display;
-    expect(roleValue(body, "font-display")).toBe(d.family);
-    expect(roleValue(body, "display-weight")).toBe(String(d.weight));
-    expect(roleValue(body, "display-tracking")).toBe(d.tracking);
-    expect(roleValue(body, "radius-scale")).toBe(String(SKINS.editorial.radiusScale));
-    expect(roleValue(body, "shadow-strength")).toBe(String(SKINS.editorial.shadowStrength));
+  it("ships the full shared skin stylesheet (regenerate with pnpm skins:build)", () => {
+    expect(generatedSkins.trim().split("\n").slice(1).join("\n")).toBe(
+      skinOverridesCss({ darkToggle: true }),
+    );
+    expect(read("../../../../apps/dashboard/src/styles/base.css")).toContain(
+      '@import "./skins.css"',
+    );
   });
 
-  for (const skin of NON_DEFAULT) {
+  for (const skin of SKIN_NAMES) {
     const lightBody = block(dashboardCss, `:root[data-skin="${skin}"]`);
 
     it(`${skin} · light accent family matches SKINS`, () => {
-      for (const role of ACCENT_ROLE_ORDER) {
+      for (const role of SKIN_COLOR_ROLES) {
         expect(roleValue(lightBody, role)).toBe(SKINS[skin].light[role]);
       }
     });
@@ -171,7 +168,7 @@ describe("design-skin parity", () => {
     ]) {
       it(`${skin} · dark accent family matches SKINS · ${selector.includes(":not") ? "OS @media" : "toggled"}`, () => {
         const body = block(dashboardCss, selector);
-        for (const role of ACCENT_ROLE_ORDER) {
+        for (const role of SKIN_COLOR_ROLES) {
           expect(roleValue(body, role)).toBe(SKINS[skin].dark[role]);
         }
       });
@@ -183,7 +180,7 @@ describe("design-skin parity", () => {
  * Skin-list parity (the no-shared-import tax). The dashboard can't import @canvas-drop/shared
  * into its browser bundle, so it RESTATES the skin list in three places that the token-parity
  * blocks above don't cover. A TS union won't catch a member missing from a runtime array, and
- * the pre-paint bootstrap is plain JS with no type at all — so a 5th skin added to the canonical
+ * the pre-paint bootstrap is plain JS with no type at all — so a new skin added to the canonical
  * SKIN_NAMES would silently no-op (SkinSync) or FOUC on reload until each is updated by hand.
  * Assert all three enumerate exactly SKIN_NAMES here, where the canonical list lives.
  */
@@ -206,10 +203,8 @@ describe("dashboard skin-list parity (restated, can't import shared)", () => {
     expect(literals(arr ?? "")).toEqual(expected);
   });
 
-  it("dashboard bootstrap pre-paint guard lists every non-editorial skin (no FOUC on a new skin)", () => {
-    // editorial is the attribute-free default, so the pre-paint guard only names the alternates.
+  it("dashboard bootstrap pre-paint guard lists every skin (no FOUC on a new skin)", () => {
     for (const skin of SKIN_NAMES) {
-      if (skin === "editorial") continue;
       expect(bootstrapJs, `dashboard bootstrap is missing "${skin}"`).toContain(`"${skin}"`);
     }
   });

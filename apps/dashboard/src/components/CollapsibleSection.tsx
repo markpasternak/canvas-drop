@@ -5,7 +5,6 @@ import { cn } from "../lib/cn.js";
 /** Read a persisted open/closed flag, falling back when storage is unavailable
  *  (private mode, disabled storage) — mirrors the theme toggle's try/catch guard. */
 function readStored(key: string, fallback: boolean): boolean {
-  if (typeof localStorage === "undefined") return fallback;
   try {
     const v = localStorage.getItem(key);
     return v === null ? fallback : v === "1";

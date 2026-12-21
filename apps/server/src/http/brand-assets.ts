@@ -39,9 +39,8 @@ const PUBLIC_DIR = join(REPO_ROOT, "apps/dashboard/public");
  * + `font-weight: 200 800` in the page `@font-face` matches the fontsource definitions.
  */
 // Self-hosted display faces for the pre-gateway server surfaces (landing, error,
-// legal). Newsreader is the editorial serif; Geist + Geist Mono are the display faces
-// the `workshop`/`canvas` skins switch to, so a skinned landing renders faithfully
-// without a CDN. Route → the package import spec for the woff2 (resolved below).
+// legal). Editorial uses Newsreader headings. Other skins use Geist. Geist Mono
+// is reserved for code and identifiers. Route → the local woff2 package asset.
 const FONTS: Record<string, string> = {
   "/fonts/newsreader-latin-wght-normal.woff2":
     "@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2",

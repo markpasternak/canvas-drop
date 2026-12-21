@@ -270,7 +270,7 @@ export function DraftPreview({
         <button
           type="button"
           onClick={run}
-          className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-accent px-3.5 text-[0.8125rem] font-medium text-accent-fg shadow-[var(--shadow-xs)] transition-colors hover:bg-accent-hover"
+          className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-action px-3.5 text-[0.8125rem] font-medium text-action-fg shadow-[var(--shadow-xs)] transition-colors hover:bg-action-hover"
         >
           <Play size={15} weight="bold" aria-hidden />
           Run preview

@@ -31,6 +31,7 @@ import { CopyButton } from "../components/CopyButton.js";
 import { editorFiles } from "../components/DeployFiles.js";
 import { Dialog } from "../components/Dialog.js";
 import { DraftPreview } from "../components/DraftPreview.js";
+import { EditorStatusBar } from "../components/EditorStatusBar.js";
 import { EmptyState } from "../components/EmptyState.js";
 import { Field } from "../components/Field.js";
 import { FileTree } from "../components/FileTree.js";
@@ -1780,6 +1781,11 @@ function EditorWorkspace({ id }: { id: string }) {
       >
         This removes the file from the draft. It won’t affect the live version until you publish.
       </ConfirmDialog>
+      <EditorStatusBar
+        path={selectedFile?.path ?? null}
+        fileCount={draft.files.length}
+        editable={editable}
+      />
     </TabContentFrame>
   );
 }

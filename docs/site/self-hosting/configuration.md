@@ -144,7 +144,7 @@ Email transport (`CANVAS_DROP_EMAIL_DRIVER`) is a fifth, smaller driver seam; se
 | `CANVAS_DROP_ALLOW_MULTI_USER_PATH_MODE` | `false` | boolean. Must be `true` to boot `path` mode with `proxy` or `oidc` auth: several users then share one origin, so browser isolation is reduced. See [Path mode vs subdomain mode](/docs/self-hosting/security-model#path-mode-vs-subdomain-mode-invariant-4). |
 | `CANVAS_DROP_DASHBOARD_DIST` | (resolved from the server module) | Path to the built dashboard SPA. The Docker image sets `/app/apps/dashboard/dist`. |
 | `CANVAS_DROP_PUBLIC_EDGE_CACHE_TTL` | `300` | integer ≥ 0, seconds. How long a shared cache (a CDN in front) may hold a **public** canvas's HTML, emitted as `s-maxage`; the browser still revalidates every load. Only the Public link rung without a password is ever shared-cacheable; auth-gated canvases stay `private`. It is also how long a canvas can stay visible at the edge after access is restricted, and the dashboard warns owners with this figure. `0` disables shared caching. See [Behind a CDN](/docs/self-hosting/cdn). |
-| `CANVAS_DROP_DESIGN_SKIN` | `editorial` | `editorial` \| `studio` \| `workshop` \| `canvas`. Instance-wide visual language. **Runtime-editable**; a DB override wins over this value. See [Design skins](#design-skins). |
+| `CANVAS_DROP_DESIGN_SKIN` | `canvas` | `canvas` \| `editorial` \| `studio` \| `workshop` \| `index`. An administrator can [preview or change the skin](#design-skins) without restarting. |
 
 Admin → Configuration also carries `core.instanceName`, a DB-only display name (default: the
 host of `CANVAS_DROP_BASE_URL`) for custom email templates that still use `{{instanceName}}`.
@@ -153,32 +153,35 @@ sign-in action instead of instance or org branding.
 
 ## Design skins
 
-A design skin is an instance-wide visual language: the dashboard, the editor, the signed-out
-landing page, the docs, and the legal pages all change together. It is a token-only layer over
-the brand tokens: a skin overrides the accent colour family, the display-type bundle (font,
-weight, tracking), and the corner-radius scale. No skin forks layout or structure. Error pages
-keep the default look.
+Choose a name to open a full-size screenshot of the same workspace in each skin.
 
-| Skin | Accent | Display type | Corners | Feel |
-|------|--------|--------------|---------|------|
-| `editorial` (default) | deep teal | Newsreader serif, weight 500 | 1× | Calm publishing OS; the base look. |
-| `studio` | terracotta | Newsreader serif, weight 500 | 1× | Warm editorial. |
-| `workshop` | green | Geist Mono, weight 500 | 0.62× (tighter) | Developer / IDE. |
-| `canvas` | violet | Geist sans, weight 800 | 1.3× (rounder) | Playful, bold. |
+- **[Canvas](/docs/assets/skin-canvas.webp)** (default) frames each cover and pairs a pale sidebar with violet buttons.
+- **[Editorial](/docs/assets/skin-editorial.webp)** uses a forest green sidebar and Newsreader for page titles.
+- **[Studio](/docs/assets/skin-studio.webp)** gives covers more space with open edges and terracotta buttons.
+- **[Workshop](/docs/assets/skin-workshop.webp)** fits more on screen with tighter spacing and compact blue controls.
+- **[Index](/docs/assets/skin-index.webp)** puts access and recent edits side by side in a list. A dark top bar and lime buttons replace the desktop sidebar.
 
-Accent lightness is kept conservative in every skin so the accent foreground clears WCAG AA on
-the fill in light and dark mode.
+![The same projects in Canvas and Index](/docs/assets/landing-skins.webp)
 
-Two ways to set it, with the same effect for everyone on the instance:
+To try a skin, open **Admin → Configuration** and search for **Design skin**.
+Select one to preview it in your browser. **Save** applies it to the instance.
+Leave Configuration without saving to end the preview. Users with an open tab
+can reload to pick up the change. Cached public pages can keep the earlier style
+until they refresh, for up to an hour.
 
-- **Admin console.** Admin → Configuration → Design skin. Changing the dropdown previews the
-  skin live in your own session; **Save** writes the override to the database and applies it to
-  all users at runtime, with no restart. Leaving the page without saving reverts your preview.
-- **`CANVAS_DROP_DESIGN_SKIN`.** The boot default. A DB override set in the console always
-  wins over this value; **Clear** in the console removes the override and falls back to it.
+The dashboard, editor, welcome page, documentation and legal pages use the
+selected skin. Published canvas files keep their own styling. Each person can
+still choose light or dark mode and [switch views](/docs/authoring/sharing).
+Index starts in list view. The other four skins start in grid view.
+A link with `?view=grid` or `?view=list` takes priority for that visit, followed
+by the browser's saved choice and finally the skin's starting view.
 
-The skin is global and admin-only. It is not a per-user preference; light or dark theme is the
-per-user setting.
+**Upgrading.** The stored choice in Admin takes precedence over
+`CANVAS_DROP_DESIGN_SKIN`. **Reset override** removes the stored override. Without either
+setting, the instance now uses Canvas. To keep Editorial on an installation
+that relied on the previous default, set `CANVAS_DROP_DESIGN_SKIN=editorial`
+before upgrading or select Editorial in Admin. Switch away from Index before
+rolling back to a version that only supports the original four skins.
 
 ## Auth
 

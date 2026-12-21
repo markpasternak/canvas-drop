@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 
 const display = {
   editorial: "Newsreader Variable",
-  studio: "Newsreader Variable",
-  workshop: "Geist Mono Variable",
+  studio: "Geist Variable",
+  workshop: "Geist Variable",
+  index: "Geist Variable",
   canvas: "Geist Variable",
 };
 
@@ -15,8 +16,7 @@ async function hierarchy(page, path, selector) {
   for (const [skin, family] of Object.entries(display)) {
     const metrics = await page.evaluate(async (skin) => {
       const root = document.documentElement;
-      if (skin === "editorial") delete root.dataset.skin;
-      else root.dataset.skin = skin;
+      root.dataset.skin = skin;
       const title = document.querySelector("h1");
       const primary = (el) => getComputedStyle(el).fontFamily.split(",")[0].replaceAll('"', "");
       const face = primary(title);
@@ -68,6 +68,9 @@ async function phoneLibrary(page, server) {
   }
   await row.waitFor();
   await page.unroute(isLibrary);
+  assert.equal(await grid.getAttribute("aria-pressed"), "true");
+  await list.tap();
+  await page.waitForURL(/view=list/);
   assert.equal(await list.getAttribute("aria-pressed"), "true");
   assert.equal(await row.getByRole("checkbox").count(), 0);
   await action("Select").tap();
@@ -344,7 +347,9 @@ export async function verifyDesign(browser, { server }, example) {
       await page.goto(server + path);
       await hierarchy(page, path, selector);
       if (path.endsWith("/share")) {
-        await page.evaluate(() => delete document.documentElement.dataset.skin);
+        await page.evaluate(() => {
+          document.documentElement.dataset.skin = "canvas";
+        });
         await page.evaluate(() => document.fonts.ready);
         await phoneSharing(page);
       }
@@ -380,6 +385,17 @@ export async function verifyDesign(browser, { server }, example) {
         assert.equal(await caption.textContent(), "Roadmap · H2");
         assert.ok(await caption.evaluate((el) => Number(getComputedStyle(el).fontWeight) >= 550));
         assert.equal(await page.locator(".roadmap-stream").count(), 5);
+        await page.getByRole("link", { name: "Compare all five styles" }).click();
+        await page.waitForURL("**/docs/self-hosting/configuration#design-skins");
+        const previews = page.locator('a[href^="/docs/assets/skin-"]');
+        assert.equal(await previews.count(), 5);
+        for (const link of await previews.all()) {
+          const box = await link.boundingBox();
+          assert.ok(
+            box && box.x >= 0 && box.x + box.width <= page.viewportSize().width,
+            "Theme previews must be reachable without sideways scrolling on a phone",
+          );
+        }
       }
     }
     await dailyTasks(page, server, canvas);
