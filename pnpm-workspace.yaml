@@ -41,6 +41,7 @@ allowBuilds:
 # seroval GHSA-f86p-h4j2-7qgj / GHSA-9wx9-5pv9-3349 (<1.6.11, via Router)
 # cross-spawn GHSA-ghv9-86vm-4v8m (<7.1.0, via the MCP SDK)
 # semver    GHSA-rfgr-cjwv-66j6 range-parsing ReDoS (7.x <7.8.6, via sharp)
+# parse5    GHSA-wp8c-jm64-5g84 low-surrogate DoS (8.x <8.1.1, via jsdom; dev/test only)
 # MCP SDK 1.32.2 accepts node-server ^1.19.9 || ^2.0.5. Select its supported
 # 2.x alternative (>=2.1.6 for GHSA-qv5m-9pm6-hqp3 and GHSA-jpvv-r467-5p4w) to
 # avoid GHSA-rmxm-3fg6-px4f (no fixed 1.x release); leave
@@ -73,4 +74,5 @@ overrides:
   "seroval@>=1.0.0 <1.6.11": "^1.6.11"
   "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0"
   "semver@>=7.0.0 <7.8.6": "^7.8.6"
+  "parse5@>=8.0.0 <8.1.1": "^8.1.1"
   "@modelcontextprotocol/sdk@>=1.32.2 <2>@hono/node-server": "^2.1.6"
