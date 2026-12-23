@@ -464,7 +464,9 @@ async function historyCheck(page, run, example) {
     await view.getByRole("button", { name: /^Files/ }).click();
     await button("Compare with current v3").click();
     await button("Hide comparison").waitFor();
-    const row = view.getByRole("button", { name: /^index\.html/ });
+    // The list is redrawn when the comparison arrives.
+    const row = view.getByRole("button", { name: /^index\.html.*Changed$/ });
+    await row.waitFor();
     const fileBox = await row.boundingBox();
     assert.ok(fileBox && fileBox.width > 190, "A file row should fill the phone");
     await row.click();
