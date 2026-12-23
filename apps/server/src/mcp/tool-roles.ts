@@ -48,6 +48,7 @@ export const TOOL_MIN_ROLE = {
   unarchive_canvas: "editor",
   unpublish_canvas: "editor",
   get_canvas_usage: "editor",
+  compare_versions: "editor",
   inspect_version: "editor",
   list_versions: "editor",
   delete_version: "editor",

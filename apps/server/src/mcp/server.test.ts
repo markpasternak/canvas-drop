@@ -1232,6 +1232,17 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
       await mcp.callTool({ name: "list_versions", arguments: { id: cv.id } }),
     );
     const [second, first] = versions;
+    const diff = (from: string, to: string, path?: string) =>
+      mcp.callTool({ name: "compare_versions", arguments: { id: cv.id, from, to, path } });
+    expect(payload(await diff(first.id, second.id, "index.html"))).toMatchObject({
+      selected: { kind: "added" },
+      lines: [{ number: 1, symbol: "+", value: "home" }],
+      dashboardUrl: expect.stringContaining("from=" + first.id + "&to=" + second.id),
+    });
+    expect(payload(await diff(second.id, first.id, "index.html")).lines).toEqual([
+      { number: 1, symbol: "-", value: "home" },
+    ]);
+    expect(isError(await diff("missing", second.id))).toBe(true);
     const versionId = first.id;
     const file = (path: string) =>
       mcp.callTool({
@@ -3847,6 +3858,7 @@ describe.each(DIALECTS)(
       preview_version_prune: ({ id }) => ({ id, versions: "previous" }),
       prune_versions: ({ id }) => ({ id, versions: [99], expectedVersionIds: {} }),
       rollback_canvas: ({ id }) => ({ id, version: 99 }),
+      compare_versions: ({ id }) => ({ id, from: "a", to: "b" }),
       inspect_version: ({ id }) => ({ id, version: 1, versionId: "test" }),
       get_canvas_file: ({ id }) => ({ id }),
       deploy_canvas: ({ id }) => ({ id, zipBase64: zip({ "index.html": "<h1>m</h1>" }) }),

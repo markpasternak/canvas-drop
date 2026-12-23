@@ -5,6 +5,7 @@ import { ActionMenu, ActionMenuItem } from "../components/ActionMenu.js";
 import { Badge } from "../components/Badge.js";
 import { Button } from "../components/Button.js";
 import { TabContentFrame, TabEmptyState } from "../components/CanvasDetail.js";
+import { CompareWorkspace } from "../components/CompareWorkspace.js";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { DeployButton } from "../components/DeployButton.js";
 import { ReadError } from "../components/ReadError.js";
@@ -61,6 +62,15 @@ export default function Versions() {
       resetScroll: false,
     });
   }
+  function compare(from: string, to: string, path?: string) {
+    void navigate({
+      to: "/canvases/$id/versions",
+      params: { id },
+      search: { from, to, path },
+      replace: !!(search.from || search.preview),
+      resetScroll: false,
+    });
+  }
   function closePreview() {
     // A site can add browser-history entries by following links inside its
     // frame. Back would then navigate only that frame and leave the dialog open.
@@ -108,7 +118,7 @@ export default function Versions() {
     );
   }
   const previewing = search.preview && search.versionId ? search.versionId : undefined;
-  if ((!versions || versions.length === 0) && !previewing) {
+  if ((!versions || versions.length === 0) && !previewing && !search.from) {
     return (
       <TabEmptyState
         title="No versions yet"
@@ -265,6 +275,25 @@ export default function Versions() {
 
   return (
     <TabContentFrame>
+      {search.from && search.to && (
+        <CompareWorkspace
+          id={id}
+          versions={all}
+          from={search.from}
+          to={search.to}
+          path={search.path}
+          change={compare}
+          canRestore={isActive}
+          onClose={() =>
+            void navigate({
+              to: "/canvases/$id/versions",
+              params: { id },
+              search: {},
+              replace: true,
+            })
+          }
+        />
+      )}
       {search.preview && previewing && (
         <VersionWorkspace
           key={`${id}:${previewing}`}
@@ -274,6 +303,7 @@ export default function Versions() {
           path={search.path}
           version={previewed}
           current={current}
+          onCompare={(to) => compare(previewing, to, search.path)}
           canRestore={isActive}
           actions={
             previewed && (
@@ -330,7 +360,22 @@ export default function Versions() {
                   </span>
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {current.versionId && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      const to = current.versionId;
+                      const other = others.find(
+                        (v) => v.status === "ready" && v.versionId,
+                      )?.versionId;
+                      if (to) compare(other ?? to, other ? to : "draft");
+                    }}
+                  >
+                    Compare
+                  </Button>
+                )}
                 {previewButton(current)}
                 {menu(current)}
               </div>

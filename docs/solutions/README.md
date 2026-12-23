@@ -28,6 +28,8 @@ Claude Code's private per-project memory is **not shared with Codex**. Anything 
 
 ## Index
 
+- [Comparing two saved versions or a draft](2026-12-23-version-comparison.md) covers revision selection, cache keys and rename pairing.
+
 - [Dashboard API embed isolation](2026-12-23-api-embed-isolation.md): why SameSite cookies, Fetch Metadata and CORP each fall short, and how preview URLs are keyed.
 - [Previewing a site or recording from an immutable version](2026-12-23-version-preview.md) covers version identity, missing objects, keyboard access, sandbox navigation and OIDC sessions.
 

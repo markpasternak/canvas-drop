@@ -289,20 +289,29 @@ const versionsRoute = createRoute({
   path: "/versions",
   validateSearch: (
     q: Record<string, unknown>,
-  ): { preview?: number; versionId?: string; path?: string; as?: "page" } =>
-    typeof q.preview === "number" &&
-    Number.isSafeInteger(q.preview) &&
-    q.preview > 0 &&
-    typeof q.versionId === "string" &&
-    q.versionId &&
-    (q.path === undefined || typeof q.path === "string")
-      ? {
-          preview: q.preview,
-          versionId: q.versionId,
-          path: q.path,
-          as: q.path && q.as === "page" ? "page" : undefined,
-        }
-      : {},
+  ): {
+    preview?: number;
+    versionId?: string;
+    path?: string;
+    as?: "page";
+    from?: string;
+    to?: string;
+  } =>
+    typeof q.from === "string" && q.from && typeof q.to === "string" && q.to
+      ? { from: q.from, to: q.to, path: typeof q.path === "string" ? q.path : undefined }
+      : typeof q.preview === "number" &&
+          Number.isSafeInteger(q.preview) &&
+          q.preview > 0 &&
+          typeof q.versionId === "string" &&
+          q.versionId &&
+          (q.path === undefined || typeof q.path === "string")
+        ? {
+            preview: q.preview,
+            versionId: q.versionId,
+            path: q.path,
+            as: q.path && q.as === "page" ? "page" : undefined,
+          }
+        : {},
   component: VersionsRoute,
 });
 const settingsRoute = createRoute({

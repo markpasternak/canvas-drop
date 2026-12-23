@@ -327,10 +327,19 @@ changes the draft or the live link.
   images and a player for audio and video. For an HTML page, switch between **Page** and **Source**. Text is
   limited to 128 KiB per file. For other types, download the ZIP. Even if a newer cut
   has the same filename, playback stays on the selected version.
-- **Compare with current** lists the files that differ and marks each one as changed,
-  only in the current version, or not in it. Choose a file for its changed lines and
-  both sources. A plain text view labels additions and removals. **Show unchanged
-  files** brings back the full list.
+- **Compare** opens two saved versions. Pick **Saved draft** on either side to
+  review unpublished work. **Review and publish** links to the same comparison.
+  A saved draft must already exist. If someone edits it, choose **Check latest draft**
+  to compare again. The address identifies the selected revisions and file.
+  Other owners or editors can open it while those revisions remain available.
+- **Swap versions** reverses additions and removals. A rename means a unique pair
+  of added and removed paths has identical bytes. Filter by either name. **Show
+  unchanged files** includes identical paths. Alt + Left or Right steps between
+  changed files outside text fields. Use **Inline** or **Split** for source, fold
+  unchanged lines, ignore whitespace at line edges or expand **Plain text changes**.
+  In source, Alt + Up or Down moves between changes. The first side supplies a
+  file restore. Swap sides to take the other version. With a draft, the saved
+  version always supplies the file.
 - **Restore this file to draft** copies the chosen file to its original path.
   Review the incoming file and, for small editable text, the changes to the saved draft.
   Confirm the replacement. If someone edited it or the source release

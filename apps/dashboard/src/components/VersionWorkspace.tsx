@@ -7,7 +7,7 @@ import { api, type HistoryFile, type VersionInfo } from "../lib/api.js";
 import { cn } from "../lib/cn.js";
 import { isHtmlFile } from "../lib/file-kind.js";
 import { fullTime } from "../lib/format.js";
-import { compareHistory } from "../lib/history-diff.js";
+
 import { useMediaQuery } from "../lib/use-media-query.js";
 import { useModalLayer } from "../lib/use-modal-layer.js";
 import { Badge } from "./Badge.js";
@@ -31,6 +31,7 @@ type Props = {
   rendered: boolean;
   version?: VersionInfo;
   current?: VersionInfo;
+  onCompare: (target: string) => void;
   canRestore: boolean;
   /** Commands for the whole version. */
   actions?: ReactNode;
@@ -104,6 +105,7 @@ function Workspace({
   rendered,
   version,
   current,
+  onCompare,
   canRestore,
   onSelect,
   onSiteShown,
@@ -114,8 +116,6 @@ function Workspace({
   // Below this width one pane shows at a time. Without anything to view, start on the list.
   const wide = useMediaQuery("(min-width: 64rem)");
   const [pane, setPane] = useState<"files" | "view">(site || selected ? "view" : "files");
-  const [comparing, setComparing] = useState(false);
-  const [unchanged, setUnchanged] = useState(false);
   const [find, setFind] = useState("");
 
   const files = useQuery({
@@ -126,41 +126,14 @@ function Workspace({
     refetchOnWindowFocus: false,
   });
   const comparable = current && current.versionId !== versionId ? current : undefined;
-  const compare = comparing && !!comparable;
-  const live = useQuery({
-    queryKey: ["version-inspection", id, comparable?.versionId],
-    queryFn: ({ signal }) => manifest(id, comparable, signal),
-    enabled: compare,
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  // Once a read is refused, stop showing what an earlier one returned.
   const own = files.isError ? undefined : files.data;
-  const theirs = live.isError ? undefined : live.data;
-  const changes = useMemo(
-    () => (compare && own && theirs ? compareHistory(own, theirs) : null),
-    [compare, own, theirs],
+  const listed = useMemo(
+    () => (own ?? []).filter((f) => f.path.toLowerCase().includes(find.trim().toLowerCase())),
+    [own, find],
   );
-  const marks = useMemo(
-    () => changes && new Map(changes.map((c) => [c.path, MARK[c.kind] ?? c.kind])),
-    [changes],
-  );
-  const listed = useMemo(() => {
-    const mine = own ?? [];
-    const paths = new Set(mine.map((f) => f.path));
-    const all = changes ? [...mine, ...(theirs ?? []).filter((f) => !paths.has(f.path))] : mine;
-    const same = new Set(changes?.filter((c) => c.kind === "unchanged").map((c) => c.path));
-    const text = find.trim().toLowerCase();
-    return all.filter(
-      (f) => (unchanged || !same.has(f.path)) && (!text || f.path.toLowerCase().includes(text)),
-    );
-  }, [own, theirs, changes, unchanged, find]);
-
   const file = own?.find((f) => f.path === selected);
-  const currentFile = changes ? theirs?.find((f) => f.path === selected) : undefined;
   const page = !!file && isHtmlFile(file) && site;
-  const showSite = site && (!selected || (page && rendered && !compare));
+  const showSite = site && (!selected || (page && rendered));
 
   const viewRef = useRef<HTMLElement>(null);
   const picked = useRef<{ path?: string } | null>(null);
@@ -176,7 +149,6 @@ function Workspace({
     picked.current = null;
     viewRef.current?.focus();
   }, [pane, selected]);
-  const count = (kind: string) => changes?.filter((c) => c.kind === kind).length ?? 0;
 
   return (
     <>
@@ -210,49 +182,14 @@ function Workspace({
                 onChange={setFind}
               />
             )}
-            {comparable && (
-              <Button
-                variant="secondary"
-                size="sm"
-                className="w-full"
-                aria-pressed={compare}
-                onClick={() => setComparing(!compare)}
-              >
-                {compare ? "Hide comparison" : `Compare with current v${comparable.number}`}
-              </Button>
-            )}
-            {compare && live.isPending && (
-              <p role="status" className="text-xs text-muted">
-                Loading current version for comparison…
-              </p>
-            )}
-            {compare && live.isError && (
-              <ReadError
-                title="Couldn't load the current version"
-                onRetry={() => void live.refetch()}
-              >
-                {live.error.message}
-              </ReadError>
-            )}
-            {changes && (
-              <>
-                <p role="status" className="text-xs tabular-nums text-muted">
-                  In current v{comparable?.number}: {count("added")} added, {count("changed")}{" "}
-                  changed, {count("removed")} removed, {count("unchanged")} unchanged.
-                </p>
-                {count("unchanged") > 0 && (
-                  <label className="cd-touch-target inline-flex items-center gap-2 text-xs text-muted">
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-accent"
-                      checked={unchanged}
-                      onChange={(e) => setUnchanged(e.target.checked)}
-                    />
-                    Show unchanged files
-                  </label>
-                )}
-              </>
-            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full"
+              onClick={() => onCompare(comparable?.versionId ?? "draft")}
+            >
+              {comparable ? `Compare with current v${comparable.number}` : "Compare with draft"}
+            </Button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
             {site && (
@@ -291,21 +228,16 @@ function Workspace({
               (listed.length ? (
                 <FileTree
                   // Reopen folders for a new filter, then leave them to the reader.
-                  key={`${find.trim()}:${!!changes}`}
+                  key={find.trim()}
                   label={`Version ${number} files`}
-                  reveal={changes || find.trim() || own.length <= 30 ? "all" : "selected"}
+                  reveal={find.trim() || own.length <= 30 ? "all" : "selected"}
                   files={listed}
-                  marks={marks ?? undefined}
                   selected={selected ?? null}
                   onSelect={pick}
                 />
               ) : (
                 <p className="p-2 text-sm text-muted">
-                  {find.trim()
-                    ? "No files match."
-                    : changes
-                      ? "Both versions have the same files."
-                      : "This version has no files."}
+                  {find.trim() ? "No files match." : "This version has no files."}
                 </p>
               ))}
           </div>
@@ -332,11 +264,9 @@ function Workspace({
               file={file}
               loading={files.isPending}
               failed={files.isError}
-              current={changes ? comparable : undefined}
-              currentFile={currentFile}
               canRestore={canRestore}
               href={href}
-              view={page && !compare ? (rendered ? "page" : "source") : undefined}
+              view={page ? (rendered ? "page" : "source") : undefined}
               onView={(view) => onSelect(selected, view === "page")}
             />
           )}
@@ -359,13 +289,6 @@ function Workspace({
     </>
   );
 }
-
-const MARK: Record<string, string> = {
-  added: "Only in current",
-  removed: "Not in current",
-  changed: "Changed",
-  unchanged: "Unchanged",
-};
 
 async function manifest(
   id: string,

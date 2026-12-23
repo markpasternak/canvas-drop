@@ -256,6 +256,16 @@ export function PublishReviewDialog({
             )}
             <section aria-label="File changes" className="space-y-2">
               <h3 className="text-xs font-semibold text-fg">Changes from the live version</h3>
+              {review.canvas.currentVersionId && review.draft.dirty && (
+                <a
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block py-1 text-sm font-medium text-accent hover:underline"
+                  href={`/canvases/${canvasId}/versions?from=${encodeURIComponent(review.canvas.currentVersionId)}&to=draft-${review.draft.updatedAt}`}
+                >
+                  Compare with saved draft ↗
+                </a>
+              )}
               {review.draft.changes === undefined ? (
                 <p className="text-xs text-muted">
                   Change details are unavailable on this server. Check the draft preview before

@@ -71,6 +71,7 @@ async function references({ page, agent: client }, viewer, base) {
     "get_draft",
     "publish_changes",
     "inspect_version",
+    "compare_versions",
     "restore_draft_file",
     "list_pins",
     "update_pin",

@@ -1,3 +1,4 @@
+import { changedLines, compareHistory } from "@canvas-drop/shared";
 import type { Canvas, Manifest, Version } from "@canvas-drop/shared/db";
 import type { AuditLog } from "../audit/audit-log.js";
 import type { DraftsRepository } from "../db/repositories/drafts.js";
@@ -97,6 +98,56 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
     return version.manifest as Manifest;
   }
 
+  async function draftSnapshot(canvasId: string, ref: string) {
+    const row = await deps.drafts.getByCanvas(canvasId);
+    if (!row || !(ref === "draft" || ref === "draft-" + row.updatedAt))
+      throw new VersionHistoryError(
+        "VERSION_NOT_FOUND",
+        "The saved draft changed or is unavailable.",
+      );
+    return { versionId: "draft-" + row.updatedAt, manifest: row.manifest as Manifest };
+  }
+  async function side(canvasId: string, ref: string) {
+    if (ref === "draft" || ref.startsWith("draft-")) return draftSnapshot(canvasId, ref);
+    const v = await deps.versions.findById(ref);
+    if (!v || v.canvasId !== canvasId || v.status !== "ready" || !v.manifest)
+      throw new VersionHistoryError("VERSION_NOT_FOUND", "This version is no longer available.");
+    return { versionId: ref, manifest: v.manifest as Manifest };
+  }
+  function list(manifest: Manifest) {
+    return Object.entries(manifest)
+      .map(([path, { hash, size }]) => {
+        const mime = mimeFor(path).contentType;
+        return { path, hash, size, mime, preview: previewKind({ size, mime }) };
+      })
+      .sort((a, b) => a.path.localeCompare(b.path));
+  }
+  async function inspectFile(
+    canvasId: string,
+    versionId: string,
+    manifest: Manifest,
+    path?: string,
+  ) {
+    if (path === undefined)
+      return {
+        versionId,
+        files: list(manifest),
+      };
+    const file = Object.hasOwn(manifest, path) ? manifest[path] : undefined;
+    if (!file) throw new VersionHistoryError("VERSION_NOT_FOUND", "This file is unavailable.");
+    const preview = previewKind({ size: file.size, mime: mimeFor(path).contentType });
+    if (preview !== "text") return { versionId, path, preview };
+    const bytes = await deps.storage.get(blobKey(canvasId, file.hash));
+    if (!bytes || bytes.length !== file.size)
+      throw new VersionHistoryError("BLOB_MISSING", "The selected file could not be read.");
+    try {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      if (!text.includes("\0")) return { versionId, path, preview, text };
+    } catch {
+      /* Invalid UTF-8 is never rendered as source. */
+    }
+    return { versionId, path, preview: "binary" as const };
+  }
   return {
     snapshot,
     async preview(canvasId: string, number: number, versionId: string, path?: string) {
@@ -210,31 +261,43 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
     /** Read metadata before bytes. A reused display number never selects
      * a different release. Never infer text eligibility from the request. */
     async inspect(canvasId: string, number: number, versionId: string, path?: string) {
-      const manifest = await snapshot(canvasId, number, versionId);
-      if (path === undefined)
-        return {
-          versionId,
-          files: Object.entries(manifest)
-            .map(([path, { hash, size }]) => {
-              const mime = mimeFor(path).contentType;
-              return { path, hash, size, mime, preview: previewKind({ size, mime }) };
-            })
-            .sort((a, b) => a.path.localeCompare(b.path)),
-        };
-      const file = Object.hasOwn(manifest, path) ? manifest[path] : undefined;
-      if (!file) throw new VersionHistoryError("VERSION_NOT_FOUND", "This file is unavailable.");
-      const preview = previewKind({ size: file.size, mime: mimeFor(path).contentType });
-      if (preview !== "text") return { versionId, path, preview };
-      const bytes = await deps.storage.get(blobKey(canvasId, file.hash));
-      if (!bytes || bytes.length !== file.size)
-        throw new VersionHistoryError("BLOB_MISSING", "The selected file could not be read.");
-      try {
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-        if (!text.includes("\0")) return { versionId, path, preview, text };
-      } catch {
-        /* Invalid UTF-8 is never rendered as source. */
-      }
-      return { versionId, path, preview: "binary" as const };
+      return inspectFile(canvasId, versionId, await snapshot(canvasId, number, versionId), path);
+    },
+    async inspectDraft(canvasId: string, ref: string, path?: string) {
+      const { manifest, versionId } = await draftSnapshot(canvasId, ref);
+      return {
+        ...(await inspectFile(canvasId, versionId, manifest, path)),
+        entry: rootEntry(manifest),
+      };
+    },
+    async compare(canvasId: string, from: string, to: string, path?: string) {
+      const [a, b] = await Promise.all([side(canvasId, from), side(canvasId, to)]);
+      if (a.versionId === b.versionId)
+        throw new VersionHistoryError("VERSION_NOT_FOUND", "Choose two different versions.");
+      const files = compareHistory(list(a.manifest), list(b.manifest));
+      const refs = { from: a.versionId, to: b.versionId };
+      if (path === undefined) return { ...refs, files };
+      const selected = files.find((f) => f.path === path || f.before?.path === path);
+      if (!selected)
+        throw new VersionHistoryError("VERSION_NOT_FOUND", "This file is unavailable.");
+      const read = async (v: typeof a, file?: typeof selected.before) =>
+        file ? (await inspectFile(canvasId, v.versionId, v.manifest, file.path)).text : "";
+      const [before, after] = await Promise.all([
+        read(a, selected.before),
+        read(b, selected.after),
+      ]);
+      const raw =
+        before !== undefined && after !== undefined ? changedLines(before, after) : undefined;
+      const lines =
+        raw?.filter((line) => (line.symbol === "+" ? !!selected.after : !!selected.before)) ?? raw;
+      return {
+        ...refs,
+        selected,
+        lines: lines?.slice(0, 100).map((l) => ({ ...l, value: l.value.slice(0, 300) })),
+        truncated:
+          lines === null ||
+          (!!lines && (lines.length > 100 || lines.some((l) => l.value.length > 300))),
+      };
     },
     /** Build an all-or-nothing ZIP for one ready version. */
     async archive(canvas: Pick<Canvas, "id" | "slug">, number: number, signal?: AbortSignal) {

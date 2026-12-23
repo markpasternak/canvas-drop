@@ -1611,6 +1611,24 @@ export function managementRoutes(deps: ManagementDeps) {
 
   // Recheck the management grant for every browser request, including media seeks.
   app.get(previewRoute, async (c) => serveVersionPreview(c, deps, await managedCanvas(c), "api"));
+  app.get("/:id/versions/draft/inspect", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const cv = await managedCanvas(c);
+    if (!cv) return c.json({ error: "not_found" }, 404);
+    try {
+      return c.json(
+        await deps.versionHistory.inspectDraft(
+          cv.id,
+          c.req.query("versionId") ?? "",
+          c.req.query("path"),
+        ),
+      );
+    } catch (error) {
+      if (error instanceof VersionHistoryError)
+        return c.json({ error: error.code, message: error.message }, 404);
+      throw error;
+    }
+  });
   app.get("/:id/versions/:number/inspect", async (c) => {
     c.header("Cache-Control", "private, no-store");
     const cv = await managedCanvas(c);
