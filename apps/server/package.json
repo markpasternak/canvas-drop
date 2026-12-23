@@ -31,7 +31,7 @@
     "better-sqlite3": "^13.0.3",
     "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.3",
-    "hono": "^4.13.16",
+    "hono": "^4.13.26",
     "jose": "^6.2.14",
     "nodemailer": "^10.3.1",
     "openid-client": "^6.8.8",
