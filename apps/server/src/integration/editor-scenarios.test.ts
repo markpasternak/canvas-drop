@@ -197,6 +197,21 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
       expect(result.headers.get("content-security-policy")).toContain("script-src 'none'");
       expect(result.headers.get("cache-control")).toContain("no-store");
     }
+    // Without an app session the key belongs to the account.
+    const embed = async (who: string, path: string) =>
+      (
+        await h.app.request(path, {
+          headers: {
+            "x-test-user": who,
+            "sec-fetch-site": "cross-site",
+            "sec-fetch-dest": "image",
+          },
+        })
+      ).status;
+    const { src } = await jsonOf<{ src: string }>(await h.GET(EDITOR, info));
+    expect(await embed(EDITOR, `${src}index.html`)).toBe(200);
+    expect(await embed(OWNER, `${src}index.html`)).toBe(403);
+    expect(await embed(EDITOR, `${root}index.html`)).toBe(403);
     expect((await h.GET(EDITOR, `${root}no.js`)).status).toBe(404);
     await h.SEND(OWNER, "DELETE", `${base}/allowlist/team:${team.id}`);
     expect((await h.GET(MATE, `${root}index.html`)).status).toBe(404);

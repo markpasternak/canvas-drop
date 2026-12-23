@@ -15,8 +15,7 @@ const route =
 const draftRoute = /^\/api\/canvases\/([a-f0-9-]{36})\/preview(?:-run)?-([a-f0-9]{32})\//;
 
 /** An unguessable path segment for one account and one draft or version. It
- * grants no access. It shows that the URL came from this account's dashboard,
- * which a canvas on a sibling host cannot learn. */
+ * grants no access. It shows that the URL came from a page load by this account. */
 export function previewKey(c: Context<AppEnv>, config: Config, scope: string): string | null {
   // Other modes can omit their app session on a sandboxed request.
   const owner = config.auth.mode === "oidc" ? c.get("activeSessionId") : c.get("user")?.id;
@@ -26,7 +25,11 @@ export function previewKey(c: Context<AppEnv>, config: Config, scope: string): s
     .digest("hex")
     .slice(0, 32);
 }
-export const draftScope = (canvasId: string) => `${canvasId}/draft`;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A draft's own script can read its address. Expire the key within two days so an
+ * editor who is later removed cannot keep using it against another editor. */
+export const draftScope = (canvasId: string, daysAgo = 0) =>
+  `${canvasId}/draft/${Math.floor(Date.now() / DAY_MS) - daysAgo}`;
 
 /** Whether the request path carries the caller's own key for what it names. */
 export function hasPreviewKey(c: Context<AppEnv>, config: Config): boolean {
@@ -34,9 +37,14 @@ export function hasPreviewKey(c: Context<AppEnv>, config: Config): boolean {
   const version = route.exec(path);
   const draft = draftRoute.exec(path);
   const given = version?.[4] ?? draft?.[2];
-  const scope = version ? version.slice(1, 4).join("/") : draft?.[1] && draftScope(draft[1]);
-  const expected = scope ? previewKey(c, config, scope) : null;
-  return !!given && !!expected && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  if (!given) return false;
+  const scopes = version
+    ? [version.slice(1, 4).join("/")]
+    : [draftScope(draft?.[1] ?? ""), draftScope(draft?.[1] ?? "", 1)];
+  return scopes.some((scope) => {
+    const expected = previewKey(c, config, scope);
+    return !!expected && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  });
 }
 
 export function isPreviewAsset(path: string) {

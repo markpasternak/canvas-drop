@@ -164,7 +164,7 @@ describe("rate limiting (middleware + out-of-band)", () => {
 
   it("preview files never use up the dashboard budget, and only previews get the larger one", async () => {
     client = await makeTestDb("sqlite");
-    const a = app(client, lowLimitConfig({ CANVAS_DROP_RATELIMIT_PREVIEW_PER_MIN: "6" }));
+    const a = app(client, lowLimitConfig({ CANVAS_DROP_RATELIMIT_PREVIEW_PER_MIN: "7" }));
     const { id } = await seedCanvas(client);
     const read = async (path: string, method = "GET") =>
       (await a.request(`/api/canvases/${id}${path}`, { method, headers: host })).status;
@@ -175,6 +175,7 @@ describe("rate limiting (middleware + out-of-band)", () => {
       "/preview-run/1/a.js",
       "/versions/1/preview/v1/site/a.js",
       "/versions/1/preview/v1/media/a.mp4",
+      "/draft/file?path=a.mp4",
     ])
       expect(await read(path), path).not.toBe(429);
     expect(await read("/preview/a.js")).toBe(429);

@@ -14,7 +14,8 @@ import type { AppEnv } from "./types.js";
  * Refusing `same-site` alone is not enough. A redirect through an outside host turns
  * the request into `cross-site` and Chrome still sends the cookie. Sandboxed previews
  * are also `cross-site`, and WebKit sends the cookie for them too. Tell the two apart
- * by the key in the preview URL, which only the account's own dashboard receives.
+ * by the key in the preview URL. Only a page load from the account's own browser gets it.
+ * A script in that draft can read it from the address, so draft keys expire.
  *
  * A person following a link still gets through: a page cannot read a top-level
  * document it navigates to. Clients without fetch metadata are not browsers another
@@ -22,6 +23,8 @@ import type { AppEnv } from "./types.js";
  */
 export function apiEmbedGuard(config: Config) {
   return createMiddleware<AppEnv>(async (c, next) => {
+    // Published files may live under /api/ on a canvas host. Their own access rules apply.
+    if (c.get("role") === "canvas") return next();
     const site = c.req.header("sec-fetch-site");
     if (site !== "same-site" && site !== "cross-site") return next();
     const read = c.req.method === "GET" || c.req.method === "HEAD";

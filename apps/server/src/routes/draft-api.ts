@@ -320,15 +320,18 @@ export function draftApiRoutes(deps: DraftApiDeps) {
     const view = c.req.param("view");
     // Give a sandboxed document a keyed address, so its relative requests pass
     // apiEmbedGuard. Only a page load is redirected. A script or image never learns it.
-    if (!view && ["document", "iframe"].includes(c.req.header("sec-fetch-dest") ?? "")) {
+    // A shared or expired address moves to the visitor's own key.
+    if (["document", "iframe"].includes(c.req.header("sec-fetch-dest") ?? "")) {
       const key = previewKey(c, deps.config, draftScope(cv.id));
       const url = new URL(c.req.url);
       const base = `/api/canvases/${cv.id}/`;
       const rest = url.pathname.slice(base.length);
       if (key && url.pathname.startsWith(base)) {
-        const keyed = rest.replace(/^(preview-run|preview)(?=\/|$)/, `$1-${key}`);
-        c.header("Cache-Control", "no-store");
-        return c.redirect(`${base}${keyed}${rest === "preview" ? "/" : ""}${url.search}`);
+        const keyed = rest.replace(/^(preview-run|preview)(?:-[a-f0-9]{32})?(?=\/|$)/, `$1-${key}`);
+        if (keyed !== rest) {
+          c.header("Cache-Control", "no-store");
+          return c.redirect(`${base}${keyed}${rest === "preview" ? "/" : ""}${url.search}`);
+        }
       }
     }
     try {

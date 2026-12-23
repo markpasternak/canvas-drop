@@ -86,7 +86,7 @@ type RouteClass = "ai" | "canvas" | "management" | "preview";
 
 /** Draft and retained files read by a preview frame or player. */
 const PREVIEW_READ =
-  /^\/api\/canvases\/[^/]+\/(?:preview(?:-[^/]+)?|versions\/[^/]+\/preview\/[^/]+)(?:\/|$)/;
+  /^\/api\/canvases\/[^/]+\/(?:draft\/file|preview(?:-[^/]+)?|versions\/[^/]+\/preview\/[^/]+)(?:\/|$)/;
 
 interface Classification {
   cls: RouteClass;

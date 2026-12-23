@@ -24,7 +24,15 @@ carries the account's own key. The key is an HMAC over the session (the account 
 modes) and one draft or version. It is not a credential. Every request still passes the
 gateway and role check.
 
+A script in the previewed page can read its own address, including the key. Draft keys
+expire within two days, so an editor who is later removed cannot keep using one through
+another editor's browser. A version key lasts as long as the session, and its files never
+change.
+
+The guard skips canvas hosts, where a published file may live under `/api/`.
+
 A draft frame gets its key by redirect when `Sec-Fetch-Dest` is `document` or `iframe`.
+A shared or expired address moves to the visitor's own key.
 Never redirect another destination and never return the key in a header or an error. The
 dashboard's links stay the same. Relative files inherit the keyed address.
 

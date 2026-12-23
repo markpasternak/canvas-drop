@@ -77,7 +77,12 @@ async function setup(client: DbClient) {
     slug: "attacker",
     apiKeyHash: "h-attacker",
   });
-  await engine.deploy(attacker, "api", folder({ "index.html": "<h1>hi</h1>" }), mallory.id);
+  await engine.deploy(
+    attacker,
+    "api",
+    folder({ "index.html": "<h1>hi</h1>", "api/lib.js": "shared()" }),
+    mallory.id,
+  );
   await canvases.setAccess(attacker.id, "whole_org");
 
   const privateCv = await canvases.create({
@@ -355,10 +360,47 @@ describe.each(DIALECTS)("canvas-host isolation [%s]", (dialect) => {
       expect(forged).not.toBe(own);
       expect((await load(`${forged}style.css`, "cross-site")).status).toBe(403);
     }
+    // A shared address moves to the visitor's own key, so its files load for them too.
+    const page2 = await load(root, "same-origin", { ...page, cookie: malloryCookie });
+    expect(page2.status).toBe(302);
+    expect(page2.headers.get("location")).toBe(await keyed(malloryCookie));
+    expect(page2.headers.get("location")).not.toBe(root);
+    // The router decodes this segment. It must not redirect to itself.
+    expect((await load(`${base}/previ%65w/`, "same-origin", page)).status).toBe(404);
+    // A draft's own script can read its address, so the key stops working.
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now");
+    try {
+      clock.mockReturnValue(now + 24 * 60 * 60 * 1000);
+      expect((await load(`${root}style.css`, "cross-site")).status).toBe(200);
+      clock.mockReturnValue(now + 48 * 60 * 60 * 1000);
+      expect((await load(`${root}style.css`, "cross-site")).status).toBe(403);
+      expect((await load(root, "same-origin", page)).status).toBe(302);
+    } finally {
+      clock.mockRestore();
+    }
     // A key for one canvas opens nothing on another, and a version key is not a draft key.
     expect((await load(root.replace(shared.id, privateCv.id), "cross-site")).status).toBe(403);
     const versionKey = /-([a-f0-9]{32})\/$/.exec(src)?.[1];
     expect((await load(`${base}/preview-${versionKey}/style.css`, "cross-site")).status).toBe(403);
+  });
+
+  it("canvases can still share published files that live under /api/", async () => {
+    client = await makeTestDb(dialect);
+    const { app, victimCookie } = await setup(client);
+    for (const site of ["same-site", "cross-site"]) {
+      const res = await app.request(`https://${ATTACKER_HOST}/api/lib.js`, {
+        headers: {
+          host: ATTACKER_HOST,
+          cookie: victimCookie,
+          "sec-fetch-site": site,
+          "sec-fetch-dest": "script",
+          "sec-fetch-mode": "no-cors",
+        },
+      });
+      expect(res.status, site).toBe(200);
+      expect(await res.text()).toBe("shared()");
+    }
   });
 
   it("control: the dashboard (apex) lists the signed-in user's canvases", async () => {
