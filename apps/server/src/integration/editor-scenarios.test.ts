@@ -163,10 +163,20 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     expect((await putDraft(h, OWNER, id, "first")).ok).toBe(true);
     const { versionId } = await jsonOf<{ versionId: string }>(await h.GET(EDITOR, url + "draft"));
     const read = `${url}${versionId}&path=index.html`;
+    const preview = `/api/canvases/${id}/versions/0/inspect?preview=1&versionId=`;
+    expect((await h.GET(EDITOR, preview + "draft")).status).toBe(400);
+    expect((await h.GET(NEWBIE, preview + versionId)).status).toBe(404);
+    const { src } = await jsonOf<{ src: string }>(await h.GET(EDITOR, preview + versionId));
+    const page = await h.GET(EDITOR, src);
+    expect(page.headers.get("content-security-policy")).toContain("script-src 'none'");
+    expect(await page.text()).toBe("first");
+    expect((await h.GET(EDITOR, src.replace("/site-", "/run-"))).status).toBe(404);
+    expect((await h.GET(NEWBIE, src)).status).toBe(404);
     expect((await h.GET(NEWBIE, read)).status).toBe(404);
     expect(await (await h.GET(EDITOR, read)).json()).toMatchObject({ text: "first" });
     expect((await putDraft(h, OWNER, id, "second")).ok).toBe(true);
     expect((await h.GET(EDITOR, read)).status).toBe(404);
+    expect((await h.GET(EDITOR, src)).status).toBe(404);
   });
   it("keeps historical site access scoped to the one owner and live direct and team editors", async () => {
     client = await makeTestDb(dialect);

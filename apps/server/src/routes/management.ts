@@ -1635,7 +1635,9 @@ export function managementRoutes(deps: ManagementDeps) {
     if (!cv) return c.json({ error: "not_found" }, 404);
     const number = Number(c.req.param("number")),
       id = c.req.query("versionId");
-    if (!id || !Number.isSafeInteger(number) || number < 1)
+    const pinnedDraft =
+      number === 0 && c.req.query("preview") === "1" && /^draft-\d+$/.test(id ?? "");
+    if (!id || !Number.isSafeInteger(number) || (number < 1 && !pinnedDraft))
       return c.json({ error: "invalid_version" }, 400);
     try {
       if (c.req.query("preview") === "1") {

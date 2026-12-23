@@ -557,12 +557,35 @@ async function historicalSite(browser) {
       "run.js",
       `document.querySelector("h1").textContent="First run";fetch("/api/me?history-check").catch(()=>{});`,
     );
+    await put(
+      "art.png",
+      await page
+        .evaluate(() => {
+          const c = document.createElement("canvas");
+          c.width = 2;
+          c.height = 2;
+          return c.toDataURL().split(",")[1];
+        })
+        .then((base64) => Buffer.from(base64, "base64")),
+    );
     await put("film.mp4", original);
     await publish();
     await put("index.html", "<h1>Second cut</h1>");
     await put("theme.css", "h1 {color: red}");
     await put("run.js", "document.body.textContent='Other script';");
     await put("credits/index.html", "<strong>Second credits</strong>");
+    await put(
+      "art.png",
+      await page
+        .evaluate(() => {
+          const c = document.createElement("canvas");
+          c.width = 2;
+          c.height = 2;
+          c.getContext("2d").fillRect(0, 0, 1, 1);
+          return c.toDataURL().split(",")[1];
+        })
+        .then((base64) => Buffer.from(base64, "base64")),
+    );
     await put("film.mp4", replacement);
     await publish();
     await page.goto(`${dashboard}/canvases/${id}/versions`);
@@ -652,6 +675,38 @@ async function historicalSite(browser) {
     await frame.getByText("First credits").waitFor();
     await button("Close preview").click();
     await page.locator("iframe").waitFor({ state: "detached" });
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.reload();
+    await button("Compare").click();
+    const pair = page.getByRole("dialog", { name: "Compare versions" });
+    const saved = (label) =>
+      pair
+        .frameLocator(`iframe[title="Page in ${label}"]`)
+        .frameLocator('iframe[title="Version preview"]');
+    await pair.getByLabel("From version").selectOption({ label: "v1" });
+    await pair.getByLabel("To version").selectOption({ label: "v2" });
+    await saved("v1").getByText("First cut", { exact: true }).waitFor();
+    await saved("v2").getByText("Second cut", { exact: true }).waitFor();
+    await pair.getByLabel("Both preview widths").selectOption("1280");
+    await button("Overlay").click();
+    await pair.getByLabel("First version opacity").fill("36");
+    assert.equal(
+      await saved("v1")
+        .locator("body")
+        .evaluate(() => innerWidth),
+      1280,
+    );
+    await button("Swipe").click();
+    await pair.getByLabel("Reveal first version").fill("22");
+    await pair.getByLabel("Reveal first version").press("ArrowLeft");
+    assert.equal(await pair.getByLabel("Reveal first version").inputValue(), "21");
+    await pair.getByRole("button", { name: /^art\.png / }).click();
+    await button("Difference").click();
+    await pair.getByText(/1 of 4 pixels differ/).waitFor();
+    await pair.getByLabel("To version").selectOption("draft");
+    await button("Whole site").click();
+    await saved("Saved draft").getByText("Third cut", { exact: true }).waitFor();
+    await button("Close").click();
     page.off("request", watch);
     assert.deepEqual(unexpected, []);
     console.log("Historical pages, styles, embedded film, scripts and isolated requests passed");

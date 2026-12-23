@@ -1,4 +1,4 @@
-import { changedLines, compareHistory } from "@canvas-drop/shared";
+import { changedLines, compareHistory, referencedFiles } from "@canvas-drop/shared";
 import type { Canvas, Manifest, Version } from "@canvas-drop/shared/db";
 import type { AuditLog } from "../audit/audit-log.js";
 import type { DraftsRepository } from "../db/repositories/drafts.js";
@@ -148,10 +148,18 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
     }
     return { versionId, path, preview: "binary" as const };
   }
+  // Number zero is reserved for revision-pinned preview reads only.
+  // Never admit the mutable draft alias to a browser subresource request.
+  async function previewSnapshot(canvasId: string, number: number, versionId: string) {
+    if (number === 0 && /^draft-\d+$/.test(versionId))
+      return (await draftSnapshot(canvasId, versionId)).manifest;
+    return snapshot(canvasId, number, versionId);
+  }
   return {
     snapshot,
+    previewSnapshot,
     async preview(canvasId: string, number: number, versionId: string, path?: string) {
-      const manifest = await snapshot(canvasId, number, versionId);
+      const manifest = await previewSnapshot(canvasId, number, versionId);
       const selected = path ?? rootEntry(manifest).path;
       const file = selected && Object.hasOwn(manifest, selected) ? manifest[selected] : undefined;
       if (
@@ -293,6 +301,20 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
       return {
         ...refs,
         selected,
+        references: /\.html?$/i.test(path)
+          ? {
+              before: referencedFiles(
+                selected.before?.path ?? path,
+                before ?? "",
+                new Set(Object.keys(a.manifest)),
+              ).slice(0, 100),
+              after: referencedFiles(
+                selected.after?.path ?? path,
+                after ?? "",
+                new Set(Object.keys(b.manifest)),
+              ).slice(0, 100),
+            }
+          : undefined,
         lines: lines?.slice(0, 100).map((l) => ({ ...l, value: l.value.slice(0, 300) })),
         truncated:
           lines === null ||
