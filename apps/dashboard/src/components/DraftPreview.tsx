@@ -16,7 +16,7 @@ import { useModalLayer } from "../lib/use-modal-layer.js";
 import { Button } from "./Button.js";
 import { IconButton, IconLink } from "./IconButton.js";
 import { DraftMediaPreview } from "./MediaPreview.js";
-import { NativeSelect } from "./NativeSelect.js";
+import { PreviewWidth, SitePreview } from "./SitePreview.js";
 import { PaneHeader, WorkspacePane } from "./Surface.js";
 
 export interface DraftPreviewProps {
@@ -240,16 +240,6 @@ export function DraftPreview({
     />
   );
 
-  const frame = (
-    <iframe
-      key={pinned ? `run-${pinned.run}` : src}
-      title="Draft preview"
-      src={pinned?.src ?? src}
-      className="h-full w-full bg-surface"
-      sandbox={ranScripted ? "allow-scripts allow-forms" : ""}
-    />
-  );
-
   // Script-bearing projects require an explicit choice before mounting the frame.
   const scriptsNotice = (
     <div
@@ -324,19 +314,7 @@ export function DraftPreview({
             ? "Scripts and forms on · No signed-in access"
             : "Scripts and forms off · No signed-in access"}
       </p>
-      {showFrame && (
-        <NativeSelect
-          aria-label="Preview width"
-          wrapperClassName="w-auto"
-          controlSize="sm"
-          value={width}
-          onChange={(event) => setWidth(event.target.value)}
-        >
-          <option value="fit">Fit pane</option>
-          <option value="390">Phone · 390 px</option>
-          <option value="1280">Laptop · 1280 px</option>
-        </NativeSelect>
-      )}
+      {showFrame && <PreviewWidth width={width} onChange={setWidth} />}
       {showFrame && (
         <button
           type="button"
@@ -401,11 +379,13 @@ export function DraftPreview({
   const body = media ? (
     <DraftMediaPreview file={media} src={fullSrc} onRetry={onRefresh} />
   ) : showFrame ? (
-    <div className="h-full overflow-auto bg-surface-sunken">
-      <div className="mx-auto h-full" style={{ width: width === "fit" ? "100%" : Number(width) }}>
-        {frame}
-      </div>
-    </div>
+    <SitePreview
+      frameKey={pinned ? `run-${pinned.run}` : src}
+      title="Draft preview"
+      src={pinned?.src ?? src}
+      width={width}
+      scripts={ranScripted}
+    />
   ) : (
     <div className="h-full overflow-auto">{scriptsNotice}</div>
   );

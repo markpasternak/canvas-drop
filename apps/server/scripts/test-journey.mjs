@@ -1,12 +1,16 @@
 // Run via pnpm test:journey after building. Everything, including identities,
 // storage, email and agent transports, is local and disposable.
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { strFromU8, unzipSync, zipSync } from "fflate";
 import { chromium } from "playwright";
 import { launchChromiumWithChromeFallback } from "../../../scripts/playwright-launch.mjs";
+import { SESSION_COOKIE, sessionBackedStrategy, sessionService } from "../src/auth/session.ts";
+import { generateSessionToken, sessionsRepository } from "../src/db/repositories/sessions.ts";
+import { usersRepository } from "../src/db/repositories/users.ts";
 import { makeTestDb } from "../src/db/testing.ts";
 import { seedPrePinSqlite } from "../src/db/testing-upgrade.ts";
 import { workshopFiles } from "../src/http/workshop.ts";
@@ -476,8 +480,164 @@ async function journey(browser, upgrade) {
     await db.close();
   }
 }
+// The opaque frame omits the primary Lax cookie on relative requests.
+// Seed a real local session so dev auto-login cannot mask broken asset reads.
+async function historicalSite(browser) {
+  const port = await freePort();
+  const server = `http://127.0.0.1:${port}`;
+  const dashboard = server;
+  const db = await makeTestDb("sqlite");
+  const config = scenarioConfig({
+    CANVAS_DROP_BASE_URL: server,
+    CANVAS_DROP_PORT: String(port),
+    CANVAS_DROP_AUTH_MODE: "oidc",
+    CANVAS_DROP_ALLOW_MULTI_USER_PATH_MODE: "true",
+    CANVAS_DROP_SESSION_SECRET: randomBytes(32).toString("hex"),
+    CANVAS_DROP_OIDC_ISSUER: "https://identity.example.com",
+    CANVAS_DROP_OIDC_CLIENT_ID: "test",
+    CANVAS_DROP_OIDC_CLIENT_SECRET: "test",
+  });
+  const users = usersRepository(db),
+    sessions = sessionsRepository(db);
+  const h = makeHarness(db, {
+    config,
+    strategy: sessionBackedStrategy(sessionService(config, sessions), users),
+  });
+  const listening = await h.listen(port);
+  const context = await browser.newContext();
+  try {
+    const owner = await users.upsert({
+      providerSub: "history",
+      name: "Film editor",
+      email: "film@example.com",
+      isAdmin: false,
+    });
+    const token = generateSessionToken();
+    await sessions.create({ token, userId: owner.id, expiresAt: Date.now() + 600000 });
+    await context.addCookies([
+      { name: SESSION_COOKIE, value: token, url: server, httpOnly: true, sameSite: "Lax" },
+    ]);
+    const page = await context.newPage();
+    page.setDefaultTimeout(12000);
+    const headers = { Origin: server };
+    const created = await page.request.post(`${server}/api/canvases`, {
+      headers,
+      data: { title: "Screening room" },
+    });
+    const { id, slug } = await created.json();
+    const base = `${server}/api/canvases/${id}`;
+    const put = async (name, data) => {
+      const res = await page.request.put(`${base}/draft/file?path=${encodeURIComponent(name)}`, {
+        headers,
+        data,
+      });
+      assert.ok(res.ok(), await res.text());
+    };
+    const publish = async () => {
+      const res = await page.request.post(`${base}/publish`, { headers, data: {} });
+      assert.ok(res.ok(), await res.text());
+    };
+    const original = await readFile(
+      new URL("../../../scripts/fixtures/media.mp4", import.meta.url),
+    );
+    const replacement = await readFile(
+      new URL("../../../scripts/fixtures/Sundown.mp4", import.meta.url),
+    );
+    await put(
+      "index.html",
+      `<link href="theme.css" rel="stylesheet"><h1>First cut</h1>
+      <video id="film" controls src="film.mp4"></video>
+      <video id="absolute" src="/c/${slug}/film.mp4"></video>
+      <a href="/c/${slug}/film.mp4">Live film</a><a href="credits/">Credits</a><script src="run.js"></script>`,
+    );
+    await put("theme.css", "h1 {color: rgb(31, 57, 91)}");
+    await put("credits/index.html", "<strong>First credits</strong>");
+    await put(
+      "run.js",
+      `document.querySelector("h1").textContent="First run";fetch("/api/me?history-check").catch(()=>{});`,
+    );
+    await put("film.mp4", original);
+    await publish();
+    await put("index.html", "<h1>Second cut</h1>");
+    await put("theme.css", "h1 {color: red}");
+    await put("run.js", "document.body.textContent='Other script';");
+    await put("credits/index.html", "<strong>Second credits</strong>");
+    await put("film.mp4", replacement);
+    await publish();
+    await page.goto(`${dashboard}/canvases/${id}/versions`);
+    const unexpected = [];
+    const watch = (req) => {
+      const url = req.url();
+      if (
+        url.includes("history-check") ||
+        url.includes(`/c/${slug}/`) ||
+        url.includes(`${base}/draft`)
+      )
+        unexpected.push(url);
+    };
+    page.on("request", watch);
+    const open = () =>
+      page
+        .getByRole("listitem")
+        .filter({ has: page.getByText("v1", { exact: true }) })
+        .getByRole("button", { name: "Preview", exact: true })
+        .click();
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    await open();
+    const frame = page
+      .frameLocator('iframe[title="Version site"]')
+      .frameLocator('iframe[title="Version preview"]');
+    await frame.getByText("First cut", { exact: true }).waitFor();
+    assert.equal(
+      await frame.locator("h1").evaluate((n) => getComputedStyle(n).color),
+      "rgb(31, 57, 91)",
+    );
+    const film = frame.locator("#film");
+    await film.evaluate((v) => v.play());
+    assert.equal(await film.evaluate((v) => v.videoWidth), 160);
+    await page.getByLabel("Preview width").selectOption("390");
+    assert.equal(await frame.locator("body").evaluate(() => innerWidth), 390);
+    await button("Run scripts").click();
+    await frame.getByText("First run", { exact: true }).waitFor();
+    assert.equal(await frame.locator("body").evaluate(() => self.origin), "null");
+    await put("index.html", "<h1>Third cut</h1>");
+    await publish();
+    await film.evaluate((v) => {
+      v.currentTime = 2;
+      return v.play();
+    });
+    assert.equal(await film.evaluate((v) => v.videoWidth), 160);
+    assert.equal(await frame.locator("#absolute").evaluate((v) => v.videoWidth), 0);
+    await frame.getByText("Live film").click();
+    await button("Refresh preview").click();
+    await frame.getByText("First run", { exact: true }).waitFor();
+    await frame.getByText("Credits").click();
+    await frame.getByText("First credits").waitFor();
+    await button("Refresh preview").click();
+    await frame.getByText("First run", { exact: true }).waitFor();
+    await button("Stop scripts").click();
+    await frame.getByText("First cut", { exact: true }).waitFor();
+    await button("Close preview").click();
+    await page.locator("iframe").waitFor({ state: "detached" });
+    await open();
+    await frame.getByText("First cut", { exact: true }).waitFor();
+    await frame.getByText("Credits").click();
+    await frame.getByText("First credits").waitFor();
+    await button("Close preview").click();
+    await page.locator("iframe").waitFor({ state: "detached" });
+    page.off("request", watch);
+    assert.deepEqual(unexpected, []);
+    console.log("Historical pages, styles, embedded film, scripts and isolated requests passed");
+  } finally {
+    await context.close();
+    await listening.close();
+    await h.audit.flush();
+    await db.close();
+  }
+}
 const browser = await launchChromiumWithChromeFallback(chromium);
 try {
+  await historicalSite(browser);
   await journey(browser, false);
   await journey(browser, true);
 } finally {

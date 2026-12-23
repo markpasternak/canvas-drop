@@ -94,12 +94,20 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
   }
 
   return {
+    snapshot,
     async preview(canvasId: string, number: number, versionId: string, path?: string) {
       const manifest = await snapshot(canvasId, number, versionId);
       const selected = path ?? rootEntry(manifest).path;
       const file = selected && Object.hasOwn(manifest, selected) ? manifest[selected] : undefined;
+      if (
+        path === undefined &&
+        selected &&
+        file &&
+        mimeFor(selected).contentType.startsWith("text/html")
+      )
+        return { kind: "site" as const, versionId, path: selected, file };
       if (!selected || !file || !/^(?:video|audio)\//.test(mimeFor(selected).contentType))
-        throw new VersionHistoryError("VERSION_NOT_FOUND", "This recording is unavailable.");
+        throw new VersionHistoryError("VERSION_NOT_FOUND", "This preview is unavailable.");
       return { kind: "media" as const, versionId, path: selected, file };
     },
     async previewPrune(

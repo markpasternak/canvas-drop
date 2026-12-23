@@ -268,7 +268,7 @@ const descriptors = {
         .boolean()
         .optional()
         .describe(
-          "For a standalone or selected recording, return a signed-in dashboard preview and OAuth bearer stream URL instead of source. Never put tokens in URLs.",
+          "For a site or recording, return a signed-in dashboard preview and OAuth bearer stream URL instead of source. Omit path for the home page. Never put tokens in URLs.",
         ),
     }),
   },

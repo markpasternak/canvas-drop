@@ -20,6 +20,7 @@ import { z } from "zod";
 import type { AuditLog } from "../audit/audit-log.js";
 import type { GuestService } from "../auth/guest.js";
 import type { OrgMembershipResolver } from "../auth/org-membership.js";
+import { grantSitePreview } from "../auth/preview-session.js";
 import { generateApiKey, hashApiKey } from "../canvas/api-key.js";
 import { assetResponse } from "../canvas/asset-response.js";
 import { memberPrincipal, resolvePublicLinkEnabled } from "../canvas/authorization.js";
@@ -1627,7 +1628,10 @@ export function managementRoutes(deps: ManagementDeps) {
           id,
           c.req.query("path"),
         );
-        return c.json({ ...target, src: `/api${asset}` });
+        const suffix =
+          target.kind === "site" ? await grantSitePreview(c, deps.config, cv.id, number, id) : "";
+        const src = suffix ? asset.replace(/\/site\/$/, `/site${suffix}/`) : asset;
+        return c.json({ ...target, src: `/api${src}` });
       }
       return c.json(await deps.versionHistory.inspect(cv.id, number, id, c.req.query("path")));
     } catch (error) {

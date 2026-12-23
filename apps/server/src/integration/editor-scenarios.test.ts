@@ -150,6 +150,57 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     await client?.close();
   });
 
+  it("keeps historical site access scoped to the one owner and live direct and team editors", async () => {
+    client = await makeTestDb(dialect);
+    const orgId = await seedAcme(client);
+    const admin = "admin@example.com";
+    // The usual harness defaults to the owner when no test header is set.
+    const h = makeHarness(client, {
+      config: editorConfig(),
+      strategy: {
+        async resolveIdentity(c) {
+          const email = c.req.header("x-test-user");
+          return email ? { sub: `dev:${email}`, email, name: email } : null;
+        },
+      },
+    });
+    const { canvasId: id } = await setupCanvas(h, [OWNER, EDITOR, MATE, NEWBIE, admin]);
+    const base = `/api/canvases/${id}`;
+    const version = await h.repos.versions.findReadyByNumber(id, 1);
+    const root = `${base}/versions/1/preview/${version?.id}/site/`;
+    const info = `${base}/versions/1/inspect?preview=1&versionId=${version?.id}`;
+    await grant(h, id, { email: EDITOR, role: "editor" });
+    await grant(h, id, { email: NEWBIE, role: "viewer" });
+    const { team } = await jsonOf<{ team: { id: string } }>(
+      await h.SEND(OWNER, "POST", "/api/teams", { orgId, name: "Reviewers" }),
+    );
+    await h.SEND(OWNER, "POST", `/api/teams/${team.id}/members`, { email: MATE });
+    await grant(h, id, { teamId: team.id, role: "editor" });
+    await h.repos.canvases.setAccess(id, "public_link");
+    expect((await h.repos.users.findByEmail(admin))?.isAdmin).toBe(true);
+    const before = await h.repos.drafts.getByCanvas(id);
+    const token = (await h.repos.canvases.findById(id))?.publicationToken;
+    for (const who of [NEWBIE, admin, null]) {
+      for (const path of [root, `${root}index.html`, info, root.replace("site/", "run/")]) {
+        expect((await h.GET(who, path)).status, `${who} ${path}`).toBe(who ? 404 : 401);
+      }
+    }
+    for (const who of [OWNER, EDITOR, MATE]) {
+      const target = await h.GET(who, info);
+      expect(await target.json()).toMatchObject({ kind: "site", src: root, path: "index.html" });
+      const result = await h.GET(who, `${root}?edit=1`);
+      expect(await result.text()).toBe("<h1>owner content</h1>");
+      expect(result.headers.get("content-security-policy")).toContain("script-src 'none'");
+      expect(result.headers.get("cache-control")).toContain("no-store");
+    }
+    expect((await h.GET(EDITOR, `${root}no.js`)).status).toBe(404);
+    await h.SEND(OWNER, "DELETE", `${base}/allowlist/team:${team.id}`);
+    expect((await h.GET(MATE, `${root}index.html`)).status).toBe(404);
+    expect((await h.GET(EDITOR, root)).status).toBe(200);
+    expect(await h.repos.drafts.getByCanvas(id)).toEqual(before);
+    expect((await h.repos.canvases.findById(id))?.publicationToken).toBe(token);
+  });
+
   it("streams only the pinned recording to current editors on every seek", async () => {
     client = await makeTestDb(dialect);
     await seedAcme(client);

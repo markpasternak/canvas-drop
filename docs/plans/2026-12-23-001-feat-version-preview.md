@@ -1,6 +1,6 @@
 # Preview a published version and play its recordings
 
-Proposed · 23 December 2026 · Two units, in order
+[Issue #234](https://github.com/markpasternak/canvas-drop/issues/234) · 23 December 2026 · Two units, in order
 
 An editor published a first cut as `film.mp4`, replaced it with a second
 cut at the same path and is working on a third. From **Versions**, they
@@ -33,25 +33,25 @@ versions. Omit the preview action when the ID is missing and offer a refresh.
 
 ## U1. Play the exact recording from history
 
-- [ ] In [version history](../../apps/server/src/canvas/version-history.ts),
+- [x] In [version history](../../apps/server/src/canvas/version-history.ts),
   share the existing inspection lookup. Match canvas, positive version
   number, immutable version ID, ready status and manifest. Derive the
   player target from `rootEntry` or an exact selected audio/video path.
   Use `mimeFor(path)` for older uploads. Read the stored hash and length
   from that version alone. Never resolve a missing file against live or draft.
-- [ ] Add authenticated GET and HEAD under
+- [x] Add authenticated GET and HEAD under
   `/api/canvases/:id/versions/:number/preview/:versionId/`. Start with exact
   media paths. Encode each path segment once. Recheck the existing owner
   or editor management grant and version on every request, including seeks
   and retries. Match Inspect's read access on archived and disabled canvases.
   Deny viewers, public visitors and unrelated admins. Keep the public
   serving routes unchanged.
-- [ ] Stream with [assetResponse](../../apps/server/src/canvas/asset-response.ts)
+- [x] Stream with [assetResponse](../../apps/server/src/canvas/asset-response.ts)
   and the existing storage driver. Preserve byte ranges, inline media MIME,
   validators, disconnect cancellation and private, no-store responses.
   A seek reads only the requested range. Never assemble a ZIP or buffer a
   full recording in the application. Browser buffering is expected.
-- [ ] Add the view to [Versions](../../apps/dashboard/src/routes/canvas.versions.tsx)
+- [x] Add the view to [Versions](../../apps/dashboard/src/routes/canvas.versions.tsx)
   and [Inspect](../../apps/dashboard/src/components/VersionInspection.tsx).
   Reuse [MediaPreview](../../apps/dashboard/src/components/MediaPreview.tsx)
   without the draft tools. Use native controls, inline mobile playback,
@@ -59,7 +59,7 @@ versions. Omit the preview action when the ID is missing and offer a refresh.
   ID and path. Retry only the same target. Recheck access and availability
   on failure. If the file is still available but playback failed, offer
   Retry and mention browser format support without guessing the cause.
-- [ ] Support a signed-in dashboard link to the same view using validated
+- [x] Support a signed-in dashboard link to the same view using validated
   search fields on `/canvases/$id/versions` for number, ID and optional path.
   Extend MCP `inspect_version` with an opt-in preview request using the
   same service, editor role and target checks. Return the target type,
@@ -79,7 +79,7 @@ unrelated media requests.
 
 ## U2. Open the whole site with the editor preview
 
-- [ ] Extend the same version path and MCP preview request to sites.
+- [x] Extend the same version path and MCP preview request to sites.
   Share [draft preview](../../apps/server/src/routes/draft-api.ts) asset
   resolution and response handling after each source has resolved its own
   manifest. Keep the number and ID in the URL prefix so later requests
@@ -87,13 +87,13 @@ unrelated media requests.
   Use `decodeAssetPath`, `resolveAsset` and the canvas's present SPA setting
   for site navigation. Explicit file selections always require exact paths.
   Never call `drafts.getOrCreate` or inject the page editing script for history.
-- [ ] Extract the frame and width controls from
+- [x] Extract the frame and width controls from
   [DraftPreview](../../apps/dashboard/src/components/DraftPreview.tsx).
   Supply a version source with its own URL and file metadata. Reuse Fit,
   Phone and Laptop, refresh and opt-in classic JavaScript. Keep draft
   autosave, Run latest, link checks, editing and cover controls in the
   editor. A new tab opens the labelled dashboard view with scripts off.
-- [ ] Keep the editor's opaque sandbox in the frame and server response,
+- [x] Keep the editor's opaque sandbox in the frame and server response,
   including direct document loads. Preserve frame restrictions and
   `nosniff`. Reset script consent on a version change. Add a history-only
   content security policy restricting subresources to the selected version

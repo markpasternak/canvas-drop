@@ -563,6 +563,11 @@ describe("MCP routes (config-gated mount)", () => {
     const entries = unzipSync(new Uint8Array(await res.arrayBuffer()));
     expect(new TextDecoder().decode(entries["index.html"])).toBe("<h1>export</h1>");
 
+    const pageUrl = `/mcp/canvases/${canvas.id}/versions/1/preview/${pending.id}/site/`;
+    expect((await a.request(pageUrl)).status).toBe(401);
+    const page = await a.request(pageUrl, { headers: { authorization: `Bearer ${token}` } });
+    expect(page.headers.get("content-security-policy")).toContain("script-src 'none'");
+    expect(await page.text()).toBe("<h1>export</h1>");
     const recording = `/mcp/canvases/${canvas.id}/versions/1/preview/${pending.id}/media/old.mp4`;
     expect((await a.request(recording)).status).toBe(401);
     expect((await a.request(`${recording}?access_token=${token}`)).status).toBe(401);

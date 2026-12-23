@@ -5,6 +5,7 @@ import { generateCookie, getCookie } from "hono/cookie";
 import { generateSessionToken, type SessionsRepository } from "../db/repositories/sessions.js";
 import type { UsersRepository } from "../db/repositories/users.js";
 import type { AppEnv } from "../http/types.js";
+import { expiredPreviewCookie, previewCookies, previewSessionId } from "./preview-session.js";
 import type { AuthStrategy, ResolvedIdentity } from "./strategy.js";
 
 /** App session cookie name (oidc/dev modes; proxy mode is sessionless, KTD-5). */
@@ -162,6 +163,9 @@ export function sessionService(
   /** Write both cookies (and this request's view of them). `active: undefined` clears. */
   const write = (c: Context<AppEnv>, active: string | undefined, jar: string[]) => {
     const st = state(c);
+    if (active !== st.active) {
+      for (const name of previewCookies(c)) sessionCookie(c, name, "", expiredPreviewCookie);
+    }
     if (active) {
       sessionCookie(c, SESSION_COOKIE, active, { ...cookie(), maxAge });
     } else if (st.active !== undefined) {
@@ -248,7 +252,10 @@ export function sessionService(
 
     async resolveUserId(c) {
       const st = state(c);
-      if (!st.active) return null;
+      if (!st.active) {
+        const id = await previewSessionId(c, config);
+        return id ? sessions.livePreviewUser(id) : null;
+      }
       const session = await sessions.findLiveByToken(st.active);
       if (!session) {
         // The active account ended (expired / revoked elsewhere). Fall back to
@@ -256,6 +263,7 @@ export function sessionService(
         // from a jar bound to that (former) active session — never a bare jar.
         return st.jar.length > 0 ? promoteFromJar(c) : null;
       }
+      c.set("activeSessionId", session.id);
       const nextExpiry = Date.now() + TTL_MS;
       if (nextExpiry - session.expiresAt >= SESSION_REFRESH_MS) {
         await sessions.touchExpiry(st.active, nextExpiry);
