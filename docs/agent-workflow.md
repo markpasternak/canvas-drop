@@ -50,7 +50,7 @@ Before starting work: `git pull`, read the relevant `docs/solutions/` learnings 
 ```
 plan (docs/plans/)  →  issue (GitHub, U-IDs)  →  worktree + branch
       →  implement one unit (+ its tests)  →  /ce-compound any learning
-      →  PR "U<N>: ... (#<issue>)"  →  CI green  →  merge to main
+      →  independent review  →  PR "U<N>: ... (#<issue>)"  →  CI green  →  merge to main
       →  next agent git pulls  →  repeat
 ```
 
@@ -60,15 +60,15 @@ You may be solo or running several agents at once (Codex + Claude, or two Claude
 
 ```bash
 # from the main checkout — one worktree per unit you're working on
-git worktree add ../canvas-drop-u1 -b feat/u1-monorepo-scaffold
-git worktree add ../canvas-drop-u7 -b feat/u7-auth-core
+git worktree add ../canvas-drop-u1 -b feat/u1-monorepo-scaffold --no-track origin/main
+git worktree add ../canvas-drop-u7 -b feat/u7-auth-core --no-track origin/main
 
 # list / remove
 git worktree list
 git worktree remove ../canvas-drop-u1
 ```
 
-`/ce-worktree` automates this if you prefer. Solo? You can skip worktrees and just branch — they only matter when more than one agent is live.
+`/ce-worktree` automates this if you prefer.
 
 ## Branch naming
 
@@ -79,7 +79,7 @@ git worktree remove ../canvas-drop-u1
 - Commit subject references the unit: `U3: pino logging + correlation IDs`
 - PR title: `U<N>: <what> (#<issue>)` — the `#<issue>` auto-links the plan's tracking issue.
 - PR body: what changed, which test scenarios were implemented, and "Learning captured? yes/no (link)".
-- Tick the unit's checkbox in the plan's tracking issue when the PR merges.
+- Tick the unit's checkbox in the plan's tracking issue when the PR merges. Close the issue when all units have merged.
 
 ## When to run `/ce-compound`
 
