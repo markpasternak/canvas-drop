@@ -15,6 +15,7 @@ import type { Logger } from "../log/logger.js";
 import { memStorage } from "../storage/mem.js";
 import { blobKey } from "./storage-keys.js";
 import { versionHistoryService } from "./version-history.js";
+import { previewInfo } from "./version-preview.js";
 
 const enc = (value: string) => new TextEncoder().encode(value);
 const manifest = (entries: Record<string, string>): Manifest =>
@@ -130,6 +131,9 @@ describe.each(DIALECTS)("versionHistoryService [%s]", (dialect) => {
     await expect(service.inspect(canvas.id, 1, v.id, "__proto__")).rejects.toMatchObject({
       code: "VERSION_NOT_FOUND",
     });
+    await expect(
+      previewInfo({ versionHistory: service, storage }, canvas.id, 1, v.id, "movie.mp4"),
+    ).rejects.toMatchObject({ code: "BLOB_MISSING" });
     expect(reads).not.toHaveBeenCalled();
     expect(await service.inspect(canvas.id, 1, v.id, "index.html")).toMatchObject({ text: "124" });
     expect(reads).toHaveBeenCalledTimes(1);

@@ -287,6 +287,17 @@ const shareRoute = createRoute({
 const versionsRoute = createRoute({
   getParentRoute: () => canvasRoute,
   path: "/versions",
+  validateSearch: (
+    q: Record<string, unknown>,
+  ): { preview?: number; versionId?: string; path?: string } =>
+    typeof q.preview === "number" &&
+    Number.isSafeInteger(q.preview) &&
+    q.preview > 0 &&
+    typeof q.versionId === "string" &&
+    q.versionId &&
+    (q.path === undefined || typeof q.path === "string")
+      ? { preview: q.preview, versionId: q.versionId, path: q.path }
+      : {},
   component: VersionsRoute,
 });
 const settingsRoute = createRoute({

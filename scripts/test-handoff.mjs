@@ -1129,6 +1129,99 @@ try {
       "MP4 resume, replacement, playback, seek, publish, range, file link and mixed new version passed",
     );
   });
+  await instance("built", "film-history", false, async ({ dashboard, server }) => {
+    const headers = { Origin: server };
+    const created = await page.request.post(`${server}/api/canvases`, {
+      headers,
+      data: { title: "Rough cuts" },
+    });
+    const { id, slug } = await created.json();
+    const base = `${server}/api/canvases/${id}`;
+    const path = "cuts/film #1 + 20%.mp4";
+    const original = await readFile(join(root, "scripts/fixtures/media.mp4"));
+    const replacement = await readFile(join(root, "scripts/fixtures/Sundown.mp4"));
+    const put = async (name, data) => {
+      const res = await page.request.put(`${base}/draft/file?path=${encodeURIComponent(name)}`, {
+        headers,
+        data,
+      });
+      assert.ok(res.ok(), await res.text());
+    };
+    const publish = async () => {
+      const res = await page.request.post(`${base}/publish`, { headers, data: {} });
+      assert.ok(res.ok(), await res.text());
+    };
+    await put(path, original);
+    await publish();
+    await put(path, replacement);
+    await put("other.mp4", original);
+    await publish();
+    await put(path, Buffer.from("third cut"));
+    const draft = async () => (await (await page.request.get(`${base}/draft`)).json()).files;
+    const before = await draft();
+    const requests = [];
+    const watch = (req) => {
+      if (req.url().startsWith(base)) requests.push([req.method(), req.url()]);
+    };
+    page.on("request", watch);
+    await page.goto(`${dashboard}/canvases/${id}/versions`);
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    await button("Preview").click();
+    const player = page.locator("video");
+    const ready = async (width) => {
+      await page.waitForFunction((w) => document.querySelector("video")?.videoWidth === w, width);
+      assert.equal(await player.count(), 1);
+      assert.ok(await player.evaluate((v) => v.paused));
+    };
+    await ready(160);
+    const src = await player.evaluate((v) => v.src);
+    assert.ok(src.includes("/versions/1/preview/"));
+    const range = await page.request.get(src, { headers: { Range: "bytes=50-65" } });
+    assert.equal(range.status(), 206);
+    assert.deepEqual(await range.body(), original.subarray(50, 66));
+    await button("Close preview").focus();
+    await page.keyboard.press("Tab");
+    assert.ok(await player.evaluate((v) => v === document.activeElement));
+    await player.evaluate((v) => v.play());
+    await player.evaluate((v) => {
+      v.currentTime = 2;
+    });
+    await page.waitForFunction(() => {
+      const v = document.querySelector("video");
+      return !v.seeking && v.currentTime >= 2 && v.readyState >= 2;
+    });
+    await player.evaluate((v) => v.requestFullscreen());
+    await page.evaluate(() => document.exitFullscreen());
+    await button("Close preview").click();
+    await player.waitFor({ state: "detached" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page
+      .getByRole("listitem")
+      .filter({ has: page.getByText("v2", { exact: true }) })
+      .getByRole("button", { name: "Inspect" })
+      .click();
+    const select = page.getByLabel("Version file", { exact: true });
+    await select.selectOption(path);
+    await button("Play recording").click();
+    await ready(2000);
+    await page.goBack();
+    await player.waitFor({ state: "detached" });
+    assert.equal(await select.inputValue(), path);
+    page.off("request", watch);
+    assert.ok(
+      requests.every(([method, url]) => method === "GET" && !/draft|download|other\.mp4/.test(url)),
+      JSON.stringify(requests),
+    );
+    assert.deepEqual(await draft(), before);
+    const live = await page.request.get(
+      `${server}/c/${slug}/cuts/${encodeURIComponent(path.slice(5))}`,
+    );
+    assert.deepEqual(await live.body(), replacement);
+    await page.setViewportSize({ width: 1280, height: 840 });
+    console.log(
+      "Historical playback, seek, fullscreen, per-file playback and draft preservation passed",
+    );
+  });
   // A separate instance keeps the synthetic page of 32 canvases within the standard rate limits.
   await instance("built", "library", false, async (run) => {
     const library = await browser.newPage();

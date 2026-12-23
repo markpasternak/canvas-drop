@@ -1208,6 +1208,34 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
     expect(Array.isArray(usage.viewsByDay)).toBe(true);
   });
 
+  it("inspect_version previews a recording without putting media into tool results", async () => {
+    client = await makeTestDb(dialect);
+    const userId = await seedUser(client, "owner@example.com");
+    const mcp = await connect(client, { userId });
+    const cv = payload(await mcp.callTool({ name: "create_canvas", arguments: {} }));
+    await mcp.callTool({
+      name: "deploy_canvas",
+      arguments: { id: cv.id, zipBase64: zip({ "film #1.mp4": "film data" }) },
+    });
+    const { versions } = payload(
+      await mcp.callTool({ name: "list_versions", arguments: { id: cv.id } }),
+    );
+    const versionId = versions[0].id;
+    const inspect = (id: string) =>
+      mcp.callTool({
+        name: "inspect_version",
+        arguments: { id: cv.id, version: 1, versionId: id, preview: true },
+      });
+    expect(isError(await inspect("stale"))).toBe(true);
+    expect(payload(await inspect(versionId))).toEqual({
+      kind: "media",
+      path: "film #1.mp4",
+      versionId,
+      dashboardUrl: `http://localhost:3000/canvases/${cv.id}/versions?preview=1&versionId=${versionId}`,
+      streamUrl: `http://localhost:3000/mcp/canvases/${cv.id}/versions/1/preview/${versionId}/media/film%20%231.mp4`,
+    });
+  });
+
   it("list_versions exposes bearer download URLs and delete_version removes only history", async () => {
     client = await makeTestDb(dialect);
     const userId = await seedUser(client, "owner@example.com");

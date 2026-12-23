@@ -1,6 +1,6 @@
 import { ArrowCounterClockwise, DownloadSimple, Trash } from "@phosphor-icons/react";
-import { useNavigate, useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
+import { useRef, useState } from "react";
 import { Badge } from "../components/Badge.js";
 import { Button } from "../components/Button.js";
 import { TabContentFrame, TabEmptyState } from "../components/CanvasDetail.js";
@@ -11,6 +11,7 @@ import { Section } from "../components/SettingsSection.js";
 import { Skeleton } from "../components/Skeleton.js";
 import { useToast } from "../components/Toast.js";
 import { VersionInspection } from "../components/VersionInspection.js";
+import { VersionPreview } from "../components/VersionPreview.js";
 import { VersionPruneDialog } from "../components/VersionPruneDialog.js";
 import { ApiError, type VersionInfo } from "../lib/api.js";
 import { cn } from "../lib/cn.js";
@@ -29,6 +30,31 @@ export default function Versions() {
   const restore = useRestoreToDraft(id);
   const navigate = useNavigate();
   const toast = useToast();
+  const router = useRouter();
+  const search = useSearch({ from: "/canvases/$id/versions" });
+  const fromList = useRef(false);
+  function openPreview(version: VersionInfo, path?: string) {
+    if (!version.versionId) return;
+    fromList.current = true;
+    void navigate({
+      to: "/canvases/$id/versions",
+      params: { id },
+      search: { preview: version.number, versionId: version.versionId, path },
+      resetScroll: false,
+    });
+  }
+  function closePreview() {
+    if (fromList.current) router.history.back();
+    else
+      void navigate({
+        to: "/canvases/$id/versions",
+        params: { id },
+        search: {},
+        replace: true,
+        resetScroll: false,
+      });
+  }
+
   const [target, setTarget] = useState<VersionInfo | null>(null);
   // Version awaiting a "this overwrites your unpublished draft" confirmation.
   const [restoreTarget, setRestoreTarget] = useState<number | null>(null);
@@ -65,6 +91,22 @@ export default function Versions() {
       />
     );
   }
+  const preview =
+    search.preview && search.versionId ? (
+      <VersionPreview
+        key={JSON.stringify([id, search.preview, search.versionId, search.path])}
+        id={id}
+        number={search.preview}
+        versionId={search.versionId}
+        path={search.path}
+        version={versions?.find(
+          (v) =>
+            v.status === "ready" && v.number === search.preview && v.versionId === search.versionId,
+        )}
+        onClose={closePreview}
+      />
+    ) : null;
+  if (preview && !versions?.length) return preview;
   if (!versions || versions.length === 0) {
     return (
       <TabEmptyState
@@ -110,6 +152,7 @@ export default function Versions() {
 
   return (
     <TabContentFrame>
+      {preview}
       {inspectId && !inspecting && (
         <div role="status" className="flex items-center justify-between gap-2 text-sm">
           That version is no longer available.
@@ -124,6 +167,7 @@ export default function Versions() {
           canvasId={id}
           version={inspecting}
           canRestore={isActive}
+          onPlay={(path) => openPreview(inspecting, path)}
           current={current}
           onClose={() => setInspecting(null)}
         />
@@ -224,6 +268,17 @@ export default function Versions() {
               </div>
               {v.status === "ready" && (
                 <div className="flex min-w-0 flex-wrap items-center gap-2 lg:max-w-[65%] lg:justify-end">
+                  {!v.versionId ? (
+                    <Button variant="ghost" size="sm" onClick={() => void refetch()}>
+                      Refresh history
+                    </Button>
+                  ) : (
+                    v.entry?.reason === "media" && (
+                      <Button variant="secondary" size="sm" onClick={() => openPreview(v)}>
+                        Preview
+                      </Button>
+                    )
+                  )}
                   <Button
                     variant="secondary"
                     size="sm"

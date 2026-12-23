@@ -70,6 +70,7 @@ import {
   VersionHistoryError,
   type VersionHistoryService,
 } from "../canvas/version-history.js";
+import { previewInfo, previewRoute, serveVersionPreview } from "../canvas/version-preview.js";
 import type { ConnectionService } from "../connections/service.js";
 import type { AiUsageRepository } from "../db/repositories/ai-usage.js";
 import {
@@ -1607,8 +1608,8 @@ export function managementRoutes(deps: ManagementDeps) {
     });
   });
 
-  // Download all files in a specific version as a ZIP archive. GET, owner-only,
-  // no same-origin guard (browser navigation with cookies triggers the download).
+  // Recheck the management grant for every browser request, including media seeks.
+  app.get(previewRoute, async (c) => serveVersionPreview(c, deps, await managedCanvas(c), "api"));
   app.get("/:id/versions/:number/inspect", async (c) => {
     c.header("Cache-Control", "private, no-store");
     const cv = await managedCanvas(c);
@@ -1618,6 +1619,16 @@ export function managementRoutes(deps: ManagementDeps) {
     if (!id || !Number.isSafeInteger(number) || number < 1)
       return c.json({ error: "invalid_version" }, 400);
     try {
+      if (c.req.query("preview") === "1") {
+        const { asset, ...target } = await previewInfo(
+          deps,
+          cv.id,
+          number,
+          id,
+          c.req.query("path"),
+        );
+        return c.json({ ...target, src: `/api${asset}` });
+      }
       return c.json(await deps.versionHistory.inspect(cv.id, number, id, c.req.query("path")));
     } catch (error) {
       if (error instanceof VersionHistoryError)

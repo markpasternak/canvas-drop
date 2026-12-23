@@ -9,6 +9,8 @@ type Media = {
   path: string;
   src: string;
   onRetry?: () => void;
+  onFailure?: () => void;
+  expanded?: boolean;
 };
 
 /** No autoplay or script execution. A fresh URL resets the player after replacement. */
@@ -16,7 +18,7 @@ export function MediaPreview(props: Media) {
   return <Player key={props.src} {...props} />;
 }
 
-function Player({ path, src, onRetry, draft }: Media) {
+function Player({ path, src, onRetry, draft, onFailure, expanded }: Media) {
   const [failed, setFailed] = useState(false);
   const [dimensions, setDimensions] = useState("");
   const ref = useRef<HTMLVideoElement>(null);
@@ -44,7 +46,10 @@ function Player({ path, src, onRetry, draft }: Media) {
     "data-media-preview": true,
     preload: "metadata" as const,
     "aria-label": `Preview ${path}`,
-    onError: () => setFailed(true),
+    onError: () => {
+      setFailed(true);
+      onFailure?.();
+    },
     onLoadedMetadata: () => {
       setFailed(false);
       const video = ref.current;
@@ -58,7 +63,11 @@ function Player({ path, src, onRetry, draft }: Media) {
           {...props}
           playsInline
           ref={ref}
-          className="mx-auto max-h-[58dvh] w-full rounded-md bg-black object-contain"
+          className={
+            expanded
+              ? "mx-auto max-h-[72dvh] w-full bg-black object-contain"
+              : "mx-auto max-h-[58dvh] w-full rounded-md bg-black object-contain"
+          }
         />
       ) : (
         <audio {...props} ref={ref} className="mx-auto w-full max-w-lg" />

@@ -538,7 +538,10 @@ describe("MCP routes (config-gated mount)", () => {
     await versions.markReady(pending.id, {
       fileCount: 1,
       totalBytes: bytes.byteLength,
-      manifest: { "index.html": { size: bytes.byteLength, hash, mime: "text/html" } },
+      manifest: {
+        "index.html": { size: bytes.byteLength, hash, mime: "text/html" },
+        "old.mp4": { size: bytes.byteLength, hash, mime: "text/plain" },
+      },
     });
     await canvases.setCurrentVersion(canvas.id, pending.id);
     const token = "mcp-export-access-token";
@@ -560,6 +563,14 @@ describe("MCP routes (config-gated mount)", () => {
     const entries = unzipSync(new Uint8Array(await res.arrayBuffer()));
     expect(new TextDecoder().decode(entries["index.html"])).toBe("<h1>export</h1>");
 
+    const recording = `/mcp/canvases/${canvas.id}/versions/1/preview/${pending.id}/media/old.mp4`;
+    expect((await a.request(recording)).status).toBe(401);
+    expect((await a.request(`${recording}?access_token=${token}`)).status).toBe(401);
+    const media = await a.request(recording, {
+      headers: { authorization: `Bearer ${token}`, Range: "bytes=4-9" },
+    });
+    expect(media.status).toBe(206);
+    expect(await media.text()).toBe("export");
     const noToken = await a.request(`/mcp/canvases/${canvas.id}/versions/1/download`);
     expect(noToken.status).toBe(401);
 
@@ -583,6 +594,9 @@ describe("MCP routes (config-gated mount)", () => {
       scopes: ["canvas-drop"],
       expiresAt: Date.now() + 60_000,
     });
+    expect(
+      (await a.request(recording, { headers: { authorization: `Bearer ${otherToken}` } })).status,
+    ).toBe(404);
     const denied = await a.request(`/mcp/canvases/${canvas.id}/versions/1/download`, {
       headers: { authorization: `Bearer ${otherToken}` },
     });

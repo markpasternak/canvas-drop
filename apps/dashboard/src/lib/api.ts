@@ -1864,6 +1864,20 @@ export const api = {
       `/api/canvases/${id}/versions/${v.number}/inspect?versionId=${encodeURIComponent(v.versionId ?? "")}`,
       { signal, cache: "no-store" },
     ),
+  versionPreview: (
+    id: string,
+    number: number,
+    versionId: string,
+    path: string | undefined,
+    signal: AbortSignal,
+  ) => {
+    const query = new URLSearchParams({ versionId, preview: "1" });
+    if (path !== undefined) query.set("path", path);
+    return request<{ versionId: string; kind: "media"; path: string; src: string }>(
+      `/api/canvases/${id}/versions/${number}/inspect?${query}`,
+      { signal, cache: "no-store" },
+    );
+  },
   versionText: (
     id: string,
     v: Pick<VersionInfo, "versionId" | "number">,

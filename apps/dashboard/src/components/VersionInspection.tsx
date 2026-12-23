@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, type HistoryFile, type VersionInfo } from "../lib/api.js";
+import { mediaKind } from "../lib/file-kind.js";
 import { formatBytes } from "../lib/format.js";
 import { changedLines, compareHistory } from "../lib/history-diff.js";
 import { Button } from "./Button.js";
@@ -36,12 +37,14 @@ export function VersionInspection({
   version,
   current,
   canRestore,
+  onPlay,
   onClose,
 }: {
   canvasId: string;
   version: VersionInfo;
   current?: VersionInfo;
   canRestore?: boolean;
+  onPlay: (path: string) => void;
   onClose: () => void;
 }) {
   const fileSelectId = useId();
@@ -156,6 +159,11 @@ export function VersionInspection({
               </Button>
             )}
           </div>
+          {file && mediaKind(file.path) && (
+            <Button variant="secondary" onClick={() => onPlay(file.path)}>
+              Play recording
+            </Button>
+          )}
           {canRestore && file && version.versionId && !left.isError && !left.isFetching && (
             <RestoreFile
               key={file.path}
@@ -255,7 +263,9 @@ export function VersionInspection({
                   ) : (
                     <p className="p-4 text-sm text-muted">
                       {file
-                        ? "This file is binary, has invalid text or exceeds 128 KiB. Download the ZIP to inspect it locally."
+                        ? mediaKind(file.path)
+                          ? "Choose Play recording to watch or listen to this version."
+                          : "This file is binary, has invalid text or exceeds 128 KiB. Download the ZIP to inspect it locally."
                         : "This file is not in this version."}
                     </p>
                   )}
