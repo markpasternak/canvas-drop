@@ -138,7 +138,7 @@ function Branch({ name, node, depth = 0 }: { name: string; node: unknown; depth?
 
 // Render only structural Markdown tokens as React text. Raw HTML, images,
 // multimedia and links never become active elements or network requests.
-export function markdown(source: string) {
+export function markdown(source: string, marks?: { lines: Set<number>; className: string }) {
   if (source.length > 100000) return <p>Use source to read Markdown over 100,000 characters.</p>;
   let remaining = 4000;
   function render(items: Token[], depth = 0): ReactNode {
@@ -226,7 +226,27 @@ export function markdown(source: string) {
   try {
     return (
       <article className="mx-auto max-w-[68ch] space-y-4 p-5 leading-relaxed [overflow-wrap:anywhere] sm:p-9">
-        {render(Lexer.lex(source))}
+        {(() => {
+          const tokens = Lexer.lex(source);
+          const nodes = render(tokens);
+          if (!marks || !Array.isArray(nodes)) return nodes;
+          let line = 1;
+          return tokens.map((t, i) => {
+            const start = line,
+              parts = t.raw.split("\n");
+            line += parts.length - 1;
+            const changed = parts.some(
+              (part, j) => (part || j < parts.length - 1) && marks.lines.has(start + j),
+            );
+            return (
+              nodes[i] && (
+                <div key={nodes[i].key} className={changed ? marks.className : undefined}>
+                  {nodes[i]}
+                </div>
+              )
+            );
+          });
+        })()}
       </article>
     );
   } catch {

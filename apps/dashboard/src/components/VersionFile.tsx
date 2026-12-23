@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type HistoryFile, type VersionInfo } from "../lib/api.js";
 
+import { binaryView } from "../lib/asset-preview.js";
 import { fileLabel, isImage, mediaKind } from "../lib/file-kind.js";
 import { formatBytes } from "../lib/format.js";
+import { BinaryAsset } from "./BinaryAsset.js";
 
 import { CodeEditor } from "./CodeEditor.js";
 import { FileKindIcon } from "./FileTree.js";
@@ -175,8 +177,15 @@ export function Contents({
         />
       </div>
     );
-  if (mediaKind(file.path) || isImage(file))
-    return <Asset key={file.path} canvasId={canvasId} version={version} file={file} />;
+  if (mediaKind(file.path) || isImage(file) || binaryView(file.path))
+    return (
+      <Asset
+        key={version.versionId + ":" + file.path}
+        canvasId={canvasId}
+        version={version}
+        file={file}
+      />
+    );
   return (
     <div className="m-auto flex max-w-sm flex-col items-center gap-3 p-6 text-center text-sm text-muted">
       <FileKindIcon file={file} size={18} />
@@ -212,7 +221,11 @@ function Asset({
         file.path,
         signal,
       );
-      if (result.versionId !== version.versionId || result.path !== file.path)
+      if (
+        result.versionId !== version.versionId ||
+        result.path !== file.path ||
+        result.kind !== (binaryView(file.path) ? "document" : "media")
+      )
         throw Error("Version changed");
       return result;
     },
@@ -243,7 +256,9 @@ function Asset({
   return (
     <div className="flex min-h-0 flex-1 overflow-auto bg-surface-sunken p-4">
       <div className="m-auto w-full max-w-7xl">
-        {mediaKind(file.path) ? (
+        {binaryView(file.path) ? (
+          <BinaryAsset src={target.data.src} path={file.path} size={file.size} />
+        ) : mediaKind(file.path) ? (
           <MediaPreview
             key={attempt}
             expanded

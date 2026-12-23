@@ -1,4 +1,9 @@
-import { changedLines, compareHistory, referencedFiles } from "@canvas-drop/shared";
+import {
+  changedLines,
+  compareHistory,
+  referencedFiles,
+  structuredReview,
+} from "@canvas-drop/shared";
 import type { Canvas, Manifest, Version } from "@canvas-drop/shared/db";
 import type { AuditLog } from "../audit/audit-log.js";
 import type { DraftsRepository } from "../db/repositories/drafts.js";
@@ -169,6 +174,12 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
         mimeFor(selected).contentType.startsWith("text/html")
       )
         return { kind: "site" as const, versionId, path: selected, file };
+      if (
+        path &&
+        file &&
+        /^(application\/(pdf|zip)|font\/(woff2?|ttf|otf))$/.test(mimeFor(path).contentType)
+      )
+        return { kind: "document" as const, versionId, path, file };
       if (!selected || !file || !isStreamable(mimeFor(selected).contentType))
         throw new VersionHistoryError("VERSION_NOT_FOUND", "This preview is unavailable.");
       return { kind: "media" as const, versionId, path: selected, file };
@@ -278,7 +289,7 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
         entry: rootEntry(manifest),
       };
     },
-    async compare(canvasId: string, from: string, to: string, path?: string) {
+    async compare(canvasId: string, from: string, to: string, path?: string, rowKey?: string) {
       const [a, b] = await Promise.all([side(canvasId, from), side(canvasId, to)]);
       if (a.versionId === b.versionId)
         throw new VersionHistoryError("VERSION_NOT_FOUND", "Choose two different versions.");
@@ -301,6 +312,10 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
       return {
         ...refs,
         selected,
+        structured:
+          before !== undefined && after !== undefined && selected.before && selected.after
+            ? structuredReview(path, before, after, rowKey)
+            : undefined,
         references: /\.html?$/i.test(path)
           ? {
               before: referencedFiles(

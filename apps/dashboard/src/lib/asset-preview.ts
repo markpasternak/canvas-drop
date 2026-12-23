@@ -54,7 +54,8 @@ export function zipDirectory(data: ArrayBuffer) {
   let i = u32(end + 16);
   if (count === 65535 || count !== u16(end + 8) || i + u32(end + 12) !== end) throw invalid();
   const decoder = new TextDecoder();
-  const entries: { path: string; size: number; packed: number; encrypted: boolean }[] = [];
+  const entries: { path: string; size: number; packed: number; crc: number; encrypted: boolean }[] =
+    [];
   while (entries.length < Math.min(1000, count)) {
     if (i + 46 > end || u32(i) !== 0x02014b50) throw invalid();
     const length = u16(i + 28),
@@ -63,9 +64,10 @@ export function zipDirectory(data: ArrayBuffer) {
     const next = i + 46 + length + u16(i + 30) + u16(i + 32);
     if (next > end || length > 4096 || [size, packed].includes(0xffffffff)) throw invalid();
     const path = decoder.decode(new Uint8Array(data, i + 46, length));
-    entries.push({ path, packed, size, encrypted: !!(u16(i + 8) & 1) });
+    entries.push({ path, packed, size, crc: u32(i + 16), encrypted: !!(u16(i + 8) & 1) });
     i = next;
   }
+  if (entries.length === count && i !== end) throw invalid();
   return { count, entries };
 }
 

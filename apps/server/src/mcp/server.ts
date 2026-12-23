@@ -623,15 +623,16 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     });
   });
 
-  server.registerTool(...tool("compare_versions"), async ({ id, from, to, path }) => {
+  server.registerTool(...tool("compare_versions"), async ({ id, from, to, path, rowKey }) => {
     const gate = await requireRole("compare_versions", id);
     if ("error" in gate) return gate.error;
     try {
-      const data = await deps.versionHistory.compare(gate.canvas.id, from, to, path);
+      const data = await deps.versionHistory.compare(gate.canvas.id, from, to, path, rowKey);
       const url = new URL(`/canvases/${gate.canvas.id}/versions`, deps.config.baseUrl);
       url.searchParams.set("from", data.from);
       url.searchParams.set("to", data.to);
       if (path) url.searchParams.set("path", path);
+      if (path && rowKey !== undefined) url.searchParams.set("rowKey", "key-" + rowKey);
       return ok({ ...data, dashboardUrl: url.href });
     } catch (error) {
       if (error instanceof VersionHistoryError) return fail(error.message);

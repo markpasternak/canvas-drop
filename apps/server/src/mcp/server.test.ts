@@ -1215,7 +1215,10 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
     const cv = payload(await mcp.callTool({ name: "create_canvas", arguments: {} }));
     await mcp.callTool({
       name: "deploy_canvas",
-      arguments: { id: cv.id, zipBase64: zip({ "film #1.mp4": "film data" }) },
+      arguments: {
+        id: cv.id,
+        zipBase64: zip({ "film #1.mp4": "film data" }),
+      },
     });
     await mcp.callTool({
       name: "deploy_canvas",
@@ -1225,6 +1228,8 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
           "index.html": "home",
           "img/quay.png": "pixels",
           "img/mark.svg": "<svg/>",
+          "stats.csv": "id,score\n1,3",
+          "book.pdf": "document",
         }),
       },
     });
@@ -1249,6 +1254,22 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
         name: "inspect_version",
         arguments: { id: cv.id, version: 2, versionId: second.id, preview: true, path },
       });
+    await mcp.callTool({
+      name: "deploy_canvas",
+      arguments: { id: cv.id, zipBase64: zip({ "stats.csv": "id,score\n1,2" }) },
+    });
+    const [third] = payload(
+      await mcp.callTool({ name: "list_versions", arguments: { id: cv.id } }),
+    ).versions;
+    expect(payload(await diff(third.id, second.id, "stats.csv")).structured).toMatchObject({
+      rowKey: "id",
+      updated: 1,
+      changes: [{ path: "1 · score", before: "2", after: "3" }],
+    });
+    expect(payload(await file("book.pdf"))).toMatchObject({
+      kind: "document",
+      streamUrl: expect.stringContaining("/document/book.pdf"),
+    });
     expect(payload(await file("img/quay.png"))).toEqual({
       kind: "media",
       path: "img/quay.png",

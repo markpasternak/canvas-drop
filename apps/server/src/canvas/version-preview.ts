@@ -32,7 +32,7 @@ export async function previewInfo(
     throw new VersionHistoryError("BLOB_MISSING", "This preview is unavailable.");
   const asset =
     prefix(id, number, versionId, target.kind) +
-    (target.kind === "media" ? target.path.split("/").map(encodeURIComponent).join("/") : "");
+    (target.kind !== "site" ? target.path.split("/").map(encodeURIComponent).join("/") : "");
   return { versionId, kind: target.kind, path: target.path, asset };
 }
 
@@ -53,12 +53,16 @@ export async function serveVersionPreview(
   const number = Number(c.req.param("number")),
     versionId = c.req.param("versionId") ?? "";
   const view = c.req.param("view");
-  if (!view || (view !== "media" && !/^(site|run)(-[a-f0-9]{32})?$/.test(view))) return missing();
+  if (
+    !view ||
+    (view !== "media" && view !== "document" && !/^(site|run)(-[a-f0-9]{32})?$/.test(view))
+  )
+    return missing();
   const root = `/${transport}${prefix(canvas.id, number, versionId, view)}`;
   const raw = new URL(c.req.url).pathname;
   if (!raw.startsWith(root)) return missing();
   try {
-    if (view !== "media") {
+    if (view !== "media" && view !== "document") {
       if (number === 0 && view.startsWith("run")) return missing();
       const manifest = await deps.versionHistory.previewSnapshot(canvas.id, number, versionId);
       const entry = rootEntry(manifest);
@@ -73,7 +77,11 @@ export async function serveVersionPreview(
     const path = decodeAssetPath(raw.slice(root.length));
     if (!path) return missing();
     const target = await deps.versionHistory.preview(canvas.id, number, versionId, path);
-    headers.set("Content-Type", mimeFor(target.path).contentType);
+    if (target.kind !== view) return missing();
+    if (view === "document") {
+      headers.set("Content-Type", "application/octet-stream");
+      headers.set("Content-Disposition", "attachment");
+    } else headers.set("Content-Type", mimeFor(target.path).contentType);
     return (await assetResponse(c.req, deps.storage, canvas.id, target.file, headers)) ?? missing();
   } catch (error) {
     if (error instanceof VersionHistoryError) return missing();

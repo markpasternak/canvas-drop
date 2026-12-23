@@ -1,6 +1,6 @@
 # Project status
 
-[Compare versions](plans/2026-12-23-002-feat-compare-versions.md) ([#239](https://github.com/markpasternak/canvas-drop/issues/239)) opens two retained versions or a saved draft, with rename detection, source review, file restore and MCP `compare_versions`. Compare pages at matched widths and images with split, swipe, overlay and pixel differences.
+[Compare versions](plans/2026-12-23-002-feat-compare-versions.md) ([#239](https://github.com/markpasternak/canvas-drop/issues/239)) opens two retained versions or a saved draft, with rename detection, source review, file restore and MCP `compare_versions`. Compare pages at matched widths and images with split, swipe, overlay and pixel differences. Tables and JSON show changed values. Markdown, SVG, PDF, ZIP and fonts have dedicated comparisons.
 
 [Version previews](plans/2026-12-23-001-feat-version-preview.md) ([#234](https://github.com/markpasternak/canvas-drop/issues/234)) let owners and editors open a retained version from Versions with its files beside the site, look at one file, compare it with the current version and restore it to the draft. MCP opens the same previews. See the [implementation notes](solutions/2026-12-23-version-preview.md). See the [editor guide](site/authoring/editor.md#versions) and [MCP guide](site/agents/mcp.md#work-inside-a-conversation). Other canvases cannot load drafts, versions or other dashboard API data through an editor's browser. See [embed isolation](solutions/2026-12-23-api-embed-isolation.md).
 
