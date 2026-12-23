@@ -122,7 +122,7 @@ const LADDER: ReadonlyArray<{ rung: string; who: string; tag?: string; feature?:
 ];
 
 /** Product-tour carousel slides → committed light screenshots at /docs/assets.
- *  Refresh with `pnpm landing:screenshots` (after `pnpm seed:canvases`). */
+ *  Refresh with `pnpm landing:screenshots` (after `pnpm build` and demo seeding). */
 const TOUR: ReadonlyArray<{ img: string; label: string; title: string; caption: string }> = [
   {
     img: "landing-dashboard",
@@ -137,6 +137,13 @@ const TOUR: ReadonlyArray<{ img: string; label: string; title: string; caption: 
     title: "Improve the canvas. Keep its link.",
     caption:
       "Work in Split view, test a draft at phone or desktop widths, then review changed lines before publishing. Restore one file from an earlier version.",
+  },
+  {
+    img: "tour-compare",
+    label: "Compare versions",
+    title: "See what changed between releases.",
+    caption:
+      "Here the launch moved from May 14 to May 21. View two versions side by side or compare a saved draft with the live page.",
   },
   {
     img: "tour-images",
@@ -545,8 +552,8 @@ ${siteHeader({ action: { href: cta.href, label: cta.short } })}
       <div class="changes">
         <h3>Work on a draft</h3>
         <p>Edit files in the browser or ask your AI agent to make the change through MCP. The agent has the same permissions you do.</p>
-        <h3>Check before you publish</h3>
-        <p>Preview at phone and desktop widths. Review the changed files and who can open the result.</p>
+        <h3>Compare versions</h3>
+        <p>Check two pages at the same width, overlay images or play two video cuts in sync. You can also <a href="/docs/authoring/editor#compare-versions">compare a saved draft</a> before publishing.</p>
         <h3>Recover an earlier version</h3>
         <p>Restore one file to your draft or make an earlier version live again. Saved app data stays in place.</p>
       </div>

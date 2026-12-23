@@ -687,6 +687,15 @@ async function historicalSite(browser) {
     await pair.getByLabel("To version").selectOption({ label: "v2" });
     await saved("v1").getByText("First cut", { exact: true }).waitFor();
     await saved("v2").getByText("Second cut", { exact: true }).waitFor();
+    const search = pair.getByLabel("Find a changed file");
+    assert.ok(
+      await search.evaluate((input) => {
+        const field = input.getBoundingClientRect();
+        const icon = input.parentElement.querySelector("svg").getBoundingClientRect();
+        return icon.top >= field.top && icon.bottom <= field.bottom;
+      }),
+      "The comparison search icon stays inside its field",
+    );
     await pair.getByLabel("Both preview widths").selectOption("1280");
     await button("Overlay").click();
     await pair.getByLabel("First version opacity").fill("36");
