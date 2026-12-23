@@ -74,15 +74,39 @@ export interface FileTreeProps {
   files: DraftFile[];
   selected: string | null;
   onSelect: (path: string) => void;
+  /** Accessible name of the list. */
+  label?: string;
+  /** Folders to open at first: all of them, or those around the selected file. */
+  reveal?: "all" | "selected";
+  /** Short text beside a file, such as how it differs from another version. */
+  marks?: ReadonlyMap<string, string>;
+}
+
+/** Every folder that holds a listed file. */
+function folders(files: readonly Pick<DraftFile, "path">[]): Set<string> {
+  const paths = new Set<string>();
+  for (const { path } of files)
+    for (let i = path.indexOf("/"); i > 0; i = path.indexOf("/", i + 1))
+      paths.add(path.slice(0, i));
+  return paths;
 }
 
 /** Draft file tree (R16). Read affordance only; add/rename/delete live in the toolbar.
  * Folders start collapsed; clicking one expands its subtree (state is per-path). */
-export function FileTree({ files, selected, onSelect }: FileTreeProps) {
+export function FileTree({
+  files,
+  selected,
+  onSelect,
+  label = "Draft files",
+  reveal,
+  marks,
+}: FileTreeProps) {
   const tree = useMemo(() => buildTree(files), [files]);
   // Store the exception rather than every default: unknown/new folders stay collapsed
   // until the user explicitly expands them.
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() =>
+    folders(reveal === "all" ? files : reveal && selected ? [{ path: selected }] : []),
+  );
   const toggle = (path: string) =>
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -100,7 +124,7 @@ export function FileTree({ files, selected, onSelect }: FileTreeProps) {
     );
   }
   return (
-    <ul className="space-y-1 text-sm" aria-label="Draft files">
+    <ul className="space-y-1 text-sm" aria-label={label}>
       {tree.children.map((node) => (
         <TreeRow
           key={node.path}
@@ -109,6 +133,7 @@ export function FileTree({ files, selected, onSelect }: FileTreeProps) {
           onSelect={onSelect}
           expanded={expanded}
           onToggle={toggle}
+          marks={marks}
         />
       ))}
     </ul>
@@ -135,12 +160,14 @@ function TreeRow({
   onSelect,
   expanded,
   onToggle,
+  marks,
 }: {
   node: TreeNode;
   selected: string | null;
   onSelect: (path: string) => void;
   expanded: ReadonlySet<string>;
   onToggle: (path: string) => void;
+  marks?: ReadonlyMap<string, string>;
 }) {
   if (node.isDir) {
     const isExpanded = expanded.has(node.path);
@@ -173,6 +200,7 @@ function TreeRow({
                 onSelect={onSelect}
                 expanded={expanded}
                 onToggle={onToggle}
+                marks={marks}
               />
             ))}
           </ul>
@@ -181,6 +209,7 @@ function TreeRow({
     );
   }
   const active = node.path === selected;
+  const mark = marks?.get(node.path);
   return (
     <li>
       <button
@@ -200,6 +229,7 @@ function TreeRow({
           {node.file && (
             <span className="block text-[0.625rem] font-medium text-subtle group-aria-[current=true]:text-accent/70">
               {fileLabel(node.file)} · {formatBytes(node.file.size)}
+              {mark && ` · ${mark}`}
             </span>
           )}
         </span>

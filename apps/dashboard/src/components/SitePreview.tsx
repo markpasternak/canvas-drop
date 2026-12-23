@@ -25,7 +25,7 @@ export function PreviewWidth({
 /** The dashboard-owned wrapper contains only a policy and a sandboxed
  * frame. Its frame-src also applies when a link tries to navigate the frame
  * away from the selected version. Never interpolate a project's HTML here. */
-function versionFrame(src: string, scripts: boolean) {
+function versionFrame(src: string, scripts: boolean, page = "") {
   const url = new URL(src, window.location.origin);
   if (
     url.origin !== window.location.origin ||
@@ -34,6 +34,8 @@ function versionFrame(src: string, scripts: boolean) {
     )
   )
     throw Error("Invalid preview URL");
+  const target = new URL(page.split("/").map(encodeURIComponent).join("/"), url);
+  if (!target.href.startsWith(url.href)) throw Error("Invalid preview page");
   const policy = document.createElement("meta");
   policy.httpEquiv = "Content-Security-Policy";
   policy.content = `default-src 'none'; style-src 'unsafe-inline'; frame-src ${url.origin}${url.pathname}; base-uri 'none'; form-action 'none'`;
@@ -44,7 +46,7 @@ function versionFrame(src: string, scripts: boolean) {
     scripts ? "allow-scripts allow-same-site-none-cookies" : "allow-same-site-none-cookies",
   );
   frame.style.cssText = "position:fixed;inset:0;border:0;width:100%;height:100%";
-  frame.src = url.href;
+  frame.src = target.href;
   return `<!doctype html>${policy.outerHTML}<body>${frame.outerHTML}</body>`;
 }
 
@@ -57,6 +59,7 @@ export function SitePreview({
   scripts,
   frameKey,
   history = false,
+  page,
 }: {
   title: string;
   src: string;
@@ -64,6 +67,8 @@ export function SitePreview({
   scripts: boolean;
   frameKey: string;
   history?: boolean;
+  /** A page of the saved site. Its home page opens without one. */
+  page?: string;
 }) {
   return (
     <div className="h-full overflow-auto bg-surface-sunken">
@@ -73,7 +78,7 @@ export function SitePreview({
             key={frameKey}
             title={title}
             className="block h-full w-full bg-surface"
-            srcDoc={versionFrame(src, scripts)}
+            srcDoc={versionFrame(src, scripts, page)}
           />
         ) : (
           <iframe

@@ -223,10 +223,11 @@ Validation errors (`EMPTY_DEPLOY`, `INVALID_ZIP`, `INVALID_PATH`, `ZIP_SLIP_REJE
 
 Every publish creates a new immutable version and the canvas always serves its **current** one. The **Versions** tab lists them newest first with source, who published, file count, and size. For any version you can:
 
+- **Preview**: open the saved site with its files beside it, compare a file with the current version, or [restore just that file](/docs/authoring/editor#preview-a-version-and-its-files) to the draft.
 - **Make current**: roll back (or forward) by re-pointing the live URL. Instant and non-destructive; no new version is written. With the key: `POST {deploy-base}/v1/canvases/{id}/rollback`.
 - **Download ZIP**: the exact files of that version.
-- **Restore**: copy its files into the editor draft (confirms first if the draft has unpublished changes).
-- **Delete**: permanently remove a historical version. The current version cannot be deleted.
+- **Restore all files to draft**: replace the editor draft with its files, after a confirmation.
+- **Delete version**: permanently remove a historical version. The current version cannot be deleted.
 
 Because files are content-addressed, only changed files cost storage and republishing identical files is cheap. The last 10 versions are kept; older ones are pruned on publish.
 

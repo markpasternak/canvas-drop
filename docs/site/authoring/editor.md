@@ -95,15 +95,16 @@ against what was just deployed:
 
 In the flagged case, Publish stays enabled and would replace that newer version with
 your draft's content (the newer version stays in history). To build on the newer
-version instead, open **Versions** and **Restore** it into the draft, then reapply
-your edits.
+version instead, open **Versions**, choose **Restore all files to draft** in its menu,
+then reapply your edits.
 
 ### Archived and disabled canvases
 
 The Editor tab shows **Editing is paused** while a canvas is archived or disabled by an
 admin: no edits, no publish. **Unarchive** from the canvas header to resume. On an
-archived canvas the Versions tab still lets you **Download ZIP**, **Restore** a version
-into the draft, and **Delete** a non-current version; **Make current** is hidden and
+archived canvas the Versions tab still lets you preview a version, download its ZIP,
+restore all its files into the draft, and delete a non-current version; **Make current**
+and restoring a single file are hidden, and
 publishing returns `409 NOT_ACTIVE` until the canvas is active again. A disabled canvas
 is read-only throughout: every draft write, restore, rollback, and version deletion
 returns `409 DISABLED`, and the Versions tab shows **Read-only while disabled**.
@@ -301,55 +302,64 @@ the editor returns to Code.
 Each publish, and each direct deploy, is an immutable version. canvas-drop keeps the
 last **10** per canvas.
 
-The **Versions** tab lists them newest first with the source (`editor`, folder upload,
-ZIP, paste, the API, or `upload` for the staged upload API), who created it, when, file
-count, and total size. Per version:
+The **Versions** tab shows the current version first and the others below it, newest
+first. Each entry has who published it, when, the source (`editor`, folder upload, ZIP,
+paste, the API, or `upload` for the staged upload API), file count and total size.
+**Newer** marks a version published after the current one, which happens when you
+roll back.
 
-- **Preview** opens the saved site or standalone recording. Only the owner
-  and current editors, including team editors, can preview history. Sharing
-  the live canvas gives viewers no access to previews. **Close preview**
-  returns to Versions without changing the draft or live link.
-  - **Recordings**. Play, seek or switch to fullscreen without restoring files
-    or downloading a ZIP. To play a film inside a project, choose **Inspect**,
-    select the file and choose **Play recording**. Even if a newer cut has the
-    same filename, playback stays on the selected version. Browser format
-    support and version retention still apply.
-  - **Sites**. Follow relative links, try phone and laptop widths and play
-    embedded recordings. **Run scripts** enables classic JavaScript for this
-    preview. Reopening it or opening a new tab starts with scripts off.
-    The sandbox uses saved files only. Links to the live canvas, outside
-    services, form submissions and signed-in features are blocked. ES modules
-    may fail. Uploaded runtime files and KV data have no historical snapshot.
-  - **Troubleshooting**. For a missing page or film, try **Inspect**.
-    With OIDC, embedded pages need a secure, short-lived preview cookie.
-    Some browsers and sign-in proxies block requests from sandboxed frames.
-    Try **Refresh preview** if your session is still active.
-- **Inspect** starts with a file list. **Compare with current** shows added,
-  changed, removed and unchanged files. Choose a file to read its source and
-  changed lines. A plain text view labels additions and removals. For large changes
-  use the two sources. Text previews are limited to 128 KiB per file.
-- **Restore this file to draft** copies the selected file to its original path.
+### Preview a version and its files
+
+Choose **Preview** to open a version the way the editor shows a draft: its files on
+one side, the site or the chosen file on the other. On a phone, switch with **Files**
+and **Site** or **File**. Only the owner and current editors, including team editors,
+can open history. Sharing the live canvas gives viewers no access to it, and there is
+no public preview link. **Close preview** returns to Versions. Looking around never
+changes the draft or the live link.
+
+- **Whole site** opens the saved home page. Follow relative links, try phone and laptop
+  widths and play embedded recordings. **Run scripts** enables classic JavaScript for
+  this preview. Reopening it or opening a new tab starts with scripts off.
+  The sandbox uses saved files only. Links to the live canvas, outside
+  services, form submissions and signed-in features are blocked. ES modules
+  may fail. Uploaded runtime files and KV data have no historical snapshot.
+- **A file** opens on its own: source for text (including SVG), a picture for other
+  images and a player for audio and video. For an HTML page, switch between **Page** and **Source**. Text is
+  limited to 128 KiB per file. For other types, download the ZIP. Even if a newer cut
+  has the same filename, playback stays on the selected version.
+- **Compare with current** lists the files that differ and marks each one as changed,
+  only in the current version, or not in it. Choose a file for its changed lines and
+  both sources. A plain text view labels additions and removals. **Show unchanged
+  files** brings back the full list.
+- **Restore this file to draft** copies the chosen file to its original path.
   Review the incoming file and, for small editable text, the changes to the saved draft.
   Confirm the replacement. If someone edited it or the source release
   disappeared, check the latest draft and versions before trying again.
   Other draft files, uploaded files, KV records and the live link stay as they are.
-- **Download ZIP**: every file in that version as one archive, named
-  `{slug}-v{version}.zip`.
-- **Restore to draft**: load that version's files into the draft. A whole-draft restore asks
-  you to **Replace draft**, because this discards any unpublished draft changes.
-  The live canvas stays as it is. The editor opens so you can review before publishing.
+
+If a page or film is missing from the site, open the file itself from the list.
+With OIDC, embedded pages need a secure, short-lived preview cookie.
+Some browsers and sign-in proxies block requests from sandboxed frames.
+Try **Refresh preview** if your session is still active.
+
+### Change what is live or in the draft
+
 - **Make current**: point the canvas URL at that version, older or newer, for all
   visitors immediately, after a confirmation. This is the roll back (and roll
   forward) control.
-- **Delete**: remove a non-current version from history after confirmation. The
+
+The menu at the end of each row has the rest:
+
+- **Restore all files to draft**: load that version's files into the draft. It asks
+  you to **Replace draft**, because this discards any unpublished draft changes.
+  The live canvas stays as it is. The editor opens so you can review before publishing.
+- **Download ZIP**: every file in that version as one archive, named
+  `{slug}-v{version}.zip`.
+- **Delete version**: remove a non-current version from history after confirmation. The
   current version cannot be deleted (`409 CURRENT_VERSION`); files still used by
   another version or the draft are kept.
 
-Restore changes only the draft; Make current changes only what visitors see. Use
-**Inspect** to review an older file before deciding whether to restore, or download
-the ZIP. Inspection loads the protected file list and selected text. Playback starts
-loading the recording only when you open its preview.
-Historical content has no public preview link.
+Restore changes only the draft; Make current changes only what visitors see.
 
 Storage is content-addressed: each file is stored once per canvas by content hash, so
 a version that changes one file writes one new blob, and blobs no version or the
@@ -383,10 +393,10 @@ See also [Create & publish](/docs/authoring/create-and-publish) for the direct d
 paths (folder, ZIP, paste, Deploy API) and [Sharing & access](/docs/authoring/sharing)
 for adding editors.
 
-## Delete selected versions or all previous versions
+## Delete several versions
 
-Owners and editors can select historical rows and choose **Delete selected**, or
-choose **Delete all previous versions**. The confirmation lists the exact version
+Owners and editors can tick versions and choose **Delete selected**. The box beside
+**Other versions** ticks every version except the current one. The confirmation lists the exact version
 numbers and estimates bytes that could be freed. It counts each content hash once
 and excludes blobs referenced by surviving versions, the draft or active staged
 uploads. Deleting history does not remove live KV, submissions or runtime files.

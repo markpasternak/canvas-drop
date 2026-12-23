@@ -1208,7 +1208,7 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
     expect(Array.isArray(usage.viewsByDay)).toBe(true);
   });
 
-  it("inspect_version previews a recording without putting media into tool results", async () => {
+  it("inspect_version previews a recording or image without putting media into tool results", async () => {
     client = await makeTestDb(dialect);
     const userId = await seedUser(client, "owner@example.com");
     const mcp = await connect(client, { userId });
@@ -1217,10 +1217,35 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
       name: "deploy_canvas",
       arguments: { id: cv.id, zipBase64: zip({ "film #1.mp4": "film data" }) },
     });
+    await mcp.callTool({
+      name: "deploy_canvas",
+      arguments: {
+        id: cv.id,
+        zipBase64: zip({
+          "index.html": "home",
+          "img/quay.png": "pixels",
+          "img/mark.svg": "<svg/>",
+        }),
+      },
+    });
     const { versions } = payload(
       await mcp.callTool({ name: "list_versions", arguments: { id: cv.id } }),
     );
-    const versionId = versions[0].id;
+    const [second, first] = versions;
+    const versionId = first.id;
+    const file = (path: string) =>
+      mcp.callTool({
+        name: "inspect_version",
+        arguments: { id: cv.id, version: 2, versionId: second.id, preview: true, path },
+      });
+    expect(payload(await file("img/quay.png"))).toEqual({
+      kind: "media",
+      path: "img/quay.png",
+      versionId: second.id,
+      dashboardUrl: `http://localhost:3000/canvases/${cv.id}/versions?preview=2&versionId=${second.id}&path=img%2Fquay.png`,
+      streamUrl: `http://localhost:3000/mcp/canvases/${cv.id}/versions/2/preview/${second.id}/media/img/quay.png`,
+    });
+    expect(isError(await file("img/mark.svg"))).toBe(true);
     const inspect = (id: string) =>
       mcp.callTool({
         name: "inspect_version",

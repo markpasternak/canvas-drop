@@ -457,15 +457,17 @@ async function historyCheck(page, run, example) {
     await page
       .getByRole("listitem")
       .filter({ has: page.getByLabel("Select version 2", { exact: true }) })
-      .getByRole("button", { name: "Inspect", exact: true })
+      .getByRole("button", { name: "Preview", exact: true })
       .click();
-    const select = page.getByLabel("Version file", { exact: true });
+    const view = page.getByRole("dialog", { name: "Version 2", exact: true });
     await page.setViewportSize({ width: 320, height: 844 });
-    const fileBox = await select.boundingBox();
-    assert.ok(fileBox && fileBox.width > 190, "Version file should fit beside or above Compare");
+    await view.getByRole("button", { name: /^Files/ }).click();
     await button("Compare with current v3").click();
     await button("Hide comparison").waitFor();
-    await select.selectOption("index.html");
+    const row = view.getByRole("button", { name: /^index\.html/ });
+    const fileBox = await row.boundingBox();
+    assert.ok(fileBox && fileBox.width > 190, "A file row should fill the phone");
+    await row.click();
     await page.getByRole("heading", { name: "Changed lines" }).waitFor();
     await page.getByText("Plain text changes", { exact: true }).click();
     const changes = await page.locator("details[open] pre").first().textContent();
@@ -474,7 +476,7 @@ async function historyCheck(page, run, example) {
     for (const width of [320, 390, 768, 1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       assert.ok(
-        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        await view.evaluate((el) => el.scrollWidth <= innerWidth),
         `history overflow at ${width}`,
       );
     }
@@ -482,8 +484,9 @@ async function historyCheck(page, run, example) {
     assert.ok(
       seen.every(
         (url) =>
-          url.pathname.endsWith("/inspect") &&
-          [null, "index.html"].includes(url.searchParams.get("path")),
+          (url.pathname.endsWith("/inspect") &&
+            [null, "index.html"].includes(url.searchParams.get("path"))) ||
+          /\/versions\/2\/preview\/[^/]+\/site/.test(url.pathname),
       ),
       seen.join(", "),
     );
@@ -1166,7 +1169,13 @@ try {
     page.on("request", watch);
     await page.goto(`${dashboard}/canvases/${id}/versions`);
     const button = (name) => page.getByRole("button", { name, exact: true });
-    await button("Preview").click();
+    const open = (version) =>
+      page
+        .getByRole("listitem")
+        .filter({ has: page.getByText(version, { exact: true }) })
+        .getByRole("button", { name: "Preview", exact: true })
+        .click();
+    await open("v1");
     const player = page.locator("video");
     const ready = async (width) => {
       await page.waitForFunction((w) => document.querySelector("video")?.videoWidth === w, width);
@@ -1179,7 +1188,7 @@ try {
     const range = await page.request.get(src, { headers: { Range: "bytes=50-65" } });
     assert.equal(range.status(), 206);
     assert.deepEqual(await range.body(), original.subarray(50, 66));
-    await button("Close preview").focus();
+    await button("Restore this file to draft").focus();
     await page.keyboard.press("Tab");
     assert.ok(await player.evaluate((v) => v === document.activeElement));
     await player.evaluate((v) => v.play());
@@ -1195,18 +1204,16 @@ try {
     await button("Close preview").click();
     await player.waitFor({ state: "detached" });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page
-      .getByRole("listitem")
-      .filter({ has: page.getByText("v2", { exact: true }) })
-      .getByRole("button", { name: "Inspect" })
-      .click();
-    const select = page.getByLabel("Version file", { exact: true });
-    await select.selectOption(path);
-    await button("Play recording").click();
+    // Two recordings and no home page: nothing plays until a file is chosen.
+    await open("v2");
+    await page.getByRole("button", { name: /^Files/ }).click();
+    assert.equal(await player.count(), 0);
+    await page.getByRole("button", { name: /^film #1/ }).click();
     await ready(2000);
+    // Choosing files adds no history, so Back returns to the list.
     await page.goBack();
     await player.waitFor({ state: "detached" });
-    assert.equal(await select.inputValue(), path);
+    assert.equal(await page.getByRole("dialog").count(), 0);
     page.off("request", watch);
     assert.ok(
       requests.every(([method, url]) => method === "GET" && !/draft|download|other\.mp4/.test(url)),

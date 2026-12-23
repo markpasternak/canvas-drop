@@ -65,7 +65,9 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function mockFetch(handlers: Record<string, (init?: RequestInit) => Response>) {
+function mockFetch(
+  handlers: Record<string, (init: RequestInit | undefined, url: string) => Response>,
+) {
   const calls: { method: string; url: string; body?: string }[] = [];
   const fn = vi.fn(async (url: string, init?: RequestInit) => {
     const method = (init?.method ?? "GET").toUpperCase();
@@ -73,7 +75,7 @@ function mockFetch(handlers: Record<string, (init?: RequestInit) => Response>) {
     const key = `${method} ${u.pathname}`;
     calls.push({ method, url: u.pathname + u.search, body: init?.body as string | undefined });
     const handler = handlers[key];
-    if (handler) return handler(init);
+    if (handler) return handler(init, url);
     return json({ error: "not_mocked" }, 500);
   });
   vi.stubGlobal("fetch", fn);
@@ -108,6 +110,54 @@ function renderVersions(start = "/canvases/c1/versions") {
   return { qc, router, ...utils };
 }
 
+/** Open a version's menu. Items render in a layer outside the row. */
+const openMenu = async (number: number) =>
+  userEvent.click(
+    await screen.findByRole("button", { name: `More actions for version ${number}` }),
+  );
+const chooseAction = async (number: number, name: string) => {
+  await openMenu(number);
+  await userEvent.click(await screen.findByRole("menuitem", { name }));
+};
+/** Answers the three reads behind one inspect address. */
+const inspected = (
+  versionId: string,
+  files: Array<{ path: string; preview: string; hash?: string; size?: number; text?: string }>,
+) => {
+  return (url: string) => {
+    const query = new URL(url, "http://localhost").searchParams;
+    const path = query.get("path");
+    if (query.get("preview"))
+      return path
+        ? json({ versionId, kind: "media", path, src: `/pinned/${path}` })
+        : json({
+            versionId,
+            kind: "site",
+            path: "index.html",
+            src: `/api/canvases/c1/versions/${versionId.slice(1)}/preview/${versionId}/site/`,
+          });
+    if (!path)
+      return json({
+        versionId,
+        files: files.map(({ text: _, ...f }) => ({
+          hash: versionId,
+          size: 12,
+          mime:
+            { html: "text/html", png: "image/png" }[f.path.split(".").pop() ?? ""] ?? "text/plain",
+          ...f,
+        })),
+      });
+    return json({
+      versionId,
+      path,
+      preview: "text",
+      text: files.find((f) => f.path === path)?.text,
+    });
+  };
+};
+const pick = async (name: string) =>
+  userEvent.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Version playback", () => {
@@ -117,18 +167,18 @@ describe("Version playback", () => {
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
       "GET /api/canvases/c1/versions": () => json({ versions: [version] }),
-      "GET /api/canvases/c1/versions/1/inspect": () =>
-        json({ kind: "media", path: file, src: "/pinned", versionId: "v1" }),
+      "GET /api/canvases/c1/versions/1/inspect": (_, url) =>
+        inspected("v1", [{ path: file, preview: "binary" }])(url),
     });
     renderVersions();
     const button = await screen.findByRole("button", { name: "Preview" });
     expect(calls.some((c) => c.url.includes("/inspect"))).toBe(false);
     await userEvent.click(button);
     const player = await screen.findByLabelText("Preview first cut.mp4");
-    expect(player).toHaveAttribute("src", "/pinned");
+    expect(player).toHaveAttribute("src", `/pinned/${file}`);
     expect(player).toHaveAttribute("preload", "metadata");
     expect(player).not.toHaveAttribute("autoplay");
-    expect(calls.some((c) => c.url.endsWith("inspect?versionId=v1&preview=1"))).toBe(true);
+    expect(calls.some((c) => c.url.includes("preview=1") && c.url.includes("path="))).toBe(true);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(player).not.toBeInTheDocument());
     expect(button).toHaveFocus();
@@ -185,8 +235,8 @@ describe("Version playback", () => {
 
 describe("Versions route — redesigned rows + make current", () => {
   it("marks the current version, offers selection for older versions and confirms a switch", async () => {
-    const v1 = { ...VERSION, number: 1, current: true };
-    const v2 = { ...VERSION, number: 2, current: false };
+    const v1 = { ...VERSION, number: 1, versionId: "v1", current: true };
+    const v2 = { ...VERSION, number: 2, versionId: "v2", current: false };
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
       // Newest first: v2 (current candidate) then v1 (current now).
@@ -225,12 +275,11 @@ describe("Versions route — restore to draft", () => {
     });
     const { container } = renderVersions();
 
-    // Wait for the version rows, then assert the flat redesign (U3): version rows live
-    // in a hairline-divided list, not boxed Panel cards.
+    // Only the current version is boxed. The others are hairline-divided rows.
     expect(await screen.findByText("v1")).toBeInTheDocument();
-    expect(container.querySelector(".rounded-xl")).toBeNull();
+    expect(container.querySelectorAll("li.rounded-xl")).toHaveLength(1);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Restore to draft" }));
+    await chooseAction(1, "Restore all files to draft");
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/including any unpublished changes/i)).toBeInTheDocument();
@@ -251,7 +300,7 @@ describe("Versions route — restore to draft", () => {
         fail ? json({ error: "unavailable" }, 503) : json(draftView()),
     });
     const { router } = renderVersions();
-    await userEvent.click(await screen.findByRole("button", { name: "Restore to draft" }));
+    await chooseAction(1, "Restore all files to draft");
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/including any unpublished changes/i)).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST")).toBe(false);
@@ -275,7 +324,7 @@ describe("Versions route — restore to draft", () => {
     });
     const { router } = renderVersions();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Restore to draft" }));
+    await chooseAction(1, "Restore all files to draft");
 
     // Dirty draft → destructive confirm dialog, no restore call yet.
     const confirm = await screen.findByRole("button", { name: /replace draft/i });
@@ -293,8 +342,8 @@ describe("Versions route — restore to draft", () => {
 
 describe("Versions route — direct download and safe delete", () => {
   it("shows direct actions and deletes only a non-current version after confirmation", async () => {
-    const current = { ...VERSION, number: 2, current: true };
-    const historical = { ...VERSION, number: 1, current: false };
+    const current = { ...VERSION, number: 2, versionId: "v2", current: true };
+    const historical = { ...VERSION, number: 1, versionId: "v1", current: false };
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json({ ...CANVAS, currentVersionId: "v2" }),
       "GET /api/canvases/c1/versions": () => json({ versions: [current, historical] }),
@@ -312,17 +361,19 @@ describe("Versions route — direct download and safe delete", () => {
 
     const currentRow = (await screen.findByText("v2")).closest("li") as HTMLElement;
     const historicalRow = screen.getByText("v1").closest("li") as HTMLElement;
-    expect(within(currentRow).getByRole("link", { name: "Download ZIP" })).toHaveAttribute(
+    expect(within(currentRow).queryByRole("button", { name: "Make current" })).toBeNull();
+    expect(within(historicalRow).getByRole("button", { name: "Make current" })).toBeVisible();
+    await openMenu(2);
+    expect(await screen.findByRole("menuitem", { name: "Download ZIP" })).toHaveAttribute(
       "href",
       "/api/canvases/c1/versions/2/download",
     );
-    expect(
-      within(currentRow).getByRole("button", { name: "Restore to draft" }),
-    ).toBeInTheDocument();
-    expect(within(currentRow).queryByRole("button", { name: "Delete" })).toBeNull();
-    expect(within(currentRow).getByText(/current version can't be deleted/i)).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Restore all files to draft" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Delete version" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 
-    await userEvent.click(within(historicalRow).getByRole("button", { name: "Delete" }));
+    await chooseAction(1, "Delete version");
     const dialog = await screen.findByRole("dialog");
     expect(
       within(dialog).getByText(/permanently removes the selected versions/i),
@@ -350,15 +401,18 @@ describe("Versions route — direct download and safe delete", () => {
     renderVersions();
 
     const row = (await screen.findByText("v1")).closest("li") as HTMLElement;
-    expect(within(row).getByRole("link", { name: "Download ZIP" })).toBeInTheDocument();
-    expect(within(row).getByRole("button", { name: "Restore to draft" })).toBeInTheDocument();
-    expect(within(row).getByRole("button", { name: "Delete" })).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Make current" })).toBeNull();
+    await openMenu(1);
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Restore all files to draft",
+      "Download ZIP",
+      "Delete version",
+    ]);
   });
 
   it("makes disabled history read-only except for downloads", async () => {
-    const current = { ...VERSION, number: 2, current: true };
-    const historical = { ...VERSION, number: 1, current: false };
+    const current = { ...VERSION, number: 2, versionId: "v2", current: true };
+    const historical = { ...VERSION, number: 1, versionId: "v1", current: false };
     mockFetch({
       "GET /api/canvases/c1": () =>
         json({ ...CANVAS, status: "disabled", disabledReason: "policy" }),
@@ -368,24 +422,76 @@ describe("Versions route — direct download and safe delete", () => {
     renderVersions();
 
     const row = (await screen.findByText("v1")).closest("li") as HTMLElement;
-    expect(within(row).getByRole("link", { name: "Download ZIP" })).toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: "Restore to draft" })).toBeNull();
-    expect(within(row).queryByRole("button", { name: "Delete" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Make current" })).toBeNull();
-    expect(within(row).getByText("Read-only while disabled")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getAllByText(/Read-only while disabled/)).toHaveLength(1);
+    await openMenu(1);
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Download ZIP",
+    ]);
   });
 });
 
 describe("Version cleanup selection", () => {
+  it("drops a selected version that goes live, and marks what is newer than it", async () => {
+    const [v3, v2, v1] = [3, 2, 1].map((number) => ({
+      ...VERSION,
+      number,
+      versionId: `v${number}`,
+      current: number === 3,
+    }));
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [v3, v2, v1] }),
+    });
+    const { qc } = renderVersions();
+    await userEvent.click(
+      await screen.findByRole("checkbox", { name: "Select all other versions" }),
+    );
+    expect(screen.getByText("2 selected")).toBeVisible();
+    expect(screen.queryByText("Newer")).toBeNull();
+    qc.setQueryData(keys.versions("c1"), [{ ...v3, current: false }, { ...v2, current: true }, v1]);
+    expect(await screen.findByText("1 selected")).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: "Select version 2" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Select version 3" })).not.toBeChecked();
+    const newer = screen.getByText("Newer").closest("li") as HTMLElement;
+    expect(within(newer).getByText("v3")).toBeVisible();
+    // The version that went live is forgotten, not selected again when it is replaced.
+    qc.setQueryData(keys.versions("c1"), [v3, v2, v1]);
+    await waitFor(() => expect(screen.queryByText("Newer")).toBeNull());
+    expect(screen.getByRole("checkbox", { name: "Select version 2" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select version 1" })).toBeChecked();
+    // A later version can take over a deleted number.
+    qc.setQueryData(keys.versions("c1"), [v3, v2, { ...v1, versionId: "reused" }]);
+    await waitFor(() =>
+      expect(screen.getByRole("checkbox", { name: "Select version 1" })).not.toBeChecked(),
+    );
+    expect(screen.queryByRole("button", { name: "Delete selected" })).toBeNull();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select version 1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.queryByRole("button", { name: "Delete selected" })).toBeNull();
+  });
+  it("returns focus to the menu when a dialog opened from it closes", async () => {
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [VERSION] }),
+    });
+    renderVersions();
+    await chooseAction(1, "Restore all files to draft");
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("button", { name: "More actions for version 1" })).toHaveFocus();
+  });
   it("confirms the previewed IDs, excludes current history and reports a skipped version", async () => {
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
       "GET /api/canvases/c1/versions": () =>
         json({
           versions: [
-            { ...VERSION, number: 3 },
-            { ...VERSION, number: 2, current: false },
-            { ...VERSION, number: 1, current: false },
+            { ...VERSION, number: 3, versionId: "v3" },
+            { ...VERSION, number: 2, versionId: "v2", current: false },
+            { ...VERSION, number: 1, versionId: "v1", current: false },
           ],
         }),
       "POST /api/canvases/c1/versions/prune-preview": () =>
@@ -401,7 +507,13 @@ describe("Version cleanup selection", () => {
     renderVersions();
     await screen.findByText("v3");
     expect(screen.queryByRole("checkbox", { name: "Select version 3" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Delete all previous versions" }));
+    expect(screen.queryByRole("button", { name: "Delete selected" })).toBeNull();
+    const every = screen.getByRole("checkbox", { name: "Select all other versions" });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select version 1" }));
+    expect(every).toBePartiallyChecked();
+    await userEvent.click(every);
+    expect(screen.getByText("2 selected")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Delete selected" }));
     const dialog = await screen.findByRole("dialog");
     await waitFor(() =>
       expect(within(dialog).getByRole("button", { name: "Delete versions" })).toBeEnabled(),
@@ -423,7 +535,7 @@ describe("Version cleanup selection", () => {
       "POST /api/canvases/c1/versions/prune-preview": () => json({ error: "unavailable" }, 503),
     });
     renderVersions();
-    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    await chooseAction(1, "Delete version");
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("alert");
     expect(within(dialog).getByRole("button", { name: "Delete version" })).toBeDisabled();
@@ -442,18 +554,193 @@ it("bounds work on large changes and keeps exact line numbers for a small edit i
   expect(changedLines("a\nb", "a\nnew\nb")).toEqual([{ number: 2, symbol: "+", value: "new" }]);
 });
 
-describe("read-only historical inspection", () => {
-  it("resets comparison when the inspected version goes live and drops a pruned snapshot even after number reuse", async () => {
+describe("browsing the files of a version", () => {
+  const page = (text: string) => ({ path: "index.html", preview: "text", text });
+  it("picks files beside the site without writing, and returns to the site", async () => {
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [VERSION] }),
+      "GET /api/canvases/c1/versions/1/inspect": (_, url) =>
+        inspected("v1", [
+          page("<h1>Saved</h1>"),
+          { path: "more/tides #1?.html", preview: "text", text: "<h1>Tides</h1>" },
+          { path: "img/quay.png", preview: "binary" },
+          { path: "data.bin", preview: "binary" },
+          { path: "large.txt", preview: "oversize" },
+        ])(url),
+    });
+    const { router } = renderVersions();
+    const back = vi.spyOn(router.history, "back");
+    const open = await screen.findByRole("button", { name: "Preview" });
+    await userEvent.click(open);
+    const frame = await screen.findByTitle("Version site");
+    expect(screen.getByRole("button", { name: "Whole site" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await pick("index.html");
+    expect(await screen.findByTestId("code-editor")).toHaveValue("<h1>Saved</h1>");
+    expect(frame).not.toBeInTheDocument();
+    expect(router.state.location.search).toMatchObject({ path: "index.html" });
+    await userEvent.click(screen.getByRole("button", { name: "Page" }));
+    expect((await screen.findByTitle("Version site")).getAttribute("srcdoc")).toContain(
+      "/preview/v1/site/index.html",
+    );
+    expect(router.state.location.search).toMatchObject({ path: "index.html", as: "page" });
+    // The short list opens with its folders open.
+    await pick("tides");
+    expect(await screen.findByTestId("code-editor")).toHaveValue("<h1>Tides</h1>");
+    await userEvent.click(screen.getByRole("button", { name: "Page" }));
+    expect((await screen.findByTitle("Version site")).getAttribute("srcdoc")).toContain(
+      "/preview/v1/site/more/tides%20%231%3F.html",
+    );
+    await pick("quay.png");
+    expect(await screen.findByRole("img", { name: "img/quay.png" })).toHaveAttribute(
+      "src",
+      "/pinned/img/quay.png",
+    );
+    await pick("data.bin");
+    expect(await screen.findByText(/This file type has no preview here/)).toBeVisible();
+    await pick("large.txt");
+    expect(await screen.findByText(/larger than 128 KiB/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Whole site" }));
+    expect(await screen.findByTitle("Version site")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Close preview" }));
+    await waitFor(() => expect(router.state.location.href).toBe("/canvases/c1/versions"));
+    expect(back).not.toHaveBeenCalled();
+    expect(open).toHaveFocus();
+    expect(
+      calls
+        .filter((c) => c.url.startsWith("/api/canvases/c1/"))
+        .every((c) => c.method === "GET" && !/draft|download/.test(c.url)),
+    ).toBe(true);
+  });
+  it("closes only the top dialog, and keeps whole-version actions inside", async () => {
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () =>
+        json({ versions: [VERSION, { ...VERSION, number: 2, versionId: "v2", current: false }] }),
+      "GET /api/canvases/c1/versions/2/inspect": (_, url) => inspected("v2", [page("two")])(url),
+    });
+    renderVersions();
+    const row = (await screen.findByText("v2")).closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Preview" }));
+    const view = await screen.findByRole("dialog", { name: "Version 2" });
+    const menu = within(view).getByRole("button", { name: "More actions for version 2" });
+    await userEvent.click(menu);
+    expect(await screen.findByRole("menuitem", { name: "Download ZIP" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Delete version" })).toBeNull();
+    // Phones have no room for this button, so it moves into the menu.
+    await userEvent.click(screen.getByRole("menuitem", { name: "Make current" }));
+    expect(await screen.findByRole("dialog", { name: "Make version 2 current?" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getAllByRole("dialog")).toEqual([view]));
+    expect(menu).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+  it("opens a version without a home page on its file list", async () => {
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () =>
+        json({ versions: [{ ...VERSION, entry: { path: null, reason: "none" } }] }),
+      "GET /api/canvases/c1/versions/1/inspect": (_, url) =>
+        inspected("v1", [{ path: "notes.txt", preview: "text", text: "Saved note" }])(url),
+    });
+    renderVersions();
+    await userEvent.click(await screen.findByRole("button", { name: "Preview" }));
+    expect(await screen.findByText(/This version has no home page/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Whole site" })).toBeNull();
+    // On a phone the list is what shows first.
+    const panes = screen.getByRole("group", { name: "Version view" });
+    expect(within(panes).getByRole("button", { name: /^Files/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await pick("notes.txt");
+    expect(await screen.findByTestId("code-editor")).toHaveValue("Saved note");
+  });
+  it("moves to the file on a phone, where one pane shows at a time", async () => {
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [VERSION] }),
+      "GET /api/canvases/c1/versions/1/inspect": (_, url) => inspected("v1", [page("one")])(url),
+    });
+    renderVersions();
+    await userEvent.click(await screen.findByRole("button", { name: "Preview" }));
+    const panes = await screen.findByRole("group", { name: "Version view" });
+    await userEvent.click(await within(panes).findByRole("button", { name: /^Files/ }));
+    // Focus must not arrive before the name of the chosen file does.
+    const announced: Array<string | null> = [];
+    const heard = (event: FocusEvent) => {
+      const target = event.target as HTMLElement;
+      if (target.tagName === "SECTION") announced.push(target.getAttribute("aria-label"));
+    };
+    document.addEventListener("focusin", heard);
+    await pick("index.html");
+    expect(await screen.findByRole("region", { name: "index.html" })).toHaveFocus();
+    document.removeEventListener("focusin", heard);
+    expect(announced).toEqual(["index.html"]);
+    expect(within(panes).getByRole("button", { name: "File" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+  it("keeps an open recording and restore review when another version goes live", async () => {
+    const v2 = { ...VERSION, number: 2, versionId: "v2", current: false };
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [v2, VERSION] }),
+      "GET /api/canvases/c1/versions/2/inspect": (_, url) =>
+        inspected("v2", [page("two"), { path: "film.mp4", preview: "binary" }])(url),
+      "GET /api/canvases/c1/draft": () => json(draftView()),
+    });
+    const { qc } = renderVersions();
+    const row = (await screen.findByText("v2")).closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Preview" }));
+    await pick("film.mp4");
+    const player = await screen.findByLabelText("Preview film.mp4");
+    await userEvent.click(screen.getByRole("button", { name: "Restore this file to draft" }));
+    const review = await screen.findByRole("dialog", { name: "Review file restore" });
+    qc.setQueryData(keys.versions("c1"), [
+      { ...VERSION, number: 3, versionId: "v3" },
+      v2,
+      { ...VERSION, current: false },
+    ]);
+    expect(await screen.findByText("Compare with current v3")).toBeInTheDocument();
+    expect(review).toBeInTheDocument();
+    expect(player).toBeInTheDocument();
+  });
+  it("stops showing files once access to them is refused", async () => {
+    let refused = false;
+    mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [VERSION] }),
+      "GET /api/canvases/c1/versions/1/inspect": (_, url) =>
+        refused ? json({ error: "NOT_FOUND" }, 404) : inspected("v1", [page("Private")])(url),
+    });
+    const { qc } = renderVersions();
+    await userEvent.click(await screen.findByRole("button", { name: "Preview" }));
+    await pick("index.html");
+    expect(await screen.findByTestId("code-editor")).toHaveValue("Private");
+    refused = true;
+    void qc.refetchQueries({ queryKey: ["version-inspection"] });
+    expect(await screen.findByText("Couldn't load this version's files")).toBeVisible();
+    expect(screen.queryByTestId("code-editor")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^index\.html/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Restore this file to draft" })).toBeNull();
+  });
+  it("resets comparison when the version goes live and drops a pruned snapshot even after number reuse", async () => {
     const old = { ...VERSION, number: 2, versionId: "v2", current: false };
     mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
       "GET /api/canvases/c1/versions": () => json({ versions: [old, VERSION] }),
-      "GET /api/canvases/c1/versions/2/inspect": () => json({ versionId: "v2", files: [] }),
-      "GET /api/canvases/c1/versions/1/inspect": () => json({ versionId: "v1", files: [] }),
+      "GET /api/canvases/c1/versions/2/inspect": (_, url) => inspected("v2", [])(url),
+      "GET /api/canvases/c1/versions/1/inspect": (_, url) => inspected("v1", [])(url),
     });
     const { qc } = renderVersions();
     const row = (await screen.findByText("v2")).closest("li") as HTMLElement;
-    await userEvent.click(within(row).getByRole("button", { name: "Inspect" }));
+    await userEvent.click(within(row).getByRole("button", { name: "Preview" }));
     await userEvent.click(await screen.findByText("Compare with current v1"));
     expect(await screen.findByText(/0 changed/)).toBeVisible();
     qc.setQueryData(keys.versions("c1"), [
@@ -463,50 +750,48 @@ describe("read-only historical inspection", () => {
     await waitFor(() => expect(screen.queryByText(/0 changed/)).toBeNull());
     expect(screen.queryByText("Hide comparison")).toBeNull();
     qc.setQueryData(keys.versions("c1"), [VERSION, { ...old, versionId: "new" }]);
-    expect(await screen.findByText(/That version is no longer available/)).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Inspect version 2" })).toBeNull();
+    expect(await screen.findByText(/This preview is unavailable/)).toBeVisible();
+    expect(screen.queryByTitle("Version site")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Whole site" })).toBeNull();
   });
-  it("compares protected version files without restoring or changing either pointer", async () => {
-    const read = (id: string, text: string) => {
-      let inspectCount = 0;
-      return () =>
-        inspectCount++ === 0
-          ? json({
-              versionId: id,
-              files: [
-                { path: "index.html", preview: "text", hash: id, size: 12 },
-                { path: "media.bin", preview: "binary", hash: "large", size: 5000000 },
-              ],
-            })
-          : json({ versionId: id, text, path: "index.html", preview: "text" });
-    };
+  it("compares version files without restoring or changing either pointer", async () => {
+    const files = (text: string, hash: string) => [
+      { ...page(text), hash },
+      { path: "media.bin", preview: "binary", hash: "same", size: 5000000 },
+    ];
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
       "GET /api/canvases/c1/versions": () =>
         json({ versions: [{ ...VERSION, versionId: "v2", number: 2, current: false }, VERSION] }),
-      "GET /api/canvases/c1/versions/2/inspect": read("v2", "<h1>Previous</h1>"),
-      "GET /api/canvases/c1/versions/1/inspect": read("v1", "<h1>Current</h1>"),
+      "GET /api/canvases/c1/versions/2/inspect": (_, url) =>
+        inspected("v2", files("<h1>Previous</h1>", "v2"))(url),
+      "GET /api/canvases/c1/versions/1/inspect": (_, url) =>
+        inspected("v1", [
+          ...files("<h1>Current</h1>", "v1"),
+          { path: "new.txt", preview: "text", text: "Later" },
+        ])(url),
     });
     renderVersions();
     const row = (await screen.findByText("v2")).closest("li") as HTMLElement;
-    await userEvent.click(within(row).getByRole("button", { name: "Inspect" }));
-    expect(
-      await screen.findByText(/working draft and current version stay unchanged/),
-    ).toBeVisible();
-    const select = await screen.findByRole("combobox", { name: "Version file" });
-    expect(screen.queryByTestId("code-editor")).toBeNull();
-    await userEvent.selectOptions(select, "media.bin");
-    expect(calls.some((c) => c.url.includes("&path="))).toBe(false);
-    await userEvent.selectOptions(select, "index.html");
+    await userEvent.click(within(row).getByRole("button", { name: "Preview" }));
+    expect(await screen.findByText(/Looking changes nothing/)).toBeVisible();
+    await pick("media.bin");
+    expect(calls.some((c) => c.url.includes("path="))).toBe(false);
+    await pick("index.html");
     await waitFor(() => expect(screen.getByTestId("code-editor")).toHaveValue("<h1>Previous</h1>"));
     await userEvent.click(screen.getByRole("button", { name: "Compare with current v1" }));
-    expect(await screen.findByText(/1 changed/)).toBeVisible();
+    expect(await screen.findByText(/1 added, 1\s*changed, 0 removed, 1 unchanged/)).toBeVisible();
     expect(await screen.findByText("Changed lines")).toBeVisible();
     expect(screen.getAllByTestId("code-editor")).toHaveLength(2);
-    expect(calls.some((c) => c.url.includes("/download") || c.url.includes("media.bin"))).toBe(
-      false,
-    );
-    expect(calls.filter((c) => c.url.includes("&path=index.html"))).toHaveLength(2);
+    expect(screen.queryByText("media.bin")).toBeNull();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Show unchanged files" }));
+    expect(screen.getByText("media.bin")).toBeVisible();
+    // A file this version never had can be read, and has nothing to restore.
+    await pick("new.txt");
+    expect(await screen.findByTestId("code-editor")).toHaveValue("Later");
+    expect(screen.getByText("Not in this version")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Restore this file to draft" })).toBeNull();
+    expect(calls.some((c) => /download|media\.bin/.test(c.url))).toBe(false);
     expect(calls.every((call) => call.method === "GET")).toBe(true);
     expect(calls.some((call) => /\/draft|\/restore|\/rollback/.test(call.url))).toBe(false);
   });
@@ -516,24 +801,16 @@ describe("read-only historical inspection", () => {
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
       "GET /api/canvases/c1/versions": () => json({ versions: [VERSION] }),
-      "GET /api/canvases/c1/versions/1/inspect": () =>
-        json({
-          versionId: "v1",
-          files: [{ path: "index.html", hash: "old", preview: "text", size: 3 }],
-          text: "124",
-          path: "index.html",
-        }),
+      "GET /api/canvases/c1/versions/1/inspect": (_, url) =>
+        inspected("v1", [{ ...page("124"), hash: "old", size: 3 }])(url),
       "GET /api/canvases/c1/draft": () =>
         json(draftView({ files: [{ path: "index.html", hash, size: 3 }] })),
       "POST /api/canvases/c1/restore-file": () =>
         json({ code: "DRAFT_CONFLICT", message: "later edit" }, 409),
     });
     renderVersions();
-    await userEvent.click(await screen.findByRole("button", { name: "Inspect" }));
-    await userEvent.selectOptions(
-      await screen.findByRole("combobox", { name: "Version file" }),
-      "index.html",
-    );
+    await userEvent.click(await screen.findByRole("button", { name: "Preview" }));
+    await pick("index.html");
     await userEvent.click(
       await screen.findByRole("button", { name: "Restore this file to draft" }),
     );
@@ -554,13 +831,8 @@ describe("read-only historical inspection", () => {
     mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
       "GET /api/canvases/c1/versions": () => json({ versions: [VERSION] }),
-      "GET /api/canvases/c1/versions/1/inspect": () =>
-        json({
-          versionId: "v1",
-          files: [{ path: "index.html", hash: incoming, preview: "text", size: 3 }],
-          text: "124",
-          path: "index.html",
-        }),
+      "GET /api/canvases/c1/versions/1/inspect": (_, url) =>
+        inspected("v1", [{ ...page("124"), hash: incoming, size: 3 }])(url),
       "GET /api/canvases/c1/draft": () =>
         json(
           draftView({
@@ -581,11 +853,8 @@ describe("read-only historical inspection", () => {
     const { qc } = renderVersions();
     qc.setQueryData(keys.draft("c1"), draftView());
     qc.setQueryData(keys.draftFile("c1", "index.html"), "140");
-    await userEvent.click(await screen.findByRole("button", { name: "Inspect" }));
-    await userEvent.selectOptions(
-      await screen.findByRole("combobox", { name: "Version file" }),
-      "index.html",
-    );
+    await userEvent.click(await screen.findByRole("button", { name: "Preview" }));
+    await pick("index.html");
     await userEvent.click(
       await screen.findByRole("button", { name: "Restore this file to draft" }),
     );
@@ -607,13 +876,17 @@ describe("read-only historical inspection", () => {
       "GET /api/canvases/c1/versions/1/inspect": () => json({ error: "NOT_FOUND" }, 404),
     });
     renderVersions();
-    await userEvent.click(await screen.findByRole("button", { name: "Inspect" }));
-    expect(await screen.findByText("Couldn't inspect this version")).toBeVisible();
+    await userEvent.click(await screen.findByRole("button", { name: "Preview" }));
+    const failed = (await screen.findByText("Couldn't load this version's files")).closest(
+      "[role=alert]",
+    ) as HTMLElement;
+    expect(await screen.findByText("This preview is unavailable")).toBeVisible();
     expect(screen.queryByTestId("code-editor")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() =>
-      expect(calls.filter((call) => call.url.includes("/inspect?"))).toHaveLength(2),
-    );
+    const reads = () =>
+      calls.filter((c) => c.url.includes("/inspect?") && !c.url.includes("preview=1"));
+    expect(reads()).toHaveLength(1);
+    await userEvent.click(within(failed).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(reads()).toHaveLength(2));
     expect(calls.every((call) => call.method === "GET")).toBe(true);
   });
 });
