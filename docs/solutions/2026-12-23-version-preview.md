@@ -46,4 +46,21 @@ new requests but cannot recall files or ranges a browser already received.
 
 This depends on same-origin Fetch Metadata and browser cookie support.
 An upstream proxy must authenticate sandboxed requests independently.
-Use Inspect and its standalone player when the frame cannot load.
+Choose the file from the version's list when the frame cannot load.
+
+## One view for the site and its files
+
+A version opens like the editor: its file list beside the site or the chosen
+file. Four details are easy to lose in a refactor.
+
+- Choosing a file replaces the history entry, so Back returns to the list. Links
+  followed inside a frame add entries of their own, and each one costs an extra
+  Back. Close uses Back only if no site frame was shown. `history.length` stops
+  at 50 and cannot tell.
+- The dialog's Tab trap sees neither a frame's links nor a player's controls.
+  Keep a link after both. It finds the source editor by `contenteditable`.
+- Dialogs opened from the view render inside its panel. The modal stack then gives
+  Escape and Tab to the top one. A dialog opened from a menu needs `restoreFocus`,
+  because the menu item that had focus is gone when the dialog closes.
+- The media route serves audio, video and raster images. SVG stays out: it can
+  carry scripts, and its source is readable as text.

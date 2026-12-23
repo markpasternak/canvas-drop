@@ -296,6 +296,50 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     expect((await seek(OWNER)).status).toBe(404);
   });
 
+  it("shows a saved image on its own, and never a file that could run scripts", async () => {
+    client = await makeTestDb(dialect);
+    await seedAcme(client);
+    const h = makeHarness(client, { config: editorConfig() });
+    const { id } = await jsonOf<{ id: string }>(
+      await h.SEND(OWNER, "POST", "/api/canvases", { title: "Photos" }),
+    );
+    const base = `/api/canvases/${id}`;
+    for (const path of ["index.html", "img/quay.png", "img/mark.svg", "run.js"]) {
+      const saved = await h.app.request(`${base}/draft/file?path=${encodeURIComponent(path)}`, {
+        method: "PUT",
+        headers: h.headers(OWNER, {
+          "Sec-Fetch-Site": "same-origin",
+          "content-type": "application/octet-stream",
+        }),
+        body: `saved ${path}`,
+      });
+      expect(saved.status).toBe(200);
+    }
+    const { versionId } = await jsonOf<{ versionId: string }>(
+      await h.SEND(OWNER, "POST", `${base}/publish`, {}),
+    );
+    const info = (path: string) =>
+      `${base}/versions/1/inspect?preview=1&versionId=${versionId}&path=${encodeURIComponent(path)}`;
+    const media = (path: string) => `${base}/versions/1/preview/${versionId}/media/${path}`;
+    expect(await (await h.GET(OWNER, info("img/quay.png"))).json()).toMatchObject({
+      kind: "media",
+      path: "img/quay.png",
+      src: media("img/quay.png"),
+    });
+    const image = await h.GET(OWNER, media("img/quay.png"));
+    expect(image.headers.get("content-type")).toBe("image/png");
+    expect(image.headers.get("content-security-policy")).toBe("sandbox; default-src 'none'");
+    expect(image.headers.get("cache-control")).toContain("no-store");
+    expect(await image.text()).toBe("saved img/quay.png");
+    await h.GET(EDITOR, "/api/me");
+    await grant(h, id, { email: EDITOR, role: "viewer" });
+    expect((await h.GET(EDITOR, media("img/quay.png"))).status).toBe(404);
+    for (const path of ["img/mark.svg", "index.html", "run.js"]) {
+      expect((await h.GET(OWNER, info(path))).status, path).toBe(404);
+      expect((await h.GET(OWNER, media(path))).status, path).toBe(404);
+    }
+  });
+
   it("F1/F4/F6/F7: two editors collaborate with conflict protection, then ownership transfers and the former owner is demoted and removed", async () => {
     client = await makeTestDb(dialect);
     await seedAcme(client);

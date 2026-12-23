@@ -51,7 +51,7 @@ export function useModalLayer({
       if (event.key !== "Tab") return;
       const focusables = Array.from(
         panel.querySelectorAll<HTMLElement>(
-          'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),video[controls],audio[controls],summary,[tabindex]:not([tabindex="-1"])',
+          'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),video[controls],audio[controls],summary,[contenteditable="true"],[tabindex]:not([tabindex="-1"])',
         ),
       ).filter((element) => {
         if (element.matches(":disabled") || element.closest("[hidden],[inert]")) return false;

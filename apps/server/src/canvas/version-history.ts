@@ -83,6 +83,10 @@ function previewKind(file: { size: number; mime: string }): "text" | "oversize" 
     return "binary";
   return file.size > 128 * 1024 ? "oversize" : "text";
 }
+/** Files a browser can show from their bytes alone. SVG is text, and can hold scripts. */
+function isStreamable(contentType: string) {
+  return /^(?:video|audio|image)\//.test(contentType) && !contentType.startsWith("image/svg");
+}
 export function versionHistoryService(deps: VersionHistoryDeps) {
   async function snapshot(canvasId: string, number: number, versionId: string) {
     if (!Number.isSafeInteger(number) || number < 1 || !versionId)
@@ -106,7 +110,7 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
         mimeFor(selected).contentType.startsWith("text/html")
       )
         return { kind: "site" as const, versionId, path: selected, file };
-      if (!selected || !file || !/^(?:video|audio)\//.test(mimeFor(selected).contentType))
+      if (!selected || !file || !isStreamable(mimeFor(selected).contentType))
         throw new VersionHistoryError("VERSION_NOT_FOUND", "This preview is unavailable.");
       return { kind: "media" as const, versionId, path: selected, file };
     },

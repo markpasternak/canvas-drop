@@ -186,8 +186,9 @@ The **Editor** tab works on a mutable draft with autosave. **Publish** (⌘↵ o
 Ctrl+Enter) snapshots it into a new version and points the canvas URL at it.
 Two people editing the same file cannot silently overwrite each other; a stale
 save shows a conflict banner instead. The **Versions** tab lists every kept
-version: **Make current** re-points the live URL at it (in either direction),
-**Restore** copies one back into the draft, **Download ZIP** exports it.
+version: **Preview** opens it with its files, where you can restore a single one,
+and **Make current** re-points the live URL at it (in either direction). Its menu
+restores all files to the draft or downloads a ZIP.
 
 The **Share** tab sets who can open the canvas, in two parts. **Give someone access** names people (by email) and teams, each as a **viewer** or an **editor**; that
 list always applies, and a brand-new email becomes live only after that person's first

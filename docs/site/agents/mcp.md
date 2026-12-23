@@ -55,9 +55,10 @@ Open **Versions** to compare two published releases. Select a path to see both h
 To preview retained files, pass `preview: true` to `inspect_version` with the canvas
 `id`, version number as `version` and that row's immutable `id` as `versionId`
 from `list_versions`. Omit `path` for the site or standalone recording.
-Include `path` to select a recording within a project.
+Include `path` to select a recording or image within a project. For another page
+of a site, append its path to the site's `streamUrl`.
 Open `dashboardUrl` as a signed-in owner or editor. Site previews start with
-scripts off and use saved files only. For recordings, clients can request
+scripts off and use saved files only. For recordings and images, clients can request
 a byte range from `streamUrl` with the OAuth bearer header. Never put a token
 in the URL. Each seek checks access and the exact version again.
 

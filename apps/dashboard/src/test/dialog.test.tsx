@@ -57,6 +57,20 @@ describe("Dialog keyboard focus", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
   });
 
+  it("reaches a source editor, which has no tab index of its own", async () => {
+    render(
+      <Dialog open onClose={vi.fn()} title="Source">
+        <button type="button">Restore</button>
+        <div contentEditable="true" suppressContentEditableWarning />
+      </Dialog>,
+    );
+    screen.getByRole("button", { name: "Restore" }).focus();
+    // Not wrapped to the first control: the browser moves on to the editor.
+    expect(
+      fireEvent.keyDown(document.activeElement as Element, { key: "Tab", cancelable: true }),
+    ).toBe(true);
+  });
+
   it("contains Tab while its controls are disabled during submission", () => {
     render(
       <Dialog open onClose={vi.fn()} title="Publishing">

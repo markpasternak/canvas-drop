@@ -617,6 +617,28 @@ async function historicalSite(browser) {
     await frame.getByText("First run", { exact: true }).waitFor();
     await button("Stop scripts").click();
     await frame.getByText("First cut", { exact: true }).waitFor();
+    // Files sit beside the site. A page opens as source or on its own in the site.
+    const view = page.getByRole("dialog", { name: "Version 1", exact: true });
+    await view.getByRole("button", { name: /^theme\.css/ }).click();
+    await view.getByText("rgb(31, 57, 91)").waitFor();
+    await page.locator("iframe").waitFor({ state: "detached" });
+    await button("Restore this file to draft").focus();
+    await page.keyboard.press("Tab");
+    assert.ok(await view.locator(".cm-content").evaluate((n) => n === document.activeElement));
+    await view
+      .getByRole("list")
+      .getByRole("button", { name: /^index\.html/ })
+      .first()
+      .click();
+    await view.getByRole("button", { name: "Page", exact: true }).click();
+    await frame.getByText("First credits").waitFor();
+    await view.getByRole("button", { name: "Whole site" }).click();
+    await frame.getByText("First cut", { exact: true }).waitFor();
+    // The dialog cannot see inside the frame. Tab must still reach its links.
+    await button("Refresh preview").focus();
+    const inside = () => frame.locator("a:focus, video:focus").count();
+    for (let i = 0; i < 6 && !(await inside()); i++) await page.keyboard.press("Tab");
+    assert.equal(await inside(), 1, "Tab should reach the saved site");
     await button("Close preview").click();
     await page.locator("iframe").waitFor({ state: "detached" });
     // Browsers cap history.length at 50. Close must work once it stops growing.
