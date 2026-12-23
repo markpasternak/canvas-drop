@@ -52,6 +52,8 @@ export interface AppVariables {
   sessionUser?: User;
   /** Present only after authenticating the primary session cookie. */
   activeSessionId?: string;
+  /** Authenticated by a signed preview cookie, which is valid for one version only. */
+  previewSession?: boolean;
   /** The caller's org membership (plan 002 U3), resolved server-side by the gateway
    *  from the user's verified email domain. Carried so `requestPrincipal` can build a
    *  member principal synchronously; ∅ for a member in no org. Never client-asserted. */

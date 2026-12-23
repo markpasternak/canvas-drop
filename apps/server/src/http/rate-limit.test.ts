@@ -162,6 +162,29 @@ describe("rate limiting (middleware + out-of-band)", () => {
     expect(((await res.json()) as { error: string }).error).toBe("rate_limited");
   });
 
+  it("preview files never use up the dashboard budget, and only previews get the larger one", async () => {
+    client = await makeTestDb("sqlite");
+    const a = app(client, lowLimitConfig({ CANVAS_DROP_RATELIMIT_PREVIEW_PER_MIN: "7" }));
+    const { id } = await seedCanvas(client);
+    const read = async (path: string, method = "GET") =>
+      (await a.request(`/api/canvases/${id}${path}`, { method, headers: host })).status;
+    for (const path of [
+      "/preview",
+      "/preview/a.js",
+      `/preview-${"a".repeat(32)}/a.js`,
+      "/preview-run/1/a.js",
+      "/versions/1/preview/v1/site/a.js",
+      "/versions/1/preview/v1/media/a.mp4",
+      "/draft/file?path=a.mp4",
+    ])
+      expect(await read(path), path).not.toBe(429);
+    expect(await read("/preview/a.js")).toBe(429);
+    // The dashboard still has both of its requests. Similar paths and writes use them.
+    expect(await read("/versions/1/inspect?preview=1")).not.toBe(429);
+    expect(await read("/preview/keep", "POST")).not.toBe(429);
+    expect(await read("")).toBe(429);
+  });
+
   it("browser management breach → designed 429 HTML with rate-limit headers", async () => {
     client = await makeTestDb("sqlite");
     const a = app(client, lowLimitConfig());

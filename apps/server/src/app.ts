@@ -56,6 +56,7 @@ import { docsRoutes } from "./docs/routes.js";
 import type { Mailer } from "./email/mailer.js";
 import { noopMailer } from "./email/noop.js";
 import { checkHealth } from "./health.js";
+import { apiEmbedGuard } from "./http/api-embed-guard.js";
 import { brandAssetRoutes } from "./http/brand-assets.js";
 import { canvasApiPreflight } from "./http/canvas-api-isolation.js";
 import { canvasHostGuard } from "./http/canvas-host-guard.js";
@@ -688,6 +689,8 @@ export function buildApp(deps: BuildAppDeps): Hono<AppEnv> {
 
   // Served browser SDK (GET /sdk/v1.js) — behind the gateway (§12.0 #1).
   app.route("/", serveSdkRoutes());
+
+  app.use("/api/*", apiEmbedGuard(deps.config));
 
   // Optional stale-session check for a dashboard left open in another tab.
   // A mismatch can only deny an operation. Never use the header as identity.

@@ -276,7 +276,8 @@ URL; a version you are unsure of can be rolled back from **Versions** with **Mak
 current**. Raw draft files opened on their own are sandboxed the same way.
 
 The dashboard serves previews at `/api/canvases/{id}/preview/` and pinned
-runs at `/api/canvases/{id}/preview-run/{revision}/`. Only the owner and editors
+runs at `/api/canvases/{id}/preview-run/{revision}/`. A browser is redirected
+to an address with a session key, which keeps other sites from loading the files. Only the owner and editors
 can open these. Anyone else, admins included, gets 404. The public
 canvas URL never serves draft content.
 

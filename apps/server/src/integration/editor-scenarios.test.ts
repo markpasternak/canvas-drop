@@ -187,12 +187,31 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     }
     for (const who of [OWNER, EDITOR, MATE]) {
       const target = await h.GET(who, info);
-      expect(await target.json()).toMatchObject({ kind: "site", src: root, path: "index.html" });
+      expect(await target.json()).toMatchObject({
+        kind: "site",
+        src: expect.stringMatching(new RegExp(`^${root.slice(0, -1)}-[a-f0-9]{32}/$`)),
+        path: "index.html",
+      });
       const result = await h.GET(who, `${root}?edit=1`);
       expect(await result.text()).toBe("<h1>owner content</h1>");
       expect(result.headers.get("content-security-policy")).toContain("script-src 'none'");
       expect(result.headers.get("cache-control")).toContain("no-store");
     }
+    // Without an app session the key belongs to the account.
+    const embed = async (who: string, path: string) =>
+      (
+        await h.app.request(path, {
+          headers: {
+            "x-test-user": who,
+            "sec-fetch-site": "cross-site",
+            "sec-fetch-dest": "image",
+          },
+        })
+      ).status;
+    const { src } = await jsonOf<{ src: string }>(await h.GET(EDITOR, info));
+    expect(await embed(EDITOR, `${src}index.html`)).toBe(200);
+    expect(await embed(OWNER, `${src}index.html`)).toBe(403);
+    expect(await embed(EDITOR, `${root}index.html`)).toBe(403);
     expect((await h.GET(EDITOR, `${root}no.js`)).status).toBe(404);
     await h.SEND(OWNER, "DELETE", `${base}/allowlist/team:${team.id}`);
     expect((await h.GET(MATE, `${root}index.html`)).status).toBe(404);

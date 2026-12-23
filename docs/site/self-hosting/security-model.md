@@ -473,6 +473,13 @@ canvas from learning anything through that:
   learn from the result whether the visitor can open it. Whole-org and public-link
   canvases don't, so org canvases can still share assets. The dashboard loads covers in
   CORS mode, which the preview route allows for the dashboard's own origin only.
+- The dashboard API (`/api`) refuses scripts, images, frames and fetches from any other
+  origin with `403 {"error":"cross_origin_forbidden"}`, so a canvas can't load a private
+  draft or an earlier version through an editor's browser. Following a link still works.
+  Sandboxed previews carry a key in their URL that is bound to the signed-in session and
+  to one draft or version. Draft keys expire within two days. The key grants no access by
+  itself. In `proxy` mode it is bound
+  to the account. The check relies on Fetch Metadata, which current browsers send.
 - Only the MCP OAuth endpoints and the bearer-only `/mcp` endpoint answer with open
   (`*`) CORS; no cookie-authenticated route does.
 - Known limit: whole-org and public-link canvases don't send that header, so on an

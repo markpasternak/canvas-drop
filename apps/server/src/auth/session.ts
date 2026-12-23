@@ -254,7 +254,9 @@ export function sessionService(
       const st = state(c);
       if (!st.active) {
         const id = await previewSessionId(c, config);
-        return id ? sessions.livePreviewUser(id) : null;
+        const userId = id ? await sessions.livePreviewUser(id) : null;
+        if (userId) c.set("previewSession", true);
+        return userId;
       }
       const session = await sessions.findLiveByToken(st.active);
       if (!session) {

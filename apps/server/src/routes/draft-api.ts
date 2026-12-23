@@ -4,6 +4,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { draftScope, previewKey } from "../auth/preview-session.js";
 import { assetResponse } from "../canvas/asset-response.js";
 import { liveManifest } from "../canvas/manifest.js";
 import { mimeFor } from "../canvas/mime.js";
@@ -316,6 +317,23 @@ export function draftApiRoutes(deps: DraftApiDeps) {
   const servePreview = async (c: Context<AppEnv>): Promise<Response> => {
     const cv = await managedCanvas(c);
     if (!cv) return c.json({ error: "not_found" }, 404);
+    const view = c.req.param("view");
+    // Give a sandboxed document a keyed address, so its relative requests pass
+    // apiEmbedGuard. Only a page load is redirected. A script or image never learns it.
+    // A shared or expired address moves to the visitor's own key.
+    if (["document", "iframe"].includes(c.req.header("sec-fetch-dest") ?? "")) {
+      const key = previewKey(c, deps.config, draftScope(cv.id));
+      const url = new URL(c.req.url);
+      const base = `/api/canvases/${cv.id}/`;
+      const rest = url.pathname.slice(base.length);
+      if (key && url.pathname.startsWith(base)) {
+        const keyed = rest.replace(/^(preview-run|preview)(?:-[a-f0-9]{32})?(?=\/|$)/, `$1-${key}`);
+        if (keyed !== rest) {
+          c.header("Cache-Control", "no-store");
+          return c.redirect(`${base}${keyed}${rest === "preview" ? "/" : ""}${url.search}`);
+        }
+      }
+    }
     try {
       const draft = await deps.drafts.getOrCreate(cv);
       const stamp = c.req.param("revision");
@@ -333,7 +351,7 @@ export function draftApiRoutes(deps: DraftApiDeps) {
           },
         );
       }
-      const prefix = `/api/canvases/${cv.id}/${stamp === undefined ? "preview" : `preview-run/${stamp}`}`;
+      const prefix = `/api/canvases/${cv.id}/${stamp === undefined ? (view ?? "preview") : `${view ?? "preview-run"}/${stamp}`}`;
       return (
         (await sitePreviewResponse(c.req, deps, cv, draft.manifest as Manifest, prefix, {
           kind: "draft",
@@ -350,6 +368,8 @@ export function draftApiRoutes(deps: DraftApiDeps) {
   // Pin relative asset requests as well as the initial document. A query
   // parameter on the top-level page would be lost on the first script load.
   app.get("/:id/preview-run/:revision/*", servePreview);
+  app.get("/:id/:view{preview-run-[a-f0-9]{32}}/:revision/*", servePreview);
+  app.get("/:id/:view{preview-[a-f0-9]{32}}/*", servePreview);
   app.get("/:id/preview", servePreview);
   app.get("/:id/preview/*", servePreview);
 

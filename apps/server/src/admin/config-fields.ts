@@ -727,6 +727,16 @@ export const CONFIG_FIELDS: readonly ConfigField[] = [
     fromConfig: (c) => c.rateLimit.managementPerMin,
   },
   {
+    key: "ratelimit.previewPerMin",
+    env: "CANVAS_DROP_RATELIMIT_PREVIEW_PER_MIN",
+    group: "Limits",
+    label: "Rate: preview files / min",
+    type: "number",
+    secret: false,
+    editable: false,
+    fromConfig: (c) => c.rateLimit.previewPerMin,
+  },
+  {
     key: "ratelimit.loginPerMin",
     env: "CANVAS_DROP_RATELIMIT_LOGIN_PER_MIN",
     group: "Limits",
