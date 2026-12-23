@@ -110,14 +110,14 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
         "VERSION_NOT_FOUND",
         "The saved draft changed or is unavailable.",
       );
-    return { versionId: "draft-" + row.updatedAt, manifest: row.manifest as Manifest };
+    return { number: 0, versionId: "draft-" + row.updatedAt, manifest: row.manifest as Manifest };
   }
   async function side(canvasId: string, ref: string) {
     if (ref === "draft" || ref.startsWith("draft-")) return draftSnapshot(canvasId, ref);
     const v = await deps.versions.findById(ref);
     if (!v || v.canvasId !== canvasId || v.status !== "ready" || !v.manifest)
       throw new VersionHistoryError("VERSION_NOT_FOUND", "This version is no longer available.");
-    return { versionId: ref, manifest: v.manifest as Manifest };
+    return { number: v.number, versionId: ref, manifest: v.manifest as Manifest };
   }
   function list(manifest: Manifest) {
     return Object.entries(manifest)
@@ -309,9 +309,16 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
         before !== undefined && after !== undefined ? changedLines(before, after) : undefined;
       const lines =
         raw?.filter((line) => (line.symbol === "+" ? !!selected.after : !!selected.before)) ?? raw;
+      const recording = (v: typeof a, file?: typeof selected.before) =>
+        file && /^(audio|video)\//.test(mimeFor(file.path).contentType)
+          ? { number: v.number, versionId: v.versionId, path: file.path }
+          : undefined;
+      const left = recording(a, selected.before),
+        right = recording(b, selected.after);
       return {
         ...refs,
         selected,
+        recordings: left || right ? { before: left, after: right } : undefined,
         structured:
           before !== undefined && after !== undefined && selected.before && selected.after
             ? structuredReview(path, before, after, rowKey)

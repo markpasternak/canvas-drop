@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type HistoryFile, type RootEntry, type VersionInfo } from "../lib/api.js";
 import { binaryView, textView } from "../lib/asset-preview.js";
-import { isImage } from "../lib/file-kind.js";
+import { isImage, mediaKind } from "../lib/file-kind.js";
 import { formatBytes } from "../lib/format.js";
 import { compareHistory } from "../lib/history-diff.js";
 import { useMediaQuery } from "../lib/use-media-query.js";
@@ -16,6 +16,7 @@ import { RestoreFile } from "./RestoreFile.js";
 import { SearchInput } from "./SearchInput.js";
 import { Contents, useSource } from "./VersionFile.js";
 
+const RecordingCompare = lazy(() => import("./RecordingCompare.js"));
 const DocumentCompare = lazy(() => import("./DocumentCompare.js"));
 const BinaryCompare = lazy(() => import("./BinaryCompare.js"));
 const PageCompare = lazy(() => import("./PageCompare.js"));
@@ -358,7 +359,7 @@ export function CompareWorkspace({
                     {...{ id, left, right, files, choose }}
                   />
                 </Suspense>
-              ) : selected ? (
+              ) : selected && (wide || !list) ? (
                 <CompareFile
                   rowKey={rowKey}
                   onKey={(key) => change(left.versionId, right.versionId, path, key)}
@@ -448,7 +449,11 @@ function CompareFile({
           <p role="status">Reading both files…</p>
         ) : (
           <>
-            {before && after && isImage(before) && isImage(after) ? (
+            {before && after && mediaKind(path) && mediaKind(path) === mediaKind(before.path) ? (
+              <Suspense fallback={<p>Loading players…</p>}>
+                <RecordingCompare {...{ id, left, right, selected, canRestore }} />
+              </Suspense>
+            ) : before && after && isImage(before) && isImage(after) ? (
               <Suspense fallback={<p>Loading images…</p>}>
                 <ImageCompare {...{ id, left, right, selected, canRestore }} />
               </Suspense>

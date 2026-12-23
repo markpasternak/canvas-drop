@@ -14,3 +14,5 @@ Keep the dashboard query keys distinct where version preview reads an array and 
 Match a move only when the removed and added sets each have a single entry for that hash. Use the resulting path in the tree. Opening the original name and swapping sides must still select that pair.
 
 Keep document bytes separate from inline media. Verify the selected kind on the content request, serve PDF, font and ZIP as private attachments and read the capped response with the current workspace headers. Prefix the row key in comparison links so the router preserves numeric headings and the empty positional key as strings.
+
+Use the longer remaining recording as the timeline clock after applying an offset. Stop both players when leaving the comparison and invalidate pending play callbacks. Monitor time while the play promises are still pending so one buffering track cannot silently fall behind. Waveforms use one peak scale across both tracks.

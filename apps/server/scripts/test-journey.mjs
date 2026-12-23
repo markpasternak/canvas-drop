@@ -703,7 +703,63 @@ async function historicalSite(browser) {
     await pair.getByRole("button", { name: /^art\.png / }).click();
     await button("Difference").click();
     await pair.getByText(/1 of 4 pixels differ/).waitFor();
+    await pair.getByRole("button", { name: /^film\.mp4 / }).click();
+    const slider = pair.getByLabel("Seek both recordings");
+    await slider.waitFor();
+    const players = pair.locator("video");
+    assert.deepEqual(
+      await players.evaluateAll((vs) => vs.map((v) => [v.paused, v.muted, v.videoWidth])),
+      [
+        [true, false, 160],
+        [true, true, 2000],
+      ],
+    );
+    await slider.fill("1");
+    await button("Swipe").click();
+    await pair.getByText("Timing and frame rate", { exact: true }).click();
+    await pair.getByLabel("Frame step rate").selectOption("5");
+    await button("Next frame").click();
+    assert.equal(await slider.inputValue(), "1.2");
+    await pair.getByLabel("B offset (ms)").fill("250");
+    await pair.getByLabel("B offset (ms)").press("Enter");
+    await pair.getByRole("button", { name: "Listen B" }).click();
+    await button("Play both").click();
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("video")].filter((v) => !v.paused && v.currentTime > 1.3)
+          .length === 2,
+    );
+    await button("Pause both").click();
+    const values = await players.evaluateAll((vs) =>
+      vs.map((v) => ({ time: v.currentTime, muted: v.muted, paused: v.paused })),
+    );
+    assert.ok(values.every((v) => v.paused));
+    assert.deepEqual(
+      values.map((v) => v.muted),
+      [true, false],
+    );
+    assert.ok(Math.abs(values[1].time - values[0].time - 0.25) < 0.02);
+    await button("Listen A").click();
+    await slider.fill("4");
+    await pair.getByText(/Only B continues/).waitFor();
+    assert.deepEqual(await players.evaluateAll((vs) => vs.map((v) => v.muted)), [true, false]);
+    await slider.fill("1");
+    assert.deepEqual(await players.evaluateAll((vs) => vs.map((v) => v.muted)), [false, true]);
+    await button("Mute").click();
+    await slider.fill("4");
+    assert.deepEqual(await players.evaluateAll((vs) => vs.map((v) => v.muted)), [true, true]);
+    assert.deepEqual(await players.evaluateAll((vs) => vs.map((v) => v.currentTime)), [3, 4.25]);
+    await button("Play both").click();
+    await page.waitForFunction(() => document.querySelectorAll("video")[1]?.currentTime > 4.35);
+    await button("Play separately").click();
+    await pair.locator("video[controls]").first().waitFor();
+    await button("Link recordings").click();
+    await slider.waitFor();
     await pair.getByLabel("To version").selectOption("draft");
+    await players.first().waitFor({ state: "detached" });
+    console.log(
+      "Matched playback, swipe, frame step, offset, A/B listening and the longer tail passed",
+    );
     await button("Whole site").click();
     await saved("Saved draft").getByText("Third cut", { exact: true }).waitFor();
     await button("Close").click();

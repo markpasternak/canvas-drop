@@ -192,6 +192,9 @@ export async function filePreviewChecks(page, { server, dashboard: site }) {
     "Image gallery, isolated SVG, published comparison, references and GIF controls passed",
   );
   const { versionId } = await publish.json();
+  const quiet = tone();
+  for (let i = 44; i < quiet.length; i++) quiet[i] = Math.round(128 + (quiet[i] - 128) * 0.3);
+  await put("tone.wav", quiet);
   await put("brief.pdf", documentData("0 1 0"));
   await put("samples.zip", Buffer.from(zipSync({ "samples/file.txt": Buffer.from("other file") })));
   await put("readme.md", "# Briefing\n\n<script>window.exposed=true</script>");
@@ -225,6 +228,23 @@ export async function filePreviewChecks(page, { server, dashboard: site }) {
   await page.waitForURL(/rowKey=key-/);
   await page.reload();
   assert.equal(await pair.getByLabel("Match rows by").inputValue(), "");
+  await pick("tone.wav");
+  await button("Show waveforms").click();
+  await pair.getByLabel(/Seek waveform A/).fill("0.4");
+  assert.equal(await pair.getByLabel(/Seek waveform B/).inputValue(), "0.4");
+  await button("Listen B").click();
+  await button("Play both").click();
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("audio")].filter((el) => !el.paused && el.currentTime > 0.42)
+        .length === 2,
+  );
+  await button("Pause both").click();
+  assert.deepEqual(await pair.locator("audio").evaluateAll((els) => els.map((el) => el.muted)), [
+    true,
+    false,
+  ]);
+  console.log("Saved audio, shared waveform seek and A/B listening passed");
   await pick("graphic.svg");
   await pair.getByRole("img", { name: "SVG in Saved draft" }).waitFor();
   await button("Source").click();

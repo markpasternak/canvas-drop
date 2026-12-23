@@ -54,7 +54,7 @@ import {
   VersionHistoryError,
   type VersionHistoryService,
 } from "../canvas/version-history.js";
-import { previewInfo } from "../canvas/version-preview.js";
+import { previewAsset, previewInfo } from "../canvas/version-preview.js";
 import type { ConnectionService } from "../connections/service.js";
 import type { AiUsageRepository } from "../db/repositories/ai-usage.js";
 import {
@@ -633,7 +633,18 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
       url.searchParams.set("to", data.to);
       if (path) url.searchParams.set("path", path);
       if (path && rowKey !== undefined) url.searchParams.set("rowKey", "key-" + rowKey);
-      return ok({ ...data, dashboardUrl: url.href });
+      const stream = (v?: { number: number; versionId: string; path: string }) =>
+        v
+          ? new URL(
+              "/mcp" + previewAsset(gate.canvas.id, v.number, v.versionId, "media", v.path),
+              deps.config.baseUrl,
+            ).href
+          : undefined;
+      const recordings =
+        "recordings" in data && data.recordings
+          ? { before: stream(data.recordings.before), after: stream(data.recordings.after) }
+          : undefined;
+      return ok({ ...data, recordings, dashboardUrl: url.href });
     } catch (error) {
       if (error instanceof VersionHistoryError) return fail(error.message);
       throw error;
