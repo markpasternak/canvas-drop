@@ -169,8 +169,9 @@ describe("landing page — rendered content", () => {
     expect(html).toContain('aria-label="Choose walkthrough topic"');
     expect(html).toContain('<option value="0">Your workspace</option>');
     expect(html).toContain('<option value="1">Edit &amp; publish</option>');
-    expect(html).toContain('<option value="2">Images &amp; files</option>');
-    expect(html).toContain('<option value="3">Video &amp; audio</option>');
+    expect(html).toContain('<option value="2">Compare versions</option>');
+    expect(html).toContain('<option value="3">Images &amp; files</option>');
+    expect(html).toContain('<option value="4">Video &amp; audio</option>');
     expect(html).toContain("Preview an MP4 or audio file");
     expect(html).toContain('href="/docs/self-hosting/install">Self-host guide');
   });
@@ -181,25 +182,25 @@ describe("landing page — rendered content", () => {
       html.indexOf('<div class="carousel"'),
       html.indexOf('id="how-it-works"'),
     );
-    expect(tour.match(/aria-roledescription="slide"/g)).toHaveLength(13);
-    expect(tour.match(/View full-size screenshot/g)).toHaveLength(13);
+    expect(tour.match(/aria-roledescription="slide"/g)).toHaveLength(14);
+    expect(tour.match(/View full-size screenshot/g)).toHaveLength(14);
     const images = Array.from(
       tour.matchAll(/<img src="(\/docs\/assets\/[\w-]+\.webp\?v=[a-f0-9]{8})"/g),
       (match) => match[1],
     );
-    expect(new Set(images).size).toBe(13);
+    expect(new Set(images).size).toBe(14);
     expect(
       tour.match(
         /srcset="[^"]+-880\.webp\?v=[a-f0-9]{8} 880w, [^"]+-1440\.webp\?v=[a-f0-9]{8} 1440w, [^"]+ 2560w"/g,
       ),
-    ).toHaveLength(13);
-    expect(tour.match(/sizes="\(max-width: 760px\) 90vw/g)).toHaveLength(13);
+    ).toHaveLength(14);
+    expect(tour.match(/sizes="\(max-width: 760px\) 90vw/g)).toHaveLength(14);
     for (const src of images) expect(tour).toContain(`href="${src}"`);
     expect(tour).toContain("data-embla-controls hidden");
     expect(tour).not.toContain('aria-hidden="true" role="group"');
     expect(tour).not.toContain(" inert");
     expect(tour.match(/loading="eager"/g)).toHaveLength(1);
-    expect(tour.match(/loading="lazy"/g)).toHaveLength(12);
+    expect(tour.match(/loading="lazy"/g)).toHaveLength(13);
     expect(tour).toContain('fetchpriority="high"');
     expect(tour).toContain('tabindex="0" role="region" aria-label="Product screens"');
     expect(tour).toContain('aria-describedby="tour-instructions"');
@@ -215,6 +216,7 @@ describe("landing page — rendered content", () => {
       "landing-gallery",
       "landing-dashboard",
       "tour-editor",
+      "tour-compare",
       "tour-images",
       "tour-media",
       "tour-sharing",
@@ -228,6 +230,7 @@ describe("landing page — rendered content", () => {
     expect(html).toContain('href="/docs/authoring/create-and-publish#upload-a-recording"');
     expect(html).toContain('href="/docs/agents/mcp"');
     expect(html).toContain('href="/docs/authoring/editor#versions"');
+    expect(html).toContain('href="/docs/authoring/editor#compare-versions"');
     expect(html).toContain('href="/docs/sdk/overview"');
     expect(html).toContain("Restricted by default");
   });

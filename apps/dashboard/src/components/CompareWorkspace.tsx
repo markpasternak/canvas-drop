@@ -314,12 +314,14 @@ export function CompareWorkspace({
                   Whole site
                 </Button>
               )}
-              <SearchInput
-                aria-label="Find a changed file"
-                placeholder="Find a file"
-                value={find}
-                onChange={setFind}
-              />
+              <div className="shrink-0">
+                <SearchInput
+                  aria-label="Find a changed file"
+                  placeholder="Find a file"
+                  value={find}
+                  onChange={setFind}
+                />
+              </div>
               {!!counts("unchanged") && (
                 <label className="inline-flex items-center gap-2 text-xs text-muted">
                   <input

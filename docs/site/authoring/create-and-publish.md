@@ -229,6 +229,6 @@ Every publish creates a new immutable version and the canvas always serves its *
 - **Restore all files to draft**: replace the editor draft with its files, after a confirmation.
 - **Delete version**: permanently remove a historical version. The current version cannot be deleted.
 
-Because files are content-addressed, only changed files cost storage and republishing identical files is cheap. The last 10 versions are kept; older ones are pruned on publish.
+[Compare versions](/docs/authoring/editor#compare-versions) to review two releases or a saved draft. [Unchanged files share storage](/docs/authoring/editor#how-version-storage-works) within each canvas. The last 10 versions are kept; older ones are pruned on publish.
 
 To take a canvas offline without deleting it, use **Settings** → Lifecycle → **Unpublish** (or `POST .../unpublish` with the key). The canvas returns to draft state, the URL stops serving, sharing and gallery listing are cleared, and live realtime connections are dropped; publish again to bring it back.

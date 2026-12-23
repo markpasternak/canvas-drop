@@ -153,7 +153,7 @@ async function landingStory(browser, run) {
       assert.ok(await example.isVisible());
       assert.equal(await example.locator(".roadmap-track span").count(), 5);
       assert.equal(await example.locator("a,button,input,[tabindex]").count(), 0);
-      assert.equal(await page.locator(".tour .slide").count(), 13);
+      assert.equal(await page.locator(".tour .slide").count(), 14);
       assert.equal(await page.locator("[data-embla-controls]").isVisible(), script);
       assert.ok(await guide.isVisible());
       for (const skin of ["canvas", "editorial", "studio", "workshop", "index"]) {

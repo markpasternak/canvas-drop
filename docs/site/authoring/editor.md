@@ -327,7 +327,16 @@ changes the draft or the live link.
   images and a player for audio and video. For an HTML page, switch between **Page** and **Source**. Text is
   limited to 128 KiB per file. For other types, download the ZIP. Even if a newer cut
   has the same filename, playback stays on the selected version.
-- **Compare** opens two saved versions. Pick **Saved draft** on either side to
+
+### Compare versions
+
+Open **Versions → Compare** and choose a version on each side. In this example,
+the launch moved from May 14 to May 21. **Whole site** shows both pages at the
+same width. Select `index.html` to see which lines changed.
+
+![Two versions of a launch roadmap side by side, with the release date and timeline updated in v2](/docs/assets/tour-compare.webp)
+
+- Pick **Saved draft** on either side to
   review unpublished work. **Review and publish** links to the same comparison.
   A saved draft must already exist. If someone edits it, choose **Check latest draft**
   to compare again. The address identifies the selected revisions and file.
@@ -372,7 +381,8 @@ changes the draft or the live link.
 - **Show waveforms** reads both audio files on request and scales the peaks
   together. Each file must be at most 12 MiB and 10 minutes long. Drag over
   either waveform to seek both recordings.
-- **Restore this file to draft** copies the chosen file to its original path.
+- Choose **Restore v1 file to draft** to copy a file from v1 to its original path.
+  The button names the source version. In Preview, choose **Restore this file to draft**.
   Review the incoming file and, for small editable text, the changes to the saved draft.
   Confirm the replacement. If someone edited it or the source release
   disappeared, check the latest draft and versions before trying again.
@@ -402,9 +412,22 @@ The menu at the end of each row has the rest:
 
 Restore changes only the draft; Make current changes only what visitors see.
 
-Storage is content-addressed: each file is stored once per canvas by content hash, so
-a version that changes one file writes one new blob, and blobs no version or the
-draft references are swept after publishes and deletions.
+### How version storage works
+
+Each version lists its files by path, size and content hash. Within one canvas,
+identical files share one stored copy, even if you rename them. **Compare** checks
+those lists and reads file contents for previews. Opening a comparison creates
+no new version, draft or stored copy of either site.
+
+Suppose ten versions use the same 20 MB video. Each version includes 20 MB in
+its displayed size, but the video takes up **20 MB in total**. Changing the page
+title adds only the new HTML and version metadata. Replacing the video with a
+different 18 MB cut brings the two videos to **38 MB** while both are in use.
+Canvas Drop stores each distinct file in full.
+
+[Delete selected](#delete-several-versions) estimates what you could free.
+Deleting one version saves no video space if another version, the draft or an
+active staged upload still uses that video.
 
 ## The draft over HTTP
 

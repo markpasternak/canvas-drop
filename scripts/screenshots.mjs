@@ -7,7 +7,10 @@
 // which screens map to which asset names — both capture in LIGHT theme):
 //
 //   pnpm docs:screenshots       # docs shots: org-agnostic EMPTY screens
-//   pnpm landing:screenshots    # landing shots: populated product tour
+//   pnpm landing:screenshots    # after pnpm build, capture comparison and populated product tour
+// The comparison runs in a disposable server, separate from the seeded dashboard.
+// To refresh only that frame after building, run:
+//   pnpm landing:compare && pnpm landing:images && pnpm landing:gif
 //
 // The landing shots are the light, populated product imagery the marketing page
 // (apps/server/src/http/landing-page.ts) embeds — hero + the product-tour

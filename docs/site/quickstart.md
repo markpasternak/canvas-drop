@@ -186,7 +186,8 @@ The **Editor** tab works on a mutable draft with autosave. **Publish** (⌘↵ o
 Ctrl+Enter) snapshots it into a new version and points the canvas URL at it.
 Two people editing the same file cannot silently overwrite each other; a stale
 save shows a conflict banner instead. The **Versions** tab lists every kept
-version: **Preview** opens it with its files, where you can restore a single one,
+version. [Compare](/docs/authoring/editor#compare-versions) shows two versions or a saved draft side by side.
+**Preview** opens a version with its files, where you can restore a single one,
 and **Make current** re-points the live URL at it (in either direction). Its menu
 restores all files to the draft or downloads a ZIP.
 
