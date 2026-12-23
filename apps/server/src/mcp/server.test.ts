@@ -1215,7 +1215,10 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
     const cv = payload(await mcp.callTool({ name: "create_canvas", arguments: {} }));
     await mcp.callTool({
       name: "deploy_canvas",
-      arguments: { id: cv.id, zipBase64: zip({ "film #1.mp4": "film data" }) },
+      arguments: {
+        id: cv.id,
+        zipBase64: zip({ "film #1.mp4": "film data", "stats.csv": "id,score\n1,2" }),
+      },
     });
     await mcp.callTool({
       name: "deploy_canvas",
@@ -1225,6 +1228,8 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
           "index.html": "home",
           "img/quay.png": "pixels",
           "img/mark.svg": "<svg/>",
+          "stats.csv": "id,score\n1,3",
+          "book.pdf": "document",
         }),
       },
     });
@@ -1249,6 +1254,15 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
         name: "inspect_version",
         arguments: { id: cv.id, version: 2, versionId: second.id, preview: true, path },
       });
+    expect(payload(await diff(first.id, second.id, "stats.csv")).structured).toMatchObject({
+      rowKey: "id",
+      updated: 1,
+      changes: [{ path: "1 · score", before: "2", after: "3" }],
+    });
+    expect(payload(await file("book.pdf"))).toMatchObject({
+      kind: "document",
+      streamUrl: expect.stringContaining("/document/book.pdf"),
+    });
     expect(payload(await file("img/quay.png"))).toEqual({
       kind: "media",
       path: "img/quay.png",
@@ -1260,14 +1274,14 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
     const inspect = (id: string) =>
       mcp.callTool({
         name: "inspect_version",
-        arguments: { id: cv.id, version: 1, versionId: id, preview: true },
+        arguments: { id: cv.id, version: 1, versionId: id, preview: true, path: "film #1.mp4" },
       });
     expect(isError(await inspect("stale"))).toBe(true);
     expect(payload(await inspect(versionId))).toEqual({
       kind: "media",
       path: "film #1.mp4",
       versionId,
-      dashboardUrl: `http://localhost:3000/canvases/${cv.id}/versions?preview=1&versionId=${versionId}`,
+      dashboardUrl: `http://localhost:3000/canvases/${cv.id}/versions?preview=1&versionId=${versionId}&path=film+%231.mp4`,
       streamUrl: `http://localhost:3000/mcp/canvases/${cv.id}/versions/1/preview/${versionId}/media/film%20%231.mp4`,
     });
   });

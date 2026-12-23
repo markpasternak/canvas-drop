@@ -62,11 +62,11 @@ export default function Versions() {
       resetScroll: false,
     });
   }
-  function compare(from: string, to: string, path?: string) {
+  function compare(from: string, to: string, path?: string, rowKey?: string) {
     void navigate({
       to: "/canvases/$id/versions",
       params: { id },
-      search: { from, to, path },
+      search: { from, to, path, rowKey: rowKey !== undefined ? "key-" + rowKey : undefined },
       replace: !!(search.from || search.preview),
       resetScroll: false,
     });
@@ -279,6 +279,7 @@ export default function Versions() {
         <CompareWorkspace
           id={id}
           versions={all}
+          rowKey={search.rowKey?.slice(4)}
           from={search.from}
           to={search.to}
           path={search.path}

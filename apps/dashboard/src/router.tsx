@@ -294,11 +294,20 @@ const versionsRoute = createRoute({
     versionId?: string;
     path?: string;
     as?: "page";
+    rowKey?: string;
     from?: string;
     to?: string;
   } =>
     typeof q.from === "string" && q.from && typeof q.to === "string" && q.to
-      ? { from: q.from, to: q.to, path: typeof q.path === "string" ? q.path : undefined }
+      ? {
+          from: q.from,
+          to: q.to,
+          rowKey:
+            typeof q.rowKey === "string" && q.rowKey.startsWith("key-") && q.rowKey.length <= 2052
+              ? q.rowKey
+              : undefined,
+          path: typeof q.path === "string" ? q.path : undefined,
+        }
       : typeof q.preview === "number" &&
           Number.isSafeInteger(q.preview) &&
           q.preview > 0 &&

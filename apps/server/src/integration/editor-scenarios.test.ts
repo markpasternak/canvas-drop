@@ -338,7 +338,15 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
       await h.SEND(OWNER, "POST", "/api/canvases", { title: "Photos" }),
     );
     const base = `/api/canvases/${id}`;
-    for (const path of ["index.html", "img/quay.png", "img/mark.svg", "run.js"]) {
+    for (const path of [
+      "index.html",
+      "img/quay.png",
+      "img/mark.svg",
+      "run.js",
+      "book.pdf",
+      "item.zip",
+      "type.woff2",
+    ]) {
       const saved = await h.app.request(`${base}/draft/file?path=${encodeURIComponent(path)}`, {
         method: "PUT",
         headers: h.headers(OWNER, {
@@ -368,7 +376,22 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     await h.GET(EDITOR, "/api/me");
     await grant(h, id, { email: EDITOR, role: "viewer" });
     expect((await h.GET(EDITOR, media("img/quay.png"))).status).toBe(404);
+    for (const path of ["book.pdf", "item.zip", "type.woff2"]) {
+      const src = media(path).replace("/media/", "/document/");
+      expect(await (await h.GET(OWNER, info(path))).json()).toMatchObject({
+        kind: "document",
+        src,
+      });
+      const doc = await h.GET(OWNER, src);
+      expect(doc.headers.get("content-disposition")).toBe("attachment");
+      expect(doc.headers.get("content-type")).toBe("application/octet-stream");
+      expect(doc.headers.get("cache-control")).toContain("no-store");
+      expect(await doc.text()).toBe("saved " + path);
+      expect((await h.GET(OWNER, media(path))).status).toBe(404);
+      expect((await h.GET(EDITOR, src)).status).toBe(404);
+    }
     for (const path of ["img/mark.svg", "index.html", "run.js"]) {
+      expect((await h.GET(OWNER, media(path).replace("/media/", "/document/"))).status).toBe(404);
       expect((await h.GET(OWNER, info(path))).status, path).toBe(404);
       expect((await h.GET(OWNER, media(path))).status, path).toBe(404);
     }

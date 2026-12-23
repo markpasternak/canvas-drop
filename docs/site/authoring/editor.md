@@ -346,6 +346,20 @@ changes the draft or the live link.
   pages lead to changed files. For two images, zoom and pan together. **Difference**
   highlights changed pixels aligned at the top left, up to 8 megapixels and
   8,192 px per side. Compare animated GIFs visually instead.
+- For CSV and TSV, match rows by a shared unique column or position. The first
+  row supplies column names. A unique ID or first column is picked automatically
+  when available. Tables show up to 200 rows, 48 columns and 2,048 characters
+  per cell. JSON uses object keys and array positions. Check **Source** for
+  formatting, malformed input or incomplete results.
+- Read Markdown with changed blocks highlighted. SVG appears as an image.
+  Neither runs scripts. Use **Source** for exact edits in either format.
+- Page through both PDFs together, zoom, use **Overlay** or **Compare text**.
+  **Find changed pages** checks the first 40 page previews by position. Small
+  edits can escape this check. Scans may have no selectable text.
+- Type a sample once for both fonts. ZIP compares directory entries, sizes,
+  encryption flags and CRC without extracting files. Identical metadata does
+  not prove identical contents. Previews support up to 24 MiB per PDF,
+  4 MiB per font and 32 MiB per ZIP with at most 1,000 unique entry names.
 - **Restore this file to draft** copies the chosen file to its original path.
   Review the incoming file and, for small editable text, the changes to the saved draft.
   Confirm the replacement. If someone edited it or the source release

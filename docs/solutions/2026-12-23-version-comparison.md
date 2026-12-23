@@ -12,3 +12,5 @@ Resolve the draft through the existing row without creating one. Replace the ini
 Keep the dashboard query keys distinct where version preview reads an array and comparison reads a manifest envelope. With a shared key, switching in the middle of a request can return the wrong shape even with zero cache retention.
 
 Match a move only when the removed and added sets each have a single entry for that hash. Use the resulting path in the tree. Opening the original name and swapping sides must still select that pair.
+
+Keep document bytes separate from inline media. Verify the selected kind on the content request, serve PDF, font and ZIP as private attachments and read the capped response with the current workspace headers. Prefix the row key in comparison links so the router preserves numeric headings and the empty positional key as strings.

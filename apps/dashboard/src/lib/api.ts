@@ -949,7 +949,15 @@ function xhrUpload<T>(
 /** Account-bound, hash-pinned bytes. Never attach a workspace header to a
  * remote path or follow a redirect from the session-authenticated endpoint. */
 export async function previewResponse(path: string, signal: AbortSignal) {
-  if (!/^\/api\/canvases\/[a-zA-Z0-9_-]+\/draft\/file\?/.test(path) || workspace?.locked())
+  const allowed =
+    /^\/api\/canvases\/[a-zA-Z0-9_-]+\/(?:draft\/file\?|versions\/\d+\/preview\/(?:[a-f0-9-]{36}|draft-\d+)\/(?:document|media)\/.)/.test(
+      path,
+    );
+  if (
+    !allowed ||
+    new URL(path, "https://preview.invalid").pathname !== path.split(/[?#]/)[0] ||
+    workspace?.locked()
+  )
     throw new ApiError("account_changed", "Session changed", undefined, 409);
   const scope = workspace;
   const response = await fetch(path, {
@@ -1880,10 +1888,12 @@ export const api = {
   ) => {
     const query = new URLSearchParams({ versionId, preview: "1" });
     if (path !== undefined) query.set("path", path);
-    return request<{ versionId: string; kind: "media" | "site"; path: string; src: string }>(
-      `/api/canvases/${id}/versions/${number}/inspect?${query}`,
-      { signal, cache: "no-store" },
-    );
+    return request<{
+      versionId: string;
+      kind: "media" | "site" | "document";
+      path: string;
+      src: string;
+    }>(`/api/canvases/${id}/versions/${number}/inspect?${query}`, { signal, cache: "no-store" });
   },
   versionText: (
     id: string,

@@ -3,10 +3,10 @@ import { binaryView, previewBytes, zipDirectory } from "../lib/asset-preview.js"
 import { formatBytes } from "../lib/format.js";
 import { Button } from "./Button.js";
 
-type Pdf = import("pdfjs-dist").PDFDocumentProxy;
+export type Pdf = import("pdfjs-dist").PDFDocumentProxy;
 type Model = { font: FontFace } | { pdf: Pdf } | { zip: ReturnType<typeof zipDirectory> };
 const MIB = 1024 * 1024;
-export function BinaryAsset({
+export function useBinary({
   src,
   path,
   size,
@@ -22,13 +22,12 @@ export function BinaryAsset({
   const [result, setResult] = useState<Model>();
   const [error, setError] = useState("");
   useEffect(() => {
-    if (!kind || size > limit) return;
+    if (!kind || size > limit || (!src && !local)) return;
     const controller = new AbortController();
     const { signal } = controller;
     let dispose = () => {};
     async function load() {
       const data = local ? await local.arrayBuffer() : await previewBytes(src, limit, signal);
-      if (signal.aborted) return;
       if (signal.aborted) return;
       if (kind === "Archive") setResult({ zip: zipDirectory(data) });
       if (kind === "Font") {
@@ -78,12 +77,13 @@ export function BinaryAsset({
       dispose();
     };
   }, [src, kind, size, limit, local]);
-  if (size > limit)
-    return (
-      <p className="text-sm text-muted">
-        {kind} previews are limited to {formatBytes(limit)}. Download the original below.
-      </p>
-    );
+  return {
+    result,
+    error: size > limit ? kind + " previews are limited to " + formatBytes(limit) + "." : error,
+  };
+}
+export function BinaryAsset(props: Parameters<typeof useBinary>[0]) {
+  const { result, error } = useBinary(props);
   if (error || !result)
     return (
       <p role="status" className="text-sm text-muted">

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type HistoryFile, type RootEntry, type VersionInfo } from "../lib/api.js";
+import { binaryView, textView } from "../lib/asset-preview.js";
 import { isImage } from "../lib/file-kind.js";
 import { formatBytes } from "../lib/format.js";
 import { compareHistory } from "../lib/history-diff.js";
@@ -15,6 +16,8 @@ import { RestoreFile } from "./RestoreFile.js";
 import { SearchInput } from "./SearchInput.js";
 import { Contents, useSource } from "./VersionFile.js";
 
+const DocumentCompare = lazy(() => import("./DocumentCompare.js"));
+const BinaryCompare = lazy(() => import("./BinaryCompare.js"));
 const PageCompare = lazy(() => import("./PageCompare.js"));
 const ImageCompare = lazy(() => import("./ImageCompare.js"));
 const SourceDiff = lazy(() => import("./SourceDiff.js"));
@@ -25,7 +28,8 @@ type Props = {
   from: string;
   to: string;
   path?: string;
-  change: (from: string, to: string, path?: string) => void;
+  rowKey?: string;
+  change: (from: string, to: string, path?: string, rowKey?: string) => void;
   canRestore: boolean;
   onClose: () => void;
 };
@@ -87,6 +91,7 @@ export function CompareWorkspace({
   from,
   to,
   path,
+  rowKey,
   change,
   canRestore,
   onClose,
@@ -122,8 +127,8 @@ export function CompareWorkspace({
   const invalid = from === to || (draft(from) && draft(to));
   useEffect(() => {
     if (!invalid && left && right && (from === "draft" || to === "draft"))
-      change(left.versionId, right.versionId, path);
-  }, [invalid, left, right, from, to, path, change]);
+      change(left.versionId, right.versionId, path, rowKey);
+  }, [invalid, left, right, from, to, path, change, rowKey]);
   function choose(next: string) {
     change(left?.versionId ?? from, right?.versionId ?? to, next);
     setList(false);
@@ -355,6 +360,8 @@ export function CompareWorkspace({
                 </Suspense>
               ) : selected ? (
                 <CompareFile
+                  rowKey={rowKey}
+                  onKey={(key) => change(left.versionId, right.versionId, path, key)}
                   key={JSON.stringify([from, to, path])}
                   {...{ id, left, right, selected, canRestore }}
                 />
@@ -392,7 +399,15 @@ export type CompareProps = {
   selected: Change;
   canRestore: boolean;
 };
-function CompareFile({ id, left, right, selected, canRestore }: CompareProps) {
+function CompareFile({
+  id,
+  left,
+  right,
+  selected,
+  canRestore,
+  rowKey,
+  onKey,
+}: CompareProps & { rowKey?: string; onKey: (key: string) => void }) {
   const { path, before, after, kind, delta } = selected;
   const a = useSource(id, left, before),
     b = useSource(id, right, after);
@@ -436,6 +451,29 @@ function CompareFile({ id, left, right, selected, canRestore }: CompareProps) {
             {before && after && isImage(before) && isImage(after) ? (
               <Suspense fallback={<p>Loading images…</p>}>
                 <ImageCompare {...{ id, left, right, selected, canRestore }} />
+              </Suspense>
+            ) : before &&
+              after &&
+              binaryView(path) &&
+              binaryView(path) === binaryView(before.path) ? (
+              <Suspense fallback={<p>Loading files…</p>}>
+                <BinaryCompare {...{ id, left, right, selected, canRestore }} />
+              </Suspense>
+            ) : text &&
+              before &&
+              after &&
+              textView(path) &&
+              textView(path) === textView(before.path) ? (
+              <Suspense fallback={<p>Loading comparison…</p>}>
+                <DocumentCompare
+                  rowKey={rowKey}
+                  onKey={onKey}
+                  path={path}
+                  before={a.data ?? ""}
+                  after={b.data ?? ""}
+                  left={left.label}
+                  right={right.label}
+                />
               </Suspense>
             ) : text && before && after ? (
               <Suspense fallback={<p>Preparing changes…</p>}>

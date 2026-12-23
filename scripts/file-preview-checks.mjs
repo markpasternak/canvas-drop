@@ -7,7 +7,7 @@ const { zipSync } = dashboard("fflate");
 
 // Small two-page vector PDF. Keep the fixture local so this works with no
 // external fonts or document service.
-function documentData() {
+function documentData(last = "1 0 0") {
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>",
@@ -15,7 +15,7 @@ function documentData() {
       (i) =>
         `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 220 160] /Resources << >> /Contents ${i} 0 R >>`,
     ),
-    ...["0 0 1", "1 0 0"].map((fill) => {
+    ...["0 0 1", last].map((fill) => {
       const body = `${fill} rg 10 10 200 140 re f\n`;
       return `<< /Length ${body.length} >>\nstream\n${body}endstream`;
     }),
@@ -191,6 +191,56 @@ export async function filePreviewChecks(page, { server, dashboard: site }) {
   console.log(
     "Image gallery, isolated SVG, published comparison, references and GIF controls passed",
   );
+  const { versionId } = await publish.json();
+  await put("brief.pdf", documentData("0 1 0"));
+  await put("samples.zip", Buffer.from(zipSync({ "samples/file.txt": Buffer.from("other file") })));
+  await put("readme.md", "# Briefing\n\n<script>window.exposed=true</script>");
+  await put("config.json", '{"sites":["Harbour"]}');
+  await put("cities.csv", "City,Count\nOslo,2\nPortland,45");
+  await page.goto(
+    site + "/canvases/" + id + "/versions?from=" + versionId + "&to=draft&path=brief.pdf",
+  );
+  const pair = page.getByRole("dialog", { name: "Compare versions" });
+  const pick = async (path) =>
+    pair.getByRole("button", { name: new RegExp("^" + path + " ") }).click();
+  await pair.locator('[aria-label="Saved draft page 1"] canvas').waitFor();
+  await button("Find changed pages").click();
+  await pair.getByText(/^1 changed page previews/).waitFor();
+  await button("Page 2").click();
+  await pair.locator('[aria-label="Saved draft page 2"] canvas').waitFor();
+  await button("Overlay").click();
+  await button("Compare text").click();
+  await pair.getByText("No selectable text on these pages.").waitFor();
+  await pick("samples.zip");
+  await pair.getByText("samples/file.txt", { exact: true }).waitFor();
+  await pick("readme.md");
+  await pair.getByRole("heading", { name: "Briefing" }).waitFor();
+  assert.equal(await pair.locator("article script,article img").count(), 0);
+  await pick("config.json");
+  await pair.getByText("$.sites[0]", { exact: true }).waitFor();
+  await pick("cities.csv");
+  assert.equal(await pair.getByLabel("Match rows by").inputValue(), "City");
+  assert.equal(await pair.locator("tbody tr").count(), 1);
+  await pair.getByLabel("Match rows by").selectOption("");
+  await page.waitForURL(/rowKey=key-/);
+  await page.reload();
+  assert.equal(await pair.getByLabel("Match rows by").inputValue(), "");
+  await pick("graphic.svg");
+  await pair.getByRole("img", { name: "SVG in Saved draft" }).waitFor();
+  await button("Source").click();
+  await pair.locator(".cm-content").first().waitFor();
+  await pair.getByLabel("Show unchanged files").check();
+  await pick("type.woff2");
+  await pair.getByLabel("Shared font sample").fill("Specimen");
+  assert.equal(
+    await pair
+      .locator("p")
+      .filter({ hasText: /^Specimen$/ })
+      .count(),
+    2,
+  );
+  console.log("Compared PDF pages, ZIP metadata, Markdown, JSON, CSV, SVG and fonts");
+  await page.goto(site + "/canvases/" + id + "/editor");
   // Preserve the actual sandboxed form while the editor autosaves, then
   // intentionally run the new source. No form value is copied to the parent.
   const source = (label) =>

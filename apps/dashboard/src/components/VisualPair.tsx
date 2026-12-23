@@ -5,15 +5,20 @@ import { useMediaQuery } from "../lib/use-media-query.js";
 import type { Side } from "./CompareWorkspace.js";
 import { SegmentedControl } from "./SegmentedControl.js";
 
-export function usePinnedPreview(id: string, v: Side, path?: string) {
+export function usePinnedPreview(
+  id: string,
+  v: Side,
+  path?: string,
+  kind: "media" | "document" = "media",
+) {
   return useQuery({
-    queryKey: ["comparison-preview", id, v.number, v.versionId, path ?? null],
+    queryKey: ["comparison-preview", id, v.number, v.versionId, path ?? null, kind],
     queryFn: async ({ signal }) => {
       const info = await api.versionPreview(id, v.number, v.versionId, path, signal);
       if (
         info.versionId !== v.versionId ||
         info.path !== (path ?? v.entry.path) ||
-        info.kind !== (path ? "media" : "site")
+        info.kind !== (path ? kind : "site")
       )
         throw Error("Preview changed");
       return info.src;
@@ -32,6 +37,7 @@ export function VisualPair({
   second,
   difference,
   tools,
+  contentWidth = 100,
   lock = false,
 }: {
   left: string;
@@ -40,6 +46,7 @@ export function VisualPair({
   second: ReactNode;
   difference?: ReactNode;
   tools?: ReactNode;
+  contentWidth?: number;
   lock?: boolean;
 }) {
   const small = useMediaQuery("(max-width: 46rem)");
@@ -86,55 +93,58 @@ export function VisualPair({
         )}
         <span>{right}</span>
       </div>
-      <div
-        className={`relative isolate grid overflow-hidden rounded-xl border border-border bg-surface-sunken ${split ? "grid-cols-2 gap-px" : "grid-cols-1"}`}
-      >
+      <div className="max-h-[70dvh] overflow-auto">
         <div
-          className="relative col-start-1 row-start-1 min-w-0 bg-surface"
-          style={{
-            zIndex: 1,
-            visibility: showDiff ? "hidden" : undefined,
-            clipPath: mode === "swipe" ? `inset(0 ${100 - amount}% 0 0)` : undefined,
-            opacity: mode === "overlay" ? amount / 100 : 1,
-          }}
-          inert={lock || !split}
+          style={{ width: contentWidth + "%" }}
+          className={`relative isolate grid overflow-hidden rounded-xl border border-border bg-surface-sunken ${split ? "grid-cols-2 gap-px" : "grid-cols-1"}`}
         >
-          {first}
-        </div>
-        <div
-          className="row-start-1 min-w-0 bg-surface"
-          style={{ gridColumnStart: split ? 2 : 1, visibility: showDiff ? "hidden" : undefined }}
-          inert={lock || !split}
-        >
-          {second}
-        </div>
-        {mode === "swipe" && (
-          <>
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-surface shadow-lg"
-              style={{ left: `${amount}%` }}
-            >
-              <span className="absolute top-1/2 left-1/2 grid size-8 -translate-1/2 place-items-center rounded-full border border-border bg-surface text-lg text-fg shadow-md">
-                ↔
-              </span>
-            </span>
-            <input
-              type="range"
-              aria-label="Drag comparison divider"
-              value={amount}
-              min={0}
-              max={100}
-              onChange={(e) => setAmount(e.target.valueAsNumber)}
-              className="absolute inset-0 z-20 h-full w-full cursor-ew-resize touch-pan-y opacity-0 focus-visible:opacity-70"
-            />
-          </>
-        )}
-        {showDiff && (
-          <div className="absolute inset-0 z-10 grid place-items-center overflow-auto bg-surface-sunken">
-            {difference}
+          <div
+            className="relative col-start-1 row-start-1 min-w-0 bg-surface"
+            style={{
+              zIndex: 1,
+              visibility: showDiff ? "hidden" : undefined,
+              clipPath: mode === "swipe" ? `inset(0 ${100 - amount}% 0 0)` : undefined,
+              opacity: mode === "overlay" ? amount / 100 : 1,
+            }}
+            inert={lock || !split}
+          >
+            {first}
           </div>
-        )}
+          <div
+            className="row-start-1 min-w-0 bg-surface"
+            style={{ gridColumnStart: split ? 2 : 1, visibility: showDiff ? "hidden" : undefined }}
+            inert={lock || !split}
+          >
+            {second}
+          </div>
+          {mode === "swipe" && (
+            <>
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-surface shadow-lg"
+                style={{ left: `${amount}%` }}
+              >
+                <span className="absolute top-1/2 left-1/2 grid size-8 -translate-1/2 place-items-center rounded-full border border-border bg-surface text-lg text-fg shadow-md">
+                  ↔
+                </span>
+              </span>
+              <input
+                type="range"
+                aria-label="Drag comparison divider"
+                value={amount}
+                min={0}
+                max={100}
+                onChange={(e) => setAmount(e.target.valueAsNumber)}
+                className="absolute inset-0 z-20 h-full w-full cursor-ew-resize touch-pan-y opacity-0 focus-visible:opacity-70"
+              />
+            </>
+          )}
+          {showDiff && (
+            <div className="absolute inset-0 z-10 grid place-items-center overflow-auto bg-surface-sunken">
+              {difference}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
