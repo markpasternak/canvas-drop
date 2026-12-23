@@ -150,6 +150,24 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     await client?.close();
   });
 
+  it("compares saved drafts without initialising them or following later writes", async () => {
+    client = await makeTestDb(dialect);
+    await seedAcme(client);
+    const h = makeHarness(client, { config: editorConfig() });
+    const { canvasId: id } = await setupCanvas(h, [OWNER, EDITOR, NEWBIE]);
+    await grant(h, id, { email: EDITOR, role: "editor" });
+    const url = `/api/canvases/${id}/versions/draft/inspect?versionId=`;
+    const before = await h.repos.drafts.getByCanvas(id);
+    expect((await h.GET(EDITOR, url + "draft")).status).toBe(before ? 200 : 404);
+    expect(await h.repos.drafts.getByCanvas(id)).toEqual(before);
+    expect((await putDraft(h, OWNER, id, "first")).ok).toBe(true);
+    const { versionId } = await jsonOf<{ versionId: string }>(await h.GET(EDITOR, url + "draft"));
+    const read = `${url}${versionId}&path=index.html`;
+    expect((await h.GET(NEWBIE, read)).status).toBe(404);
+    expect(await (await h.GET(EDITOR, read)).json()).toMatchObject({ text: "first" });
+    expect((await putDraft(h, OWNER, id, "second")).ok).toBe(true);
+    expect((await h.GET(EDITOR, read)).status).toBe(404);
+  });
   it("keeps historical site access scoped to the one owner and live direct and team editors", async () => {
     client = await makeTestDb(dialect);
     const orgId = await seedAcme(client);
@@ -181,7 +199,13 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     const before = await h.repos.drafts.getByCanvas(id);
     const token = (await h.repos.canvases.findById(id))?.publicationToken;
     for (const who of [NEWBIE, admin, null]) {
-      for (const path of [root, `${root}index.html`, info, root.replace("site/", "run/")]) {
+      for (const path of [
+        root,
+        `${root}index.html`,
+        info,
+        `${base}/versions/draft/inspect?versionId=draft`,
+        root.replace("site/", "run/"),
+      ]) {
         expect((await h.GET(who, path)).status, `${who} ${path}`).toBe(who ? 404 : 401);
       }
     }

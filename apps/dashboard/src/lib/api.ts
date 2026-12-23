@@ -1864,6 +1864,13 @@ export const api = {
       `/api/canvases/${id}/versions/${v.number}/inspect?versionId=${encodeURIComponent(v.versionId ?? "")}`,
       { signal, cache: "no-store" },
     ),
+  inspectSavedDraft: (id: string, versionId: string, signal: AbortSignal) => {
+    const query = new URLSearchParams({ versionId });
+    return request<{ versionId: string; entry: RootEntry; files: HistoryFile[] }>(
+      `/api/canvases/${id}/versions/draft/inspect?${query}`,
+      { signal, cache: "no-store" },
+    );
+  },
   versionPreview: (
     id: string,
     number: number,
@@ -1885,7 +1892,7 @@ export const api = {
     signal?: AbortSignal,
   ) =>
     request<{ versionId: string; path: string; preview: HistoryFile["preview"]; text?: string }>(
-      `/api/canvases/${id}/versions/${v.number}/inspect?versionId=${encodeURIComponent(v.versionId ?? "")}&path=${encodeURIComponent(path)}`,
+      `/api/canvases/${id}/versions/${v.number === 0 ? "draft" : v.number}/inspect?versionId=${encodeURIComponent(v.versionId ?? "")}&path=${encodeURIComponent(path)}`,
       { signal, cache: "no-store" },
     ),
   downloadVersion: async (id: string, version: number, signal?: AbortSignal) => {

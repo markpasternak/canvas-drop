@@ -24,7 +24,7 @@ import { tags as t } from "@lezer/highlight";
 import { useEffect, useId, useRef } from "react";
 
 /** Pick a CodeMirror language extension from a file path's extension (R17). */
-function languageFor(path: string): Extension[] {
+export function languageFor(path: string): Extension[] {
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
   switch (ext) {
     case "html":

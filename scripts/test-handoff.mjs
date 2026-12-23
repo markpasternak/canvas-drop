@@ -463,9 +463,10 @@ async function historyCheck(page, run, example) {
     await page.setViewportSize({ width: 320, height: 844 });
     await view.getByRole("button", { name: /^Files/ }).click();
     await button("Compare with current v3").click();
-    await button("Hide comparison").waitFor();
+    const comparison = page.getByRole("dialog", { name: "Compare versions" });
+    await comparison.waitFor();
     // The list is redrawn when the comparison arrives.
-    const row = view.getByRole("button", { name: /^index\.html.*Changed$/ });
+    const row = comparison.getByRole("button", { name: /^index\.html.*Changed$/ });
     await row.waitFor();
     const fileBox = await row.boundingBox();
     assert.ok(fileBox && fileBox.width > 190, "A file row should fill the phone");
@@ -478,10 +479,12 @@ async function historyCheck(page, run, example) {
     for (const width of [320, 390, 768, 1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       assert.ok(
-        await view.evaluate((el) => el.scrollWidth <= innerWidth),
+        await comparison.evaluate((el) => el.scrollWidth <= innerWidth),
         `history overflow at ${width}`,
       );
     }
+    await comparison.getByRole("button", { name: "Split", exact: true }).click();
+    await comparison.locator(".cm-mergeView .cm-editor").nth(1).waitFor();
     assert.ok(seen.length >= 4);
     assert.ok(
       seen.every(
@@ -496,14 +499,14 @@ async function historyCheck(page, run, example) {
   } finally {
     page.off("request", observe);
   }
-  await button("Restore this file to draft").click();
+  await button("Restore v2 file to draft").click();
   await page.getByText("Changes to the saved draft").waitFor();
   await button("Restore file").click();
   await page
     .getByText("File restored to draft. Live version unchanged.", { exact: true })
     .first()
     .waitFor();
-  await button("Restore this file to draft").click();
+  await button("Restore v2 file to draft").click();
   await page.getByText("The draft already has this file.").waitFor();
   assert.ok(await button("Restore file").isDisabled());
   await button("Cancel").click();

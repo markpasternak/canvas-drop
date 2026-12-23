@@ -4,14 +4,15 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/Toast.js";
-import { changedLines } from "../lib/history-diff.js";
+import { changedLines, compareHistory } from "../lib/history-diff.js";
 import { keys } from "../lib/queries.js";
 import { ThemeProvider } from "../lib/theme.js";
 import { routeTree } from "../router.js";
 
 // Keep CodeMirror out of jsdom: the Editor route is navigated to after a restore,
 // so a textarea stand-in keeps the editor mountable without the real CodeMirror.
-vi.mock("../components/CodeEditor.js", () => ({
+vi.mock("../components/CodeEditor.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../components/CodeEditor.js")>()),
   CodeEditor: ({
     value,
     onChange,
@@ -139,6 +140,7 @@ const inspected = (
     if (!path)
       return json({
         versionId,
+        entry: VERSION.entry,
         files: files.map(({ text: _, ...f }) => ({
           hash: versionId,
           size: 12,
@@ -730,7 +732,7 @@ describe("browsing the files of a version", () => {
     expect(screen.queryByRole("button", { name: /^index\.html/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Restore this file to draft" })).toBeNull();
   });
-  it("resets comparison when the version goes live and drops a pruned snapshot even after number reuse", async () => {
+  it("pins the selected pair across a rollback and drops a pruned snapshot even after number reuse", async () => {
     const old = { ...VERSION, number: 2, versionId: "v2", current: false };
     mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),
@@ -747,10 +749,9 @@ describe("browsing the files of a version", () => {
       { ...old, current: true },
       { ...VERSION, current: false },
     ]);
-    await waitFor(() => expect(screen.queryByText(/0 changed/)).toBeNull());
-    expect(screen.queryByText("Hide comparison")).toBeNull();
+    expect(screen.getByText(/0 changed/)).toBeVisible();
     qc.setQueryData(keys.versions("c1"), [VERSION, { ...old, versionId: "new" }]);
-    expect(await screen.findByText(/This preview is unavailable/)).toBeVisible();
+    expect(await screen.findByText(/This comparison is unavailable/)).toBeVisible();
     expect(screen.queryByTitle("Version site")).toBeNull();
     expect(screen.queryByRole("button", { name: "Whole site" })).toBeNull();
   });
@@ -782,7 +783,10 @@ describe("browsing the files of a version", () => {
     await userEvent.click(screen.getByRole("button", { name: "Compare with current v1" }));
     expect(await screen.findByText(/1 added, 1\s*changed, 0 removed, 1 unchanged/)).toBeVisible();
     expect(await screen.findByText("Changed lines")).toBeVisible();
-    expect(screen.getAllByTestId("code-editor")).toHaveLength(2);
+    await userEvent.click(screen.getByText("Plain text changes"));
+    expect(screen.getByText(/Removed line 1/)).toHaveTextContent("Previous");
+    await userEvent.click(screen.getByRole("button", { name: "Split" }));
+    expect(document.querySelectorAll(".cm-editor")).toHaveLength(2);
     expect(screen.queryByText("media.bin")).toBeNull();
     await userEvent.click(screen.getByRole("checkbox", { name: "Show unchanged files" }));
     expect(screen.getByText("media.bin")).toBeVisible();
@@ -796,6 +800,26 @@ describe("browsing the files of a version", () => {
     expect(calls.some((call) => /\/draft|\/restore|\/rollback/.test(call.url))).toBe(false);
   });
 
+  it("pins a saved draft, swaps direction and refuses a stale draft", async () => {
+    let stale = false;
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [VERSION] }),
+      "GET /api/canvases/c1/versions/1/inspect": (_, url) => inspected("v1", [])(url),
+      "GET /api/canvases/c1/versions/draft/inspect": (_, url) =>
+        stale ? json({}, 404) : inspected("draft-123", [page("Draft")])(url),
+    });
+    const { router, qc } = renderVersions("/canvases/c1/versions?from=v1&to=draft");
+    await waitFor(() => expect(router.state.location.href).toContain("to=draft-123"));
+    await screen.findByText(/1 added/);
+    await userEvent.click(screen.getByLabelText("Swap versions"));
+    expect(await screen.findByText(/1 removed/)).toBeVisible();
+    stale = true;
+    await qc.refetchQueries({ queryKey: ["compare-draft"] });
+    expect(await screen.findByText(/saved draft is unavailable/)).toBeVisible();
+    expect(screen.queryByText("index.html")).toBeNull();
+    expect(calls.every((c) => c.method === "GET" && !c.url.includes("/c1/draft"))).toBe(true);
+  });
   it("makes a one-file restore conditional, with a way to recheck a later edit", async () => {
     const hash = "a".repeat(64);
     const calls = mockFetch({
@@ -889,4 +913,19 @@ describe("browsing the files of a version", () => {
     await waitFor(() => expect(reads()).toHaveLength(2));
     expect(calls.every((call) => call.method === "GET")).toBe(true);
   });
+});
+
+it("pairs unique identical moves, keeps ambiguous copies separate and computes signed byte changes", () => {
+  const file = (path: string, hash = "h", size = 5) => ({ path, hash, size });
+  expect(compareHistory([file("a")], [file("b")])).toMatchObject([
+    { path: "b", kind: "renamed", before: { path: "a" }, delta: 0 },
+  ]);
+  expect(compareHistory([file("a"), file("b")], [file("c")]).map((f) => f.kind)).toEqual([
+    "removed",
+    "removed",
+    "added",
+  ]);
+  expect(compareHistory([file("a")], [file("a", "new", 3)])).toMatchObject([
+    { kind: "changed", delta: -2 },
+  ]);
 });

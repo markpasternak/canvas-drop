@@ -1,5 +1,7 @@
 # Project status
 
+[Compare versions](plans/2026-12-23-002-feat-compare-versions.md) ([#239](https://github.com/markpasternak/canvas-drop/issues/239)) opens two retained versions or a saved draft, with rename detection, source review, file restore and MCP `compare_versions`.
+
 [Version previews](plans/2026-12-23-001-feat-version-preview.md) ([#234](https://github.com/markpasternak/canvas-drop/issues/234)) let owners and editors open a retained version from Versions with its files beside the site, look at one file, compare it with the current version and restore it to the draft. MCP opens the same previews. See the [implementation notes](solutions/2026-12-23-version-preview.md). See the [editor guide](site/authoring/editor.md#versions) and [MCP guide](site/agents/mcp.md#work-inside-a-conversation). Other canvases cannot load drafts, versions or other dashboard API data through an editor's browser. See [embed isolation](solutions/2026-12-23-api-embed-isolation.md).
 
 [Email sharing and personal suggestions](plans/2026-12-21-003-feat-personal-picker.md) ([#229](https://github.com/markpasternak/canvas-drop/issues/229)) clarifies first sign-in and lets people find recipients of their own personal canvases in Share and MCP. See [adding specific people](site/authoring/sharing.md#adding-specific-people) and [implementation notes](solutions/2026-12-21-personal-picker.md).

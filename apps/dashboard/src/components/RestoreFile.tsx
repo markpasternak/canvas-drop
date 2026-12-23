@@ -14,9 +14,11 @@ export function RestoreFile({
   version,
   file,
   source,
+  label = "Restore this file to draft",
 }: {
+  label?: string;
   canvasId: string;
-  version: VersionInfo;
+  version: Pick<VersionInfo, "number" | "versionId">;
   file: HistoryFile;
   source: string | null;
 }) {
@@ -61,6 +63,7 @@ export function RestoreFile({
       // with the prior source and a newer hash, even after an ambiguous response.
       qc.removeQueries({ queryKey: keys.draftFile(canvasId, file.path) });
       qc.removeQueries({ queryKey: keys.draft(canvasId) });
+      void qc.invalidateQueries({ queryKey: ["compare-draft", canvasId] });
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.versions(canvasId) });
@@ -83,7 +86,7 @@ export function RestoreFile({
           setOpen(true);
         }}
       >
-        Restore this file to draft
+        {label}
       </Button>
       {open && (
         <Dialog
