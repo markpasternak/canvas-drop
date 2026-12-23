@@ -272,6 +272,95 @@ describe.each(DIALECTS)("canvas-host isolation [%s]", (dialect) => {
     expect((await read(BASE + ownerSrc, ownerPreview)).status).not.toBe(200);
   });
 
+  it("another canvas cannot load private files or API data through an editor's browser", async () => {
+    client = await makeTestDb(dialect);
+    const { app, shared, privateCv, malloryCookie, victimCookie } = await setup(client);
+    const version = await versionsRepository(client).findReadyByNumber(shared.id, 1);
+    const base = `/api/canvases/${shared.id}`;
+    const load = (
+      path: string,
+      site: string,
+      { cookie = victimCookie, dest = "script", mode = "no-cors", method = "GET" } = {},
+    ) =>
+      app.request(BASE + path, {
+        method,
+        headers: {
+          host: APEX,
+          cookie,
+          accept: "application/json",
+          "sec-fetch-site": site,
+          "sec-fetch-dest": dest,
+          "sec-fetch-mode": mode,
+        },
+      });
+    const history = `${base}/versions/1/preview/${version?.id}`;
+    const reads = [
+      `${history}/site/style.css`,
+      `${history}/run/style.css`,
+      `${history}/media/clip.mp4`,
+      `${base}/preview/style.css`,
+      `${base}/draft/file?path=style.css`,
+      base,
+      "/api/me",
+    ];
+    for (const path of reads) {
+      expect((await load(path, "same-origin")).status, path).toBe(200);
+      // Chrome reports a redirect through an outside host as cross-site and
+      // still attaches the login cookie.
+      for (const site of ["same-site", "cross-site"]) {
+        expect((await load(path, site)).status, `${site} ${path}`).toBe(403);
+        expect((await load(path, site, { method: "HEAD" })).status).toBe(403);
+        expect((await load(path, site, { dest: "iframe", mode: "navigate" })).status).toBe(403);
+        // Following a link is a top-level page load that the linking page cannot read.
+        expect(
+          (await load(path, site, { dest: "document", mode: "navigate" })).status,
+          `link ${site} ${path}`,
+        ).toBeLessThan(400);
+      }
+    }
+
+    // A script never learns the key. Only a page load is sent to the keyed address.
+    const page = { dest: "iframe", mode: "navigate" };
+    expect((await load(`${base}/preview/`, "same-origin")).status).toBe(200);
+    const keyed = async (cookie = victimCookie, path = `${base}/preview/`) => {
+      const res = await load(path, "same-origin", { ...page, cookie });
+      expect(res.status).toBe(302);
+      expect(res.headers.get("cache-control")).toContain("no-store");
+      return res.headers.get("location") ?? "";
+    };
+    const root = await keyed();
+    expect(root).toMatch(new RegExp(`^${base}/preview-[a-f0-9]{32}/$`));
+    expect(await keyed(victimCookie, `${base}/preview?edit=1`)).toBe(`${root}?edit=1`);
+    expect((await load(root, "same-origin", page)).status).toBe(200);
+    const { updatedAt } = (await (await load(`${base}/draft`, "same-origin")).json()) as {
+      updatedAt: number;
+    };
+    const run = await keyed(victimCookie, `${base}/preview-run/${updatedAt}/`);
+    const info = `${base}/versions/1/inspect?preview=1&versionId=${version?.id}`;
+    const { src } = (await (await load(info, "same-origin")).json()) as { src: string };
+    // WebKit sends the login cookie from a sandboxed frame. Those previews keep working.
+    for (const own of [root, run, src]) {
+      expect(own).not.toBe("");
+      const asset = await load(`${own}style.css`, "cross-site");
+      expect(asset.status, own).toBe(200);
+      expect(await asset.text()).toBe("body{}");
+      expect((await load(`${own}style.css`, "same-site")).status).toBe(403);
+      // The key is not a credential, and is useless to any other account.
+      expect((await load(`${own}style.css`, "cross-site", { cookie: "" })).status).toBe(401);
+      expect((await load(`${own}style.css`, "cross-site", { cookie: malloryCookie })).status).toBe(
+        403,
+      );
+      expect((await load(`${own}style.css`, "cross-site", { method: "POST" })).status).toBe(403);
+      const forged = own.replace(/[a-f0-9]{32}\/(?=\d*\/?$)/, `${"0".repeat(32)}/`);
+      expect(forged).not.toBe(own);
+      expect((await load(`${forged}style.css`, "cross-site")).status).toBe(403);
+    }
+    // A key for one canvas opens nothing on another, and a version key is not a draft key.
+    expect((await load(root.replace(shared.id, privateCv.id), "cross-site")).status).toBe(403);
+    const versionKey = /-([a-f0-9]{32})\/$/.exec(src)?.[1];
+    expect((await load(`${base}/preview-${versionKey}/style.css`, "cross-site")).status).toBe(403);
+  });
+
   it("control: the dashboard (apex) lists the signed-in user's canvases", async () => {
     client = await makeTestDb(dialect);
     const { app, victimCookie } = await setup(client);
@@ -351,15 +440,19 @@ describe.each(DIALECTS)("canvas-host isolation [%s]", (dialect) => {
       `/api/canvases/${shared.id}/preview/page.html`,
       `/api/canvases/${shared.id}/draft/file?path=page.html`,
     ]) {
-      const res = await app.request(`${BASE}${path}`, {
-        headers: {
-          host: APEX,
-          cookie: victimCookie,
-          "sec-fetch-site": "same-origin",
-          "sec-fetch-mode": "navigate",
-          "sec-fetch-dest": "document",
-        },
-      });
+      const open = (url: string) =>
+        app.request(`${BASE}${url}`, {
+          headers: {
+            host: APEX,
+            cookie: victimCookie,
+            "sec-fetch-site": "same-origin",
+            "sec-fetch-mode": "navigate",
+            "sec-fetch-dest": "document",
+          },
+        });
+      let res = await open(path);
+      // A draft page load moves to its keyed address first.
+      if (res.status === 302) res = await open(res.headers.get("location") ?? "");
       expect(res.status, path).toBe(200);
       const active = (res.headers.get("content-type") ?? "").startsWith("text/html");
       const csp = res.headers.get("content-security-policy") ?? "";

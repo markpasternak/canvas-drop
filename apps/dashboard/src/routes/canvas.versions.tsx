@@ -32,29 +32,25 @@ export default function Versions() {
   const toast = useToast();
   const router = useRouter();
   const search = useSearch({ from: "/canvases/$id/versions" });
-  const fromList = useRef<number | null>(null);
+  const fromList = useRef(false);
   function openPreview(version: VersionInfo, path?: string) {
     if (!version.versionId) return;
-    fromList.current = null;
+    fromList.current = true;
     void navigate({
       to: "/canvases/$id/versions",
       params: { id },
       search: { preview: version.number, versionId: version.versionId, path },
       resetScroll: false,
-    }).then(() => {
-      fromList.current = window.history.length;
     });
   }
   function closePreview() {
     // A site can add browser-history entries by following links inside its
-    // frame. Back could then navigate only that frame and leave the dialog open.
+    // frame. Back would then navigate only that frame and leave the dialog open.
+    // The browser caps history.length, so it cannot show whether that happened.
     const site = versions?.find((v) => v.versionId === search.versionId)?.entry;
-    if (
-      fromList.current !== null &&
-      (search.path || site?.reason === "media" || window.history.length === fromList.current)
-    )
-      router.history.back();
-    else
+    if (fromList.current && (search.path || site?.reason === "media")) router.history.back();
+    else {
+      fromList.current = false;
       void navigate({
         to: "/canvases/$id/versions",
         params: { id },
@@ -62,6 +58,7 @@ export default function Versions() {
         replace: true,
         resetScroll: false,
       });
+    }
   }
 
   const [target, setTarget] = useState<VersionInfo | null>(null);

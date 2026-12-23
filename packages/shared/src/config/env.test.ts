@@ -103,6 +103,7 @@ describe("loadConfig", () => {
     expect(config.rateLimit.aiPerMin).toBe(10);
     expect(config.rateLimit.deployPerMin).toBe(10);
     expect(config.rateLimit.managementPerMin).toBe(120);
+    expect(config.rateLimit.previewPerMin).toBe(1200);
     expect(config.rateLimit.loginPerMin).toBe(10);
     expect(config.rateLimit.passwordGatePerMin).toBe(5);
   });

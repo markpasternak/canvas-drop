@@ -82,7 +82,11 @@ export function inProcessRateLimitStore(now: () => number = Date.now): RateLimit
   };
 }
 
-type RouteClass = "ai" | "canvas" | "management";
+type RouteClass = "ai" | "canvas" | "management" | "preview";
+
+/** Draft and retained files read by a preview frame or player. */
+const PREVIEW_READ =
+  /^\/api\/canvases\/[^/]+\/(?:preview(?:-[^/]+)?|versions\/[^/]+\/preview\/[^/]+)(?:\/|$)/;
 
 interface Classification {
   cls: RouteClass;
@@ -135,6 +139,10 @@ export function classifyRequest(c: Context<AppEnv>, config: Config): Classificat
 
   // Management API (includes /api/me, /api/canvases, /api/admin, session deploys).
   if (path.startsWith("/api/")) {
+    // One page can load hundreds of files, and each media seek is a request.
+    // Never let that use up the budget the dashboard needs.
+    if ((c.req.method === "GET" || c.req.method === "HEAD") && PREVIEW_READ.test(path))
+      return { cls: "preview", key: `preview:${userId}`, limit: rl.previewPerMin, runtime: false };
     return { cls: "management", key: `mgmt:${userId}`, limit: rl.managementPerMin, runtime: false };
   }
 

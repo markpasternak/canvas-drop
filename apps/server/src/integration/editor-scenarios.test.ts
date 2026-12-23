@@ -187,7 +187,11 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     }
     for (const who of [OWNER, EDITOR, MATE]) {
       const target = await h.GET(who, info);
-      expect(await target.json()).toMatchObject({ kind: "site", src: root, path: "index.html" });
+      expect(await target.json()).toMatchObject({
+        kind: "site",
+        src: expect.stringMatching(new RegExp(`^${root.slice(0, -1)}-[a-f0-9]{32}/$`)),
+        path: "index.html",
+      });
       const result = await h.GET(who, `${root}?edit=1`);
       expect(await result.text()).toBe("<h1>owner content</h1>");
       expect(result.headers.get("content-security-policy")).toContain("script-src 'none'");

@@ -619,6 +619,10 @@ async function historicalSite(browser) {
     await frame.getByText("First cut", { exact: true }).waitFor();
     await button("Close preview").click();
     await page.locator("iframe").waitFor({ state: "detached" });
+    // Browsers cap history.length at 50. Close must work once it stops growing.
+    await page.evaluate(() => {
+      for (let i = 0; i < 60; i++) history.pushState(history.state, "", location.href);
+    });
     await open();
     await frame.getByText("First cut", { exact: true }).waitFor();
     await frame.getByText("Credits").click();

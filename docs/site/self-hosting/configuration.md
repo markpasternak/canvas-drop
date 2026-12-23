@@ -334,6 +334,7 @@ master switch to disable limiting.
 | `CANVAS_DROP_RATELIMIT_AI_PER_MIN` | `10` | AI proxy calls. |
 | `CANVAS_DROP_RATELIMIT_DEPLOY_PER_MIN` | `10` | Deploy API, keyed per canvas, applied after key verification. |
 | `CANVAS_DROP_RATELIMIT_MANAGEMENT_PER_MIN` | `120` | Dashboard management routes. |
+| `CANVAS_DROP_RATELIMIT_PREVIEW_PER_MIN` | `1200` | Files and media ranges read by draft and version previews, per user. Separate from the dashboard budget. |
 | `CANVAS_DROP_RATELIMIT_LOGIN_PER_MIN` | `10` | Keyed on the resolved client IP. Applies to `/auth/login` and, as a separate bucket, `/auth/callback`. |
 | `CANVAS_DROP_RATELIMIT_PASSWORD_GATE_PER_MIN` | `5` | Password attempts on gated canvases. |
 

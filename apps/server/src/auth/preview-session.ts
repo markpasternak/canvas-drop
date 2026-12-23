@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Config } from "@canvas-drop/shared";
 import type { Context } from "hono";
 import { generateCookie, getCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
@@ -12,6 +12,33 @@ const options = { path: "/", secure: true, httpOnly: true, sameSite: "None" as c
 const ttl = 15 * 60;
 const route =
   /^\/api\/canvases\/([a-f0-9-]{36})\/versions\/([1-9]\d*)\/preview\/([a-f0-9-]{36})\/(?:site|run)-([a-f0-9]{32})\//;
+const draftRoute = /^\/api\/canvases\/([a-f0-9-]{36})\/preview(?:-run)?-([a-f0-9]{32})\//;
+
+/** An unguessable path segment for one account and one draft or version. It
+ * grants no access. It shows that the URL came from this account's dashboard,
+ * which a canvas on a sibling host cannot learn. */
+export function previewKey(c: Context<AppEnv>, config: Config, scope: string): string | null {
+  // Other modes can omit their app session on a sandboxed request.
+  const owner = config.auth.mode === "oidc" ? c.get("activeSessionId") : c.get("user")?.id;
+  if (!owner) return null;
+  return createHmac("sha256", config.sessionSecret)
+    .update(`history-name:${owner}:${scope}`)
+    .digest("hex")
+    .slice(0, 32);
+}
+export const draftScope = (canvasId: string) => `${canvasId}/draft`;
+
+/** Whether the request path carries the caller's own key for what it names. */
+export function hasPreviewKey(c: Context<AppEnv>, config: Config): boolean {
+  const path = new URL(c.req.url).pathname;
+  const version = route.exec(path);
+  const draft = draftRoute.exec(path);
+  const given = version?.[4] ?? draft?.[2];
+  const scope = version ? version.slice(1, 4).join("/") : draft?.[1] && draftScope(draft[1]);
+  const expected = scope ? previewKey(c, config, scope) : null;
+  return !!given && !!expected && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+}
+
 export function isPreviewAsset(path: string) {
   return route.test(path);
 }
@@ -31,16 +58,14 @@ export async function grantSitePreview(
   number: number,
   versionId: string,
 ) {
-  const session = c.get("activeSessionId");
-  if (!session || config.auth.mode !== "oidc" || c.req.header("sec-fetch-site") !== "same-origin")
-    return "";
   const scope = `${canvasId}/${number}/${versionId}`;
   // A known version URL alone must not select a browser's cross-site
   // cookie. This session-specific namespace grants no access by itself.
-  const name = createHmac("sha256", config.sessionSecret)
-    .update(`history-name:${session}:${scope}`)
-    .digest("hex")
-    .slice(0, 32);
+  const name = previewKey(c, config, scope);
+  if (!name) return "";
+  const session = c.get("activeSessionId");
+  if (!session || config.auth.mode !== "oidc" || c.req.header("sec-fetch-site") !== "same-origin")
+    return `-${name}`;
   const cookie = prefix + name;
   for (const old of previewCookies(c)
     .filter((n) => n !== cookie)

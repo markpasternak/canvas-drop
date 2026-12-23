@@ -146,7 +146,8 @@ describe("Version playback", () => {
       "GET /api/canvases/c1/versions/1/inspect": () =>
         json({ versionId: "v1", kind: "site", path: "index.html", src: root }),
     });
-    renderVersions();
+    const { router } = renderVersions();
+    const back = vi.spyOn(router.history, "back");
     const open = await screen.findByRole("button", { name: "Preview" });
     const frame = () => screen.getByTitle("Version site").getAttribute("srcdoc") ?? "";
     await userEvent.click(open);
@@ -160,6 +161,10 @@ describe("Version playback", () => {
     expect(frame()).not.toMatch(/allow-same-origin|allow-forms/);
     await userEvent.click(screen.getByRole("button", { name: "Close preview" }));
     await waitFor(() => expect(screen.queryByTitle("Version site")).toBeNull());
+    // Links followed inside the frame own the latest Back entries.
+    expect(back).not.toHaveBeenCalled();
+    expect(router.state.location.href).toBe("/canvases/c1/versions");
+    expect(open).toHaveFocus();
     await userEvent.click(open);
     await screen.findByTitle("Version site");
     expect(frame()).not.toContain("allow-scripts");
