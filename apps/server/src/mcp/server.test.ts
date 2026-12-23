@@ -1217,7 +1217,7 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
       name: "deploy_canvas",
       arguments: {
         id: cv.id,
-        zipBase64: zip({ "film #1.mp4": "film data", "stats.csv": "id,score\n1,2" }),
+        zipBase64: zip({ "film #1.mp4": "film data" }),
       },
     });
     await mcp.callTool({
@@ -1254,7 +1254,14 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
         name: "inspect_version",
         arguments: { id: cv.id, version: 2, versionId: second.id, preview: true, path },
       });
-    expect(payload(await diff(first.id, second.id, "stats.csv")).structured).toMatchObject({
+    await mcp.callTool({
+      name: "deploy_canvas",
+      arguments: { id: cv.id, zipBase64: zip({ "stats.csv": "id,score\n1,2" }) },
+    });
+    const [third] = payload(
+      await mcp.callTool({ name: "list_versions", arguments: { id: cv.id } }),
+    ).versions;
+    expect(payload(await diff(third.id, second.id, "stats.csv")).structured).toMatchObject({
       rowKey: "id",
       updated: 1,
       changes: [{ path: "1 · score", before: "2", after: "3" }],
@@ -1274,14 +1281,14 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
     const inspect = (id: string) =>
       mcp.callTool({
         name: "inspect_version",
-        arguments: { id: cv.id, version: 1, versionId: id, preview: true, path: "film #1.mp4" },
+        arguments: { id: cv.id, version: 1, versionId: id, preview: true },
       });
     expect(isError(await inspect("stale"))).toBe(true);
     expect(payload(await inspect(versionId))).toEqual({
       kind: "media",
       path: "film #1.mp4",
       versionId,
-      dashboardUrl: `http://localhost:3000/canvases/${cv.id}/versions?preview=1&versionId=${versionId}&path=film+%231.mp4`,
+      dashboardUrl: `http://localhost:3000/canvases/${cv.id}/versions?preview=1&versionId=${versionId}`,
       streamUrl: `http://localhost:3000/mcp/canvases/${cv.id}/versions/1/preview/${versionId}/media/film%20%231.mp4`,
     });
   });

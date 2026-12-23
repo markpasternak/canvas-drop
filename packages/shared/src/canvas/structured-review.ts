@@ -80,13 +80,20 @@ function parse(text: string) {
   // The text is syntactically valid. Check original keys before JSON.parse's
   // last-value-wins behaviour could hide a changed duplicate (including escapes).
   const stack: Set<string>[] = [];
-  for (const token of text.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/g)) {
-    const raw = token[0];
-    if (raw === "{") stack.push(new Set());
-    else if (raw === "}") stack.pop();
-    else if (raw.endsWith(":")) {
-      const name = JSON.parse(raw.slice(0, -1)),
-        keys = stack.at(-1);
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "{") stack.push(new Set());
+    else if (ch === "}") stack.pop();
+    else if (ch === '"') {
+      const start = i;
+      for (i++; i < text.length && text[i] !== '"'; i++) {
+        if (text[i] === "\\") i++;
+      }
+      const end = i + 1;
+      while (i + 1 < text.length && text.charCodeAt(i + 1) <= 32) i++;
+      if (text[i + 1] !== ":") continue;
+      const name = JSON.parse(text.slice(start, end));
+      const keys = stack.at(-1);
       if (keys?.has(name)) throw Error();
       keys?.add(name);
     }

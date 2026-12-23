@@ -34,6 +34,11 @@ it("avoids ambiguous keys, malformed tables and clipped completeness claims", ()
     partial: true,
   });
 });
+it("skips quoted punctuation and long escaped strings while detecting repeated fields", () => {
+  const text = JSON.stringify({ name: '"'.repeat(32000), nested: { name: '\\"}:{"' } });
+  expect(jsonChanges(text, text).changes).toHaveLength(0);
+  expect(() => jsonChanges(text.slice(0, -1) + ', "name" \n :1}', "{}")).toThrow();
+});
 it("compares JSON by path, preserves nulls and shows nested additions", () => {
   const diff = jsonChanges(
     '{"a.b":[null],"other":1}',
