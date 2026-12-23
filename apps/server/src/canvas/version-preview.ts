@@ -59,7 +59,8 @@ export async function serveVersionPreview(
   if (!raw.startsWith(root)) return missing();
   try {
     if (view !== "media") {
-      const manifest = await deps.versionHistory.snapshot(canvas.id, number, versionId);
+      if (number === 0 && view.startsWith("run")) return missing();
+      const manifest = await deps.versionHistory.previewSnapshot(canvas.id, number, versionId);
       const entry = rootEntry(manifest);
       if (entry.reason !== "single" && entry.reason !== "index") return missing();
       return (

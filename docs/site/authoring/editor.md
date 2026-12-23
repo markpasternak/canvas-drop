@@ -340,6 +340,12 @@ changes the draft or the live link.
   In source, Alt + Up or Down moves between changes. The first side supplies a
   file restore. Swap sides to take the other version. With a draft, the saved
   version always supplies the file.
+- **Whole site** in Compare shows both home pages or a common page at the same
+  phone or laptop width. **Split** lets you browse separately. **Swipe** reveals
+  one side and **Overlay** blends them. Scripts stay off. Static links in small
+  pages lead to changed files. For two images, zoom and pan together. **Difference**
+  highlights changed pixels aligned at the top left, up to 8 megapixels and
+  8,192 px per side. Compare animated GIFs visually instead.
 - **Restore this file to draft** copies the chosen file to its original path.
   Review the incoming file and, for small editable text, the changes to the saved draft.
   Confirm the replacement. If someone edited it or the source release

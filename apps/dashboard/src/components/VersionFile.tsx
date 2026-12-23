@@ -167,7 +167,7 @@ export function Contents({
       <div className="min-h-0 flex-1 overflow-hidden">
         <CodeEditor
           key={`${version.versionId}:${file.path}`}
-          label={`Version ${version.number} source for ${file.path}`}
+          label={`${version.number === 0 ? "Saved draft" : `Version ${version.number}`} source for ${file.path}`}
           path={file.path}
           value={source}
           readOnly

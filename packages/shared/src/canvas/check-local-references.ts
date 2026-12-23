@@ -6,6 +6,7 @@ export function checkLocalReferences(
   paths: Set<string>,
   pathMode: boolean,
   servedPath = path,
+  found?: Set<string>,
 ) {
   const issues = new Set<string>();
   const byCase = new Map(Array.from(paths, (p) => [p.toLowerCase(), p]));
@@ -23,7 +24,8 @@ export function checkLocalReferences(
           `https://canvas.invalid/${servedPath.split("/").map(encodeURIComponent).join("/")}`,
         );
         const target = decodeURIComponent(url.pathname.slice(1)).replace(/(^|\/)$/, "$1index.html");
-        if (!paths.has(target)) {
+        if (paths.has(target)) found?.add(target);
+        else {
           const exact = byCase.get(target.toLowerCase());
           issues.add(
             exact
@@ -35,7 +37,14 @@ export function checkLocalReferences(
         issues.add(`Check the path ${value}.`);
       }
     }
-    if (issues.size >= 6) break;
+    if (!found && issues.size >= 6) break;
   }
-  return Array.from(issues);
+  return Array.from(issues).slice(0, 6);
+}
+
+/** Static references to selected assets. Never parse markup into the DOM. */
+export function referencedFiles(path: string, source: string, paths: Set<string>) {
+  const found = new Set<string>();
+  checkLocalReferences(path, source, paths, true, path, found);
+  return Array.from(found);
 }

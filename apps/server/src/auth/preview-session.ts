@@ -11,7 +11,7 @@ const prefix = "__Host-canvasdrop_history_";
 const options = { path: "/", secure: true, httpOnly: true, sameSite: "None" as const };
 const ttl = 15 * 60;
 const route =
-  /^\/api\/canvases\/([a-f0-9-]{36})\/versions\/([1-9]\d*)\/preview\/([a-f0-9-]{36})\/(?:site|run)-([a-f0-9]{32})\//;
+  /^\/api\/canvases\/([a-f0-9-]{36})\/versions\/(0|[1-9]\d*)\/preview\/([a-f0-9-]{36}|draft-\d+)\/(?:site|run)-([a-f0-9]{32})\//;
 const draftRoute = /^\/api\/canvases\/([a-f0-9-]{36})\/preview(?:-run)?-([a-f0-9]{32})\//;
 
 /** An unguessable path segment for one account and one draft or version. It

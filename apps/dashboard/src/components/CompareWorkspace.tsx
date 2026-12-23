@@ -3,8 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type HistoryFile, type RootEntry, type VersionInfo } from "../lib/api.js";
+import { isImage } from "../lib/file-kind.js";
 import { formatBytes } from "../lib/format.js";
 import { compareHistory } from "../lib/history-diff.js";
+import { useMediaQuery } from "../lib/use-media-query.js";
 import { useModalLayer } from "../lib/use-modal-layer.js";
 import { Button } from "./Button.js";
 import { FileTree } from "./FileTree.js";
@@ -13,6 +15,8 @@ import { RestoreFile } from "./RestoreFile.js";
 import { SearchInput } from "./SearchInput.js";
 import { Contents, useSource } from "./VersionFile.js";
 
+const PageCompare = lazy(() => import("./PageCompare.js"));
+const ImageCompare = lazy(() => import("./ImageCompare.js"));
 const SourceDiff = lazy(() => import("./SourceDiff.js"));
 
 type Props = {
@@ -96,6 +100,10 @@ export function CompareWorkspace({
     right = b.side;
   const [unchanged, setUnchanged] = useState(false);
   const [find, setFind] = useState("");
+  const wide = useMediaQuery("(min-width: 64rem)");
+  const canShowPage = [left, right].every(
+    (v) => v?.entry?.reason === "single" || v?.entry?.reason === "index",
+  );
   const [list, setList] = useState(!path);
   const files = useMemo(
     () => (left?.files && right?.files ? compareHistory(left.files, right.files) : []),
@@ -287,6 +295,19 @@ export function CompareWorkspace({
             <aside
               className={`min-h-0 min-w-0 flex-col gap-3 overflow-auto border-r border-border bg-surface p-3 lg:flex ${list ? "flex" : "hidden"}`}
             >
+              {canShowPage && (
+                <Button
+                  size="sm"
+                  variant={!path ? "primary" : "secondary"}
+                  onClick={() => {
+                    setList(false);
+                    change(from, to);
+                    requestAnimationFrame(() => main.current?.focus());
+                  }}
+                >
+                  Whole site
+                </Button>
+              )}
               <SearchInput
                 aria-label="Find a changed file"
                 placeholder="Find a file"
@@ -325,7 +346,14 @@ export function CompareWorkspace({
               aria-label="File comparison"
               className={`min-w-0 min-h-0 flex-col overflow-auto outline-none lg:flex ${list ? "hidden" : "flex"}`}
             >
-              {selected ? (
+              {!path && (wide || !list) && canShowPage ? (
+                <Suspense fallback={<p role="status">Opening pages…</p>}>
+                  <PageCompare
+                    key={JSON.stringify([from, to])}
+                    {...{ id, left, right, files, choose }}
+                  />
+                </Suspense>
+              ) : selected ? (
                 <CompareFile
                   key={JSON.stringify([from, to, path])}
                   {...{ id, left, right, selected, canRestore }}
@@ -405,7 +433,11 @@ function CompareFile({ id, left, right, selected, canRestore }: CompareProps) {
           <p role="status">Reading both files…</p>
         ) : (
           <>
-            {text && before && after ? (
+            {before && after && isImage(before) && isImage(after) ? (
+              <Suspense fallback={<p>Loading images…</p>}>
+                <ImageCompare {...{ id, left, right, selected, canRestore }} />
+              </Suspense>
+            ) : text && before && after ? (
               <Suspense fallback={<p>Preparing changes…</p>}>
                 <SourceDiff
                   path={path}
@@ -427,8 +459,6 @@ function CompareFile({ id, left, right, selected, canRestore }: CompareProps) {
                           <p className="m-auto text-sm text-muted">
                             {i ? "Not in the second version" : "Not in this version"}
                           </p>
-                        ) : side.number === 0 && f.preview !== "text" ? (
-                          <p className="m-auto text-sm">{info(f)}</p>
                         ) : (
                           <Contents
                             canvasId={id}
