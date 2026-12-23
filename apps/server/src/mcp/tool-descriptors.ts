@@ -264,6 +264,12 @@ const descriptors = {
       version: z.number().int().positive(),
       versionId: z.string().min(1),
       path: z.string().optional(),
+      preview: z
+        .boolean()
+        .optional()
+        .describe(
+          "For a standalone or selected recording, return a signed-in dashboard preview and OAuth bearer stream URL instead of source. Never put tokens in URLs.",
+        ),
     }),
   },
   list_versions: {

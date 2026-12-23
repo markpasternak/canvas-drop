@@ -26,6 +26,7 @@ import { memberPrincipal } from "../canvas/authorization.js";
 import { classifyMutability } from "../canvas/owner-guard.js";
 import { loadManagementGrant } from "../canvas/role.js";
 import { VersionHistoryError } from "../canvas/version-history.js";
+import { previewRoute, serveVersionPreview } from "../canvas/version-preview.js";
 import type { AllowedEmailsRepository } from "../db/repositories/allowed-emails.js";
 import type { OauthRepository } from "../db/repositories/oauth.js";
 import { ArchiveBusy } from "../deploy/archive.js";
@@ -221,6 +222,13 @@ export function mcpRoutes(deps: McpRoutesDeps): Hono<AppEnv> {
       }
     },
   );
+
+  app.get(`/mcp/canvases${previewRoute}`, bearerGuard, async (c) => {
+    const auth = c.get("mcpAuth");
+    if (!auth) return c.json({ error: "unauthorized" }, 401);
+    const grant = await managementGrant(c.req.param("id") ?? "", auth.userId);
+    return serveVersionPreview(c, deps, grant?.canvas ?? null, "mcp");
+  });
 
   // Binary handoff for complete version exports. MCP returns this URL rather
   // than the archive bytes; the client streams it with the same OAuth bearer so

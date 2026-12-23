@@ -52,6 +52,13 @@ Ask to resume work or open `choose_canvas` with `intent: workspace`. Check your 
 
 Open **Versions** to compare two published releases. Select a path to see both hashes, sizes and available source text. Restore one file to the shared draft without changing the live page. To switch the whole live site, review the audience and confirm **Make live**. Settings, data and drafts stay in place. A changed target, publication or sharing configuration requires a fresh review.
 
+For a recording, pass `preview: true` to `inspect_version` with the canvas
+`id`, version number as `version` and that row's immutable `id` as `versionId`
+from `list_versions`. Include `path` to select a recording within a project.
+Open `dashboardUrl` as a signed-in owner or editor. Media clients can request
+a byte range from `streamUrl` with the OAuth bearer header. Never put a token
+in the URL. Each seek checks access and the exact version again.
+
 **Point to a change**
 
 In a preview, choose **Point to a change**, click or drag on the image and describe the edit. You can also enter left, top, width and height as percentages from the top left. **Use in chat** verifies the project revision and sends a selection for your next message when supported. Otherwise copy the feedback. **Revise feedback** clears the pending selection before editing. **Done** keeps your selection for the next message. Use **Scroll image** to move around a long page without redrawing the mark. Ask for a draft change, then review it. Marking a region never edits or publishes a file. If the project changes, reopen the preview.

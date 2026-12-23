@@ -89,11 +89,11 @@ const draftView = (over: Partial<Record<string, unknown>> = {}) => ({
   ...over,
 });
 
-function renderVersions() {
+function renderVersions(start = "/canvases/c1/versions") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: ["/canvases/c1/versions"] }),
+    history: createMemoryHistory({ initialEntries: [start] }),
   });
   const utils = render(
     <ThemeProvider>
@@ -109,6 +109,47 @@ function renderVersions() {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("Version playback", () => {
+  const file = "first cut.mp4";
+  const version = { ...VERSION, entry: { path: file, reason: "media" } };
+  it("loads a private player on demand and returns to the trigger without writes", async () => {
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [version] }),
+      "GET /api/canvases/c1/versions/1/inspect": () =>
+        json({ kind: "media", path: file, src: "/pinned", versionId: "v1" }),
+    });
+    renderVersions();
+    const button = await screen.findByRole("button", { name: "Preview" });
+    expect(calls.some((c) => c.url.includes("/inspect"))).toBe(false);
+    await userEvent.click(button);
+    const player = await screen.findByLabelText("Preview first cut.mp4");
+    expect(player).toHaveAttribute("src", "/pinned");
+    expect(player).toHaveAttribute("preload", "metadata");
+    expect(player).not.toHaveAttribute("autoplay");
+    expect(calls.some((c) => c.url.endsWith("inspect?versionId=v1&preview=1"))).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(player).not.toBeInTheDocument());
+    expect(button).toHaveFocus();
+    expect(
+      calls
+        .filter((c) => c.url.startsWith("/api/canvases/c1/"))
+        .every((c) => c.method === "GET" && !c.url.includes("/draft")),
+    ).toBe(true);
+  });
+  it("refuses a stale direct link even when the version number exists", async () => {
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [version] }),
+    });
+    const { router } = renderVersions("/canvases/c1/versions?preview=1&versionId=removed");
+    expect(await screen.findByText(/This preview is unavailable/)).toBeVisible();
+    expect(calls.some((c) => c.url.includes("/inspect"))).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Close preview" }));
+    await waitFor(() => expect(router.state.location.href).toBe("/canvases/c1/versions"));
+  });
+});
 
 describe("Versions route — redesigned rows + make current", () => {
   it("marks the current version, offers selection for older versions and confirms a switch", async () => {

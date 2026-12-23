@@ -150,6 +150,82 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     await client?.close();
   });
 
+  it("streams only the pinned recording to current editors on every seek", async () => {
+    client = await makeTestDb(dialect);
+    await seedAcme(client);
+    const h = makeHarness(client, { config: editorConfig() });
+    const { id } = await jsonOf<{ id: string }>(
+      await h.SEND(OWNER, "POST", "/api/canvases", { title: "Film" }),
+    );
+    const base = `/api/canvases/${id}`;
+    const path = "films/first #1+%23?.mp4";
+    const put = async (body: string) => {
+      const response = await h.app.request(`${base}/draft/file?path=${encodeURIComponent(path)}`, {
+        method: "PUT",
+        headers: h.headers(OWNER, {
+          "Sec-Fetch-Site": "same-origin",
+          "content-type": "application/octet-stream",
+        }),
+        body,
+      });
+      expect(response.status).toBe(200);
+    };
+    await put("first cut");
+    const { versionId } = await jsonOf<{ versionId: string }>(
+      await h.SEND(OWNER, "POST", `${base}/publish`, {}),
+    );
+    await put("second cut");
+    await h.SEND(OWNER, "POST", `${base}/publish`, {});
+    await put("third cut");
+    const info = `${base}/versions/1/inspect?preview=1&versionId=${versionId}`;
+    const url = `${base}/versions/1/preview/${versionId}/media/films/${encodeURIComponent(path.slice(6))}`;
+    const seek = (who: string, range = "bytes=1-3") =>
+      h.app.request(url, { headers: h.headers(who, { Range: range }) });
+    await h.GET(EDITOR, "/api/me");
+    await grant(h, id, { email: EDITOR, role: "viewer" });
+    expect((await h.GET(EDITOR, info)).status).toBe(404);
+    expect((await seek(EDITOR)).status).toBe(404);
+    await grant(h, id, { email: MATE, role: "editor" });
+    await h.GET(MATE, "/api/me");
+    expect(await (await h.GET(MATE, info)).json()).toMatchObject({
+      kind: "media",
+      path,
+      src: url,
+      versionId,
+    });
+    for (const bad of [
+      url.replace("/versions/1/", "/versions/2/"),
+      url.replace(versionId, "missing"),
+      url.replace("films/", "films%2F"),
+      `${url}x`,
+      `${info}&path=index.html`,
+    ]) {
+      expect((await h.GET(OWNER, bad)).status).toBe(404);
+    }
+    const head = await h.app.request(url, { method: "HEAD", headers: h.headers(OWNER) });
+    expect(head.headers.get("content-length")).toBe("9");
+    expect(head.headers.get("content-type")).toBe("video/mp4");
+    expect(await head.text()).toBe("");
+    const part = await seek(MATE);
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe("bytes 1-3/9");
+    expect(part.headers.get("cache-control")).toContain("no-store");
+    expect(await part.text()).toBe("irs");
+    expect((await seek(OWNER, "bytes=9-")).status).toBe(416);
+    const cached = await h.app.request(url, {
+      headers: h.headers(OWNER, { "If-None-Match": part.headers.get("etag") ?? "" }),
+    });
+    expect(cached.status).toBe(304);
+    await h.SEND(OWNER, "DELETE", `${base}/allowlist/${await entryIdFor(h, id, MATE)}`);
+    expect((await seek(MATE)).status).toBe(404);
+    expect(await (await h.GET(OWNER, url)).text()).toBe("first cut");
+    expect(
+      await (await h.GET(OWNER, `${base}/draft/file?path=${encodeURIComponent(path)}`)).text(),
+    ).toBe("third cut");
+    await h.SEND(OWNER, "DELETE", `${base}/versions/1`);
+    expect((await seek(OWNER)).status).toBe(404);
+  });
+
   it("F1/F4/F6/F7: two editors collaborate with conflict protection, then ownership transfers and the former owner is demoted and removed", async () => {
     client = await makeTestDb(dialect);
     await seedAcme(client);

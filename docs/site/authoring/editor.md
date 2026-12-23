@@ -304,6 +304,13 @@ The **Versions** tab lists them newest first with the source (`editor`, folder u
 ZIP, paste, the API, or `upload` for the staged upload API), who created it, when, file
 count, and total size. Per version:
 
+- **Preview** opens a standalone recording from that version. Play, seek or
+  switch to fullscreen without restoring files or downloading a ZIP. For a
+  recording inside a larger project, choose **Inspect**, select the file and
+  choose **Play recording**. Even if a newer cut has the same filename,
+  playback stays on the selected version. Only owners and editors can open
+  the preview. It leaves the draft and shared link unchanged. Browser format
+  support and version retention still apply.
 - **Inspect** starts with a file list. **Compare with current** shows added,
   changed, removed and unchanged files. Choose a file to read its source and
   changed lines. A plain text view labels additions and removals. For large changes
@@ -327,7 +334,8 @@ count, and total size. Per version:
 
 Restore changes only the draft; Make current changes only what visitors see. Use
 **Inspect** to review an older file before deciding whether to restore, or download
-the ZIP. Inspection requests only the protected file list and selected text.
+the ZIP. Inspection loads the protected file list and selected text. Playback starts
+loading the recording only when you open its preview.
 Historical content has no public preview link.
 
 Storage is content-addressed: each file is stored once per canvas by content hash, so

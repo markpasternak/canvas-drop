@@ -7,6 +7,7 @@ import type { VersionsRepository } from "../db/repositories/versions.js";
 import { archiveStream } from "../deploy/archive.js";
 import type { DeployEngine } from "../deploy/engine.js";
 import type { StorageDriver } from "../storage/driver.js";
+import { rootEntry } from "./manifest.js";
 import { mimeFor } from "./mime.js";
 import { blobKey } from "./storage-keys.js";
 
@@ -83,7 +84,24 @@ function previewKind(file: { size: number; mime: string }): "text" | "oversize" 
   return file.size > 128 * 1024 ? "oversize" : "text";
 }
 export function versionHistoryService(deps: VersionHistoryDeps) {
+  async function snapshot(canvasId: string, number: number, versionId: string) {
+    if (!Number.isSafeInteger(number) || number < 1 || !versionId)
+      throw new VersionHistoryError("VERSION_NOT_FOUND", "Invalid version.");
+    const version = await deps.versions.findReadyByNumber(canvasId, number);
+    if (!version?.manifest || version.id !== versionId)
+      throw new VersionHistoryError("VERSION_NOT_FOUND", "This version is no longer available.");
+    return version.manifest as Manifest;
+  }
+
   return {
+    async preview(canvasId: string, number: number, versionId: string, path?: string) {
+      const manifest = await snapshot(canvasId, number, versionId);
+      const selected = path ?? rootEntry(manifest).path;
+      const file = selected && Object.hasOwn(manifest, selected) ? manifest[selected] : undefined;
+      if (!selected || !file || !/^(?:video|audio)\//.test(mimeFor(selected).contentType))
+        throw new VersionHistoryError("VERSION_NOT_FOUND", "This recording is unavailable.");
+      return { kind: "media" as const, versionId, path: selected, file };
+    },
     async previewPrune(
       canvas: Pick<Canvas, "id" | "currentVersionId">,
       selection: number[] | "previous",
@@ -180,10 +198,7 @@ export function versionHistoryService(deps: VersionHistoryDeps) {
     /** Read metadata before bytes. A reused display number never selects
      * a different release. Never infer text eligibility from the request. */
     async inspect(canvasId: string, number: number, versionId: string, path?: string) {
-      const version = await deps.versions.findReadyByNumber(canvasId, number);
-      if (!version?.manifest || version.id !== versionId)
-        throw new VersionHistoryError("VERSION_NOT_FOUND", "This version is no longer available.");
-      const manifest = version.manifest as Manifest;
+      const manifest = await snapshot(canvasId, number, versionId);
       if (path === undefined)
         return {
           versionId,

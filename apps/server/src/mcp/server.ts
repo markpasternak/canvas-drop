@@ -54,6 +54,7 @@ import {
   VersionHistoryError,
   type VersionHistoryService,
 } from "../canvas/version-history.js";
+import { previewInfo } from "../canvas/version-preview.js";
 import type { ConnectionService } from "../connections/service.js";
 import type { AiUsageRepository } from "../db/repositories/ai-usage.js";
 import {
@@ -622,16 +623,37 @@ export function buildMcpServer(deps: McpToolDeps, caller: McpCaller): McpServer 
     });
   });
 
-  server.registerTool(...tool("inspect_version"), async ({ id, version, versionId, path }) => {
-    const gate = await requireRole("inspect_version", id);
-    if ("error" in gate) return gate.error;
-    try {
-      return ok(await deps.versionHistory.inspect(gate.canvas.id, version, versionId, path));
-    } catch (error) {
-      if (error instanceof VersionHistoryError) return fail(error.message);
-      throw error;
-    }
-  });
+  server.registerTool(
+    ...tool("inspect_version"),
+    async ({ id, version, versionId, path, preview }) => {
+      const gate = await requireRole("inspect_version", id);
+      if ("error" in gate) return gate.error;
+      try {
+        if (preview) {
+          const { asset, ...info } = await previewInfo(
+            deps,
+            gate.canvas.id,
+            version,
+            versionId,
+            path,
+          );
+          const dashboard = new URL(`/canvases/${gate.canvas.id}/versions`, deps.config.baseUrl);
+          dashboard.searchParams.set("preview", String(version));
+          dashboard.searchParams.set("versionId", versionId);
+          if (path) dashboard.searchParams.set("path", path);
+          return ok({
+            ...info,
+            dashboardUrl: dashboard.href,
+            streamUrl: new URL(`/mcp${asset}`, deps.config.baseUrl).href,
+          });
+        }
+        return ok(await deps.versionHistory.inspect(gate.canvas.id, version, versionId, path));
+      } catch (error) {
+        if (error instanceof VersionHistoryError) return fail(error.message);
+        throw error;
+      }
+    },
+  );
   async function historyGuard(cv: Canvas) {
     const [people, teams, publicLink] = await Promise.all([
       deps.canvases.listAllowlist(cv.id),
