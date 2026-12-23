@@ -4,7 +4,6 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { decodeAssetPath, resolveAsset } from "../canvas/asset-resolver.js";
 import { assetResponse } from "../canvas/asset-response.js";
 import { liveManifest } from "../canvas/manifest.js";
 import { mimeFor } from "../canvas/mime.js";
@@ -14,16 +13,17 @@ import {
   ownerOnlyError,
   requireCanvasRole,
 } from "../canvas/owner-guard.js";
-import { blobKey } from "../canvas/storage-keys.js";
+import { sitePreviewResponse } from "../canvas/site-preview.js";
+
 import type { CanvasesRepository } from "../db/repositories/canvases.js";
 import type { VersionsRepository } from "../db/repositories/versions.js";
 import { DeployError, DraftConflictError } from "../deploy/errors.js";
-import { injectOnPageEditor } from "../draft/onpage.js";
+
 import { searchDraftInput } from "../draft/search.js";
 import type { DraftService } from "../draft/service.js";
 import { publishReview, restoreFileSchema } from "../draft/service.js";
 import { requireSameOrigin } from "../http/same-origin.js";
-import { canvasFrameAncestors } from "../http/security-headers.js";
+
 import type { AppEnv } from "../http/types.js";
 import type { StorageDriver } from "../storage/driver.js";
 import { draftImportRequest } from "../upload/draft-import.js";
@@ -43,10 +43,6 @@ export interface DraftApiDeps {
 /** The per-file precondition header (editor-roles plan, KTD8): the hash the client
  *  loaded for the path, or the literal `none` for a path it believes absent. */
 const FILE_HASH_HEADER = "If-Draft-File-Hash";
-
-/** CSP sandbox for draft previews: scripts, forms, dialogs and popups run, but never
- *  `allow-same-origin` — matching the inline preview and on-page editor iframes. */
-const DRAFT_SANDBOX = "sandbox allow-scripts allow-forms allow-modals allow-popups";
 
 function previewNotFound(c: Context<AppEnv>): Response {
   return c.body(JSON.stringify({ error: "not_found" }), 404, {
@@ -337,38 +333,11 @@ export function draftApiRoutes(deps: DraftApiDeps) {
           },
         );
       }
-      const manifest = draft.manifest as Manifest;
-      // Derive the asset sub-path from the URL (Hono doesn't populate param("*") for
-      // a trailing wildcard) by stripping the `/api/canvases/:id/preview` prefix.
-      const prefix = `/api/canvases/${c.req.param("id")}/${stamp === undefined ? "preview" : `preview-run/${stamp}`}`;
-      const raw = new URL(c.req.url).pathname;
-      if (raw !== prefix && !raw.startsWith(`${prefix}/`)) return previewNotFound(c);
-      const assetPath = decodeAssetPath(
-        raw.startsWith(prefix) ? raw.slice(prefix.length).replace(/^\/+/, "") : "",
-      );
-      if (assetPath === null) return previewNotFound(c);
-      const resolved = resolveAsset(manifest, assetPath, cv.spaFallback);
-      if (!resolved) return previewNotFound(c);
-
-      const entry = manifest[resolved.path];
-      if (!entry) return previewNotFound(c);
-      const contentType = mimeFor(resolved.path).contentType;
-      const headers = new Headers({
-        "Content-Type": contentType,
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-        "Referrer-Policy": "same-origin",
-        // An opaque origin for both framed and top-level draft documents.
-        "Content-Security-Policy": `${canvasFrameAncestors(deps.config)}; ${DRAFT_SANDBOX}`,
-      });
-      // The on-page editing shim changes the bytes, validator and offsets.
-      if (c.req.query("edit") === "1" && contentType.startsWith("text/html")) {
-        const bytes = await deps.storage.get(blobKey(cv.id, entry.hash));
-        if (!bytes) return previewNotFound(c);
-        return new Response(injectOnPageEditor(new TextDecoder().decode(bytes)), { headers });
-      }
+      const prefix = `/api/canvases/${cv.id}/${stamp === undefined ? "preview" : `preview-run/${stamp}`}`;
       return (
-        (await assetResponse(c.req, deps.storage, cv.id, entry, headers)) ?? previewNotFound(c)
+        (await sitePreviewResponse(c.req, deps, cv, draft.manifest as Manifest, prefix, {
+          kind: "draft",
+        })) ?? previewNotFound(c)
       );
     } catch (err) {
       // A storage/DB hiccup shouldn't surface a raw 500 with a stack trace — mirror

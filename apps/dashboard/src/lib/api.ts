@@ -1873,7 +1873,7 @@ export const api = {
   ) => {
     const query = new URLSearchParams({ versionId, preview: "1" });
     if (path !== undefined) query.set("path", path);
-    return request<{ versionId: string; kind: "media"; path: string; src: string }>(
+    return request<{ versionId: string; kind: "media" | "site"; path: string; src: string }>(
       `/api/canvases/${id}/versions/${number}/inspect?${query}`,
       { signal, cache: "no-store" },
     );

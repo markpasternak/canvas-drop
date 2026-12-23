@@ -32,19 +32,28 @@ export default function Versions() {
   const toast = useToast();
   const router = useRouter();
   const search = useSearch({ from: "/canvases/$id/versions" });
-  const fromList = useRef(false);
+  const fromList = useRef<number | null>(null);
   function openPreview(version: VersionInfo, path?: string) {
     if (!version.versionId) return;
-    fromList.current = true;
+    fromList.current = null;
     void navigate({
       to: "/canvases/$id/versions",
       params: { id },
       search: { preview: version.number, versionId: version.versionId, path },
       resetScroll: false,
+    }).then(() => {
+      fromList.current = window.history.length;
     });
   }
   function closePreview() {
-    if (fromList.current) router.history.back();
+    // A site can add browser-history entries by following links inside its
+    // frame. Back could then navigate only that frame and leave the dialog open.
+    const site = versions?.find((v) => v.versionId === search.versionId)?.entry;
+    if (
+      fromList.current !== null &&
+      (search.path || site?.reason === "media" || window.history.length === fromList.current)
+    )
+      router.history.back();
     else
       void navigate({
         to: "/canvases/$id/versions",
@@ -273,7 +282,9 @@ export default function Versions() {
                       Refresh history
                     </Button>
                   ) : (
-                    v.entry?.reason === "media" && (
+                    (v.entry?.reason === "media" ||
+                      v.entry?.reason === "index" ||
+                      v.entry?.reason === "single") && (
                       <Button variant="secondary" size="sm" onClick={() => openPreview(v)}>
                         Preview
                       </Button>
@@ -344,7 +355,7 @@ export default function Versions() {
         loading={rollback.isPending}
       >
         Visitors will get version {target?.number} immediately at the same link. Your draft files
-        are kept. To review or edit this version first, cancel and choose Restore to draft.
+        are kept. To review this version first, cancel and choose Preview or Inspect.
       </ConfirmDialog>
 
       <ConfirmDialog

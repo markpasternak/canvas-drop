@@ -28,7 +28,7 @@ Claude Code's private per-project memory is **not shared with Codex**. Anything 
 
 ## Index
 
-- [Playing recordings from an immutable version](2026-12-23-version-preview.md) covers version identity, missing objects and keyboard access to native controls.
+- [Previewing a site or recording from an immutable version](2026-12-23-version-preview.md) covers version identity, missing objects, keyboard access, sandbox navigation and OIDC sessions.
 
 - [Dual-dialect Drizzle seam + pglite testing](2026-06-13-dual-dialect-drizzle-seam.md) — per-dialect schemas, the typed `any` repo seam, atomic upsert, `ping()` on DbClient, index/FK parity, pglite for the PG test leg, migration-folder resolution.
 - [Auth/security invariant checklist](2026-06-13-auth-invariant-checklist.md) — **read before any auth/permission work.** The §12 failure modes (dev-in-prod, /0 CIDR, JWKS downgrade, XFF-spoofed IP, upsert race) a multi-agent review caught past self-review, plus a reusable checklist.

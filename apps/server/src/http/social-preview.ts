@@ -3,6 +3,7 @@ import { BRAND_TOKENS, type Config } from "@canvas-drop/shared";
 import type { Canvas, Manifest } from "@canvas-drop/shared/db";
 import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
+import { isPreviewAsset } from "../auth/preview-session.js";
 import { loginUrl, publicOrigin, requestReturnTo } from "../auth/return-to.js";
 import { SESSION_COOKIE } from "../auth/session.js";
 import { resolveAsset } from "../canvas/asset-resolver.js";
@@ -462,7 +463,9 @@ export function socialPreview(
     if (config.auth.mode !== "oidc") return next();
     if (!isGetDoc) return next();
     // A session cookie means a (possibly signed-in) human — let the gateway decide.
-    if (getCookie(c, SESSION_COOKIE)) return next();
+    // Relative navigation in a historical sandbox needs the normal
+    // gateway and role checks even when the Lax login cookie is absent.
+    if (getCookie(c, SESSION_COOKIE) || isPreviewAsset(path)) return next();
     // A gated canvas whose link preview is on (its own choice, or the admin default
     // for a whole-org canvas) can show its own card. Only look up crawler and image requests.
     if (isPreviewPath(path) || CRAWLER_UA.test(ua)) {

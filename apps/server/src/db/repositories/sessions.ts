@@ -76,6 +76,16 @@ export function sessionsRepository(client: DbClient) {
       return (rows[0] as Session | undefined) ?? null;
     },
 
+    /** Only after verifying the signed, version-scoped preview cookie. */
+    async livePreviewUser(sessionId: string): Promise<string | null> {
+      const [row] = await db
+        .select({ userId: t.userId })
+        .from(t)
+        .where(and(eq(t.id, sessionId), isNull(t.revokedAt), gt(t.expiresAt, Date.now())))
+        .limit(1);
+      return row?.userId ?? null;
+    },
+
     async revokeByToken(token: string): Promise<void> {
       await db
         .update(t)

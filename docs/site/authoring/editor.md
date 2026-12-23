@@ -304,13 +304,25 @@ The **Versions** tab lists them newest first with the source (`editor`, folder u
 ZIP, paste, the API, or `upload` for the staged upload API), who created it, when, file
 count, and total size. Per version:
 
-- **Preview** opens a standalone recording from that version. Play, seek or
-  switch to fullscreen without restoring files or downloading a ZIP. For a
-  recording inside a larger project, choose **Inspect**, select the file and
-  choose **Play recording**. Even if a newer cut has the same filename,
-  playback stays on the selected version. Only owners and editors can open
-  the preview. It leaves the draft and shared link unchanged. Browser format
-  support and version retention still apply.
+- **Preview** opens the saved site or standalone recording. Only the owner
+  and current editors, including team editors, can preview history. Sharing
+  the live canvas gives viewers no access to previews. **Close preview**
+  returns to Versions without changing the draft or live link.
+  - **Recordings**. Play, seek or switch to fullscreen without restoring files
+    or downloading a ZIP. To play a film inside a project, choose **Inspect**,
+    select the file and choose **Play recording**. Even if a newer cut has the
+    same filename, playback stays on the selected version. Browser format
+    support and version retention still apply.
+  - **Sites**. Follow relative links, try phone and laptop widths and play
+    embedded recordings. **Run scripts** enables classic JavaScript for this
+    preview. Reopening it or opening a new tab starts with scripts off.
+    The sandbox uses saved files only. Links to the live canvas, outside
+    services, form submissions and signed-in features are blocked. ES modules
+    may fail. Uploaded runtime files and KV data have no historical snapshot.
+  - **Troubleshooting**. For a missing page or film, try **Inspect**.
+    With OIDC, embedded pages need a secure, short-lived preview cookie.
+    Some browsers and sign-in proxies block requests from sandboxed frames.
+    Try **Refresh preview** if your session is still active.
 - **Inspect** starts with a file list. **Compare with current** shows added,
   changed, removed and unchanged files. Choose a file to read its source and
   changed lines. A plain text view labels additions and removals. For large changes

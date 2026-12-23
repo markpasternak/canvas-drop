@@ -1250,6 +1250,19 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
 
     const before = payload(await mcp.callTool({ name: "list_versions", arguments: { id: cv.id } }));
     expect(before.versions.map((version: { number: number }) => version.number)).toEqual([2, 1]);
+    const versionId = before.versions[1].id;
+    const site = payload(
+      await mcp.callTool({
+        name: "inspect_version",
+        arguments: { id: cv.id, version: 1, versionId, preview: true },
+      }),
+    );
+    expect(site).toMatchObject({
+      kind: "site",
+      path: "index.html",
+      versionId,
+      streamUrl: `http://localhost:3000/mcp/canvases/${cv.id}/versions/1/preview/${versionId}/site/`,
+    });
     expect(before.versions[0].downloadUrl).toBe(
       `http://localhost:3000/mcp/canvases/${cv.id}/versions/2/download`,
     );
@@ -4404,6 +4417,13 @@ describe.each(DIALECTS)("MCP fast workflows [%s]", (dialect) => {
       }),
     );
     await call("deploy_canvas", { id: second.id, files: starter });
+    // Workspace sorts by activity, then ID. A fast SQLite publish can put
+    // updatedAt ahead of the clock. Make the private edit strictly newer.
+    const published = await repo.findById(second.id);
+    if (!published) throw Error("Missing second canvas");
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(published.updatedAt), {
+      interval: 1,
+    });
     await run("write_draft_file", { path: "private-budget.txt", content: "Private draft" });
     await run("update_pin", { action: "pin" });
     expect(await resume()).toMatchObject({

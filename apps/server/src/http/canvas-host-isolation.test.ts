@@ -1,7 +1,7 @@
 import { loadConfig } from "@canvas-drop/shared";
 import { Hono } from "hono";
 import { pino } from "pino";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../app.js";
 import { createAuditLog } from "../audit/audit-log.js";
 import { SESSION_COOKIE, sessionBackedStrategy, sessionService } from "../auth/session.js";
@@ -94,7 +94,12 @@ async function setup(client: DbClient) {
     slug: "shared",
     apiKeyHash: "h-shared",
   });
-  await engine.deploy(shared, "api", folder({ "index.html": "<h1>shared</h1>" }), victim.id);
+  await engine.deploy(
+    shared,
+    "api",
+    folder({ "index.html": "<h1>shared</h1>", "style.css": "body{}", "clip.mp4": "film" }),
+    victim.id,
+  );
   await canvases.addAllowlistEntry({
     canvasId: shared.id,
     principalKind: "member",
@@ -148,6 +153,9 @@ async function setup(client: DbClient) {
     canvases,
     privateCv,
     shared,
+    issuer,
+    victim,
+    mallory,
     victimCookie: await cookieFor(victim.id),
     malloryCookie: await cookieFor(mallory.id),
   };
@@ -169,6 +177,99 @@ describe.each(DIALECTS)("canvas-host isolation [%s]", (dialect) => {
   let client: DbClient;
   afterEach(async () => {
     await client?.close();
+  });
+
+  it("limits opaque-frame cookies to the requested version, live account and management grant", async () => {
+    client = await makeTestDb(dialect);
+    const {
+      app,
+      shared,
+      privateCv,
+      canvases,
+      malloryCookie,
+      victimCookie,
+      issuer,
+      victim,
+      mallory,
+    } = await setup(client);
+    const version = await versionsRepository(client).findReadyByNumber(shared.id, 1);
+    const base = `${BASE}/api/canvases/${shared.id}`;
+    const descriptor = `${base}/versions/1/inspect?preview=1&versionId=${version?.id}`;
+    const info = await app.request(descriptor, { headers: sameOriginOn(APEX, malloryCookie) });
+    expect(info.status).toBe(200);
+    const { src } = (await info.json()) as { src: string };
+    const issued =
+      info.headers.getSetCookie().find((c) => c.startsWith("__Host-canvasdrop_history_")) ?? "";
+    expect(issued).toMatch(/SameSite=None/i);
+    expect(issued).toContain("HttpOnly");
+    expect(issued).toContain("Secure");
+    expect(issued).not.toContain("Domain=");
+    expect(issued).not.toContain(malloryCookie.split("=")[1]);
+    const cookie = issued.split(";")[0] ?? "";
+    const read = (url: string, auth = cookie, method = "GET") =>
+      app.request(url, {
+        method,
+        headers: {
+          host: APEX,
+          cookie: auth,
+          "sec-fetch-site": "cross-site",
+          accept: "application/json",
+        },
+      });
+    const asset = `${BASE + src}style.css`;
+    for (const url of [
+      descriptor,
+      base,
+      `${base}/draft`,
+      `${BASE}/api/me`,
+      asset.replace("versions/1", "versions/2"),
+      asset.replace(shared.id, privateCv.id),
+      asset.replace(/site-[0-9a-f]+/, "site"),
+      asset.replace("site-", "media-"),
+    ]) {
+      expect((await read(url)).status).not.toBe(200);
+    }
+    expect((await read(asset, `${cookie}x`)).status).not.toBe(200);
+    expect((await read(asset, cookie, "POST")).status).not.toBe(200);
+    expect((await read(asset, `${SESSION_COOKIE}=invalid; ${cookie}`)).status).not.toBe(200);
+    expect((await read(asset, "")).status).not.toBe(200);
+    expect((await read(asset, cookie, "HEAD")).status).toBe(200);
+    expect(await (await read(asset)).text()).toBe("body{}");
+    const run = await read(`${BASE + src.replace("/site-", "/run-")}?edit=1`);
+    expect(await run.text()).toBe("<h1>shared</h1>");
+    expect(run.headers.get("content-security-policy")).toContain("sandbox allow-scripts");
+    expect(run.headers.get("content-security-policy")).not.toContain("allow-same-origin");
+    expect(run.headers.get("content-security-policy")).toContain("connect-src 'none'");
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 16 * 60 * 1000);
+    try {
+      expect((await read(asset)).status).not.toBe(200);
+    } finally {
+      clock.mockRestore();
+    }
+    const switchLogin = await issuer.request(`/${victim.id}`, {
+      headers: { cookie: `${malloryCookie}; ${cookie}` },
+    });
+    expect(
+      switchLogin.headers
+        .getSetCookie()
+        .some((c) => c.startsWith("__Host-canvasdrop_history_") && c.includes("Max-Age=0")),
+    ).toBe(true);
+    const owner = await app.request(descriptor, { headers: sameOriginOn(APEX, victimCookie) });
+    const ownerPreview =
+      owner.headers
+        .getSetCookie()
+        .find((c) => c.startsWith("__Host-canvasdrop_history_"))
+        ?.split(";")[0] ?? "";
+    expect((await read(asset, ownerPreview)).status).not.toBe(200);
+    const grant = (await canvases.listAllowlist(shared.id)).find((g) => g.userId === mallory.id);
+    if (!grant) throw Error("Missing editor");
+    await canvases.removeAllowlistEntry(shared.id, grant.id);
+    expect((await read(asset)).status).toBe(404);
+    const ownerSrc = ((await owner.json()) as { src: string }).src;
+    expect((await read(BASE + ownerSrc, ownerPreview)).status).toBe(200);
+    await sessionsRepository(client).revokeAllForUser(victim.id);
+    expect((await read(BASE + ownerSrc, ownerPreview)).status).not.toBe(200);
   });
 
   it("control: the dashboard (apex) lists the signed-in user's canvases", async () => {

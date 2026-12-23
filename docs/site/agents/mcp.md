@@ -52,10 +52,12 @@ Ask to resume work or open `choose_canvas` with `intent: workspace`. Check your 
 
 Open **Versions** to compare two published releases. Select a path to see both hashes, sizes and available source text. Restore one file to the shared draft without changing the live page. To switch the whole live site, review the audience and confirm **Make live**. Settings, data and drafts stay in place. A changed target, publication or sharing configuration requires a fresh review.
 
-For a recording, pass `preview: true` to `inspect_version` with the canvas
+To preview retained files, pass `preview: true` to `inspect_version` with the canvas
 `id`, version number as `version` and that row's immutable `id` as `versionId`
-from `list_versions`. Include `path` to select a recording within a project.
-Open `dashboardUrl` as a signed-in owner or editor. Media clients can request
+from `list_versions`. Omit `path` for the site or standalone recording.
+Include `path` to select a recording within a project.
+Open `dashboardUrl` as a signed-in owner or editor. Site previews start with
+scripts off and use saved files only. For recordings, clients can request
 a byte range from `streamUrl` with the OAuth bearer header. Never put a token
 in the URL. Each seek checks access and the exact version again.
 

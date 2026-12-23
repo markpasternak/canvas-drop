@@ -138,6 +138,33 @@ describe("Version playback", () => {
         .every((c) => c.method === "GET" && !c.url.includes("/draft")),
     ).toBe(true);
   });
+  it("opens a pinned site in a confined frame, with scripts off again on reopen", async () => {
+    const root = "/api/canvases/c1/versions/1/preview/v1/site/";
+    const calls = mockFetch({
+      "GET /api/canvases/c1": () => json(CANVAS),
+      "GET /api/canvases/c1/versions": () => json({ versions: [VERSION] }),
+      "GET /api/canvases/c1/versions/1/inspect": () =>
+        json({ versionId: "v1", kind: "site", path: "index.html", src: root }),
+    });
+    renderVersions();
+    const open = await screen.findByRole("button", { name: "Preview" });
+    const frame = () => screen.getByTitle("Version site").getAttribute("srcdoc") ?? "";
+    await userEvent.click(open);
+    await screen.findByTitle("Version site");
+    expect(frame()).toContain("frame-src");
+    expect(frame()).toContain(root);
+    expect(frame()).not.toContain("allow-scripts");
+    await userEvent.click(screen.getByRole("button", { name: "Run scripts" }));
+    expect(frame()).toContain("/preview/v1/run/");
+    expect(frame()).toContain("allow-scripts");
+    expect(frame()).not.toMatch(/allow-same-origin|allow-forms/);
+    await userEvent.click(screen.getByRole("button", { name: "Close preview" }));
+    await waitFor(() => expect(screen.queryByTitle("Version site")).toBeNull());
+    await userEvent.click(open);
+    await screen.findByTitle("Version site");
+    expect(frame()).not.toContain("allow-scripts");
+    expect(calls.some((c) => c.url.includes("/draft") || c.url.includes("/download"))).toBe(false);
+  });
   it("refuses a stale direct link even when the version number exists", async () => {
     const calls = mockFetch({
       "GET /api/canvases/c1": () => json(CANVAS),

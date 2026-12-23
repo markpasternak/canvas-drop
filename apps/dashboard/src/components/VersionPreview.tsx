@@ -7,6 +7,7 @@ import { fullTime } from "../lib/format.js";
 import { useModalLayer } from "../lib/use-modal-layer.js";
 import { Button } from "./Button.js";
 import { MediaPreview } from "./MediaPreview.js";
+import { PreviewWidth, SitePreview } from "./SitePreview.js";
 
 export function VersionPreview({
   id,
@@ -36,6 +37,8 @@ export function VersionPreview({
       return result;
     },
     enabled: !!version,
+    refetchInterval: version?.entry?.reason !== "media" && !path ? 10 * 60 * 1000 : false,
+    refetchOnWindowFocus: true,
     retry: false,
     gcTime: 0,
   });
@@ -72,6 +75,12 @@ export function VersionPreview({
         <p className="m-auto" role="status">
           Opening preview…
         </p>
+      ) : data.kind === "site" ? (
+        <HistoricalSite
+          src={data.src}
+          href={href}
+          onRefresh={async () => (await target.refetch()).isSuccess}
+        />
       ) : (
         <div className="flex min-h-0 flex-1 overflow-auto p-3">
           <div className="m-auto w-full max-w-7xl">
@@ -98,5 +107,65 @@ export function VersionPreview({
       )}
     </div>,
     document.body,
+  );
+}
+
+function HistoricalSite({
+  src,
+  href,
+  onRefresh,
+}: {
+  src: string;
+  href: string;
+  onRefresh: () => Promise<boolean>;
+}) {
+  const [width, setWidth] = useState("fit");
+  const [scripts, setScripts] = useState(false);
+  const [reload, setReload] = useState(0);
+  // A separate run prefix keeps the policy on every page navigation.
+  const source = scripts ? src.replace(/\/site(?=-|\/$)/, "/run") : src;
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-surface px-4 py-2 text-sm">
+        <PreviewWidth width={width} onChange={setWidth} />
+        <Button variant="secondary" size="sm" onClick={() => setScripts((enabled) => !enabled)}>
+          {scripts ? "Stop scripts" : "Run scripts"}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={async () => {
+            if (await onRefresh()) setReload((n) => n + 1);
+          }}
+        >
+          Refresh preview
+        </Button>
+        <span className="text-xs text-muted">
+          Saved files only · {scripts ? "Scripts on" : "Scripts off"} · No signed-in access or
+          external data
+        </span>
+      </div>
+      <div className="min-h-0 flex-1">
+        <SitePreview
+          frameKey={`${source}:${reload}`}
+          history
+          title="Version site"
+          src={source}
+          width={width}
+          scripts={scripts}
+        />
+      </div>
+      <div className="flex items-center justify-between gap-3 border-t border-border bg-surface px-4 py-2 text-xs text-muted">
+        <span>Some features may be unavailable. Play individual recordings in Inspect.</span>
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          className="shrink-0 font-medium text-accent hover:underline"
+        >
+          Open in new tab
+        </a>
+      </div>
+    </>
   );
 }
