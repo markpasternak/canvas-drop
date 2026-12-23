@@ -1230,6 +1230,7 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
           "img/mark.svg": "<svg/>",
           "stats.csv": "id,score\n1,3",
           "book.pdf": "document",
+          "film #1.mp4": "film data edited",
         }),
       },
     });
@@ -1265,6 +1266,10 @@ describe.each(DIALECTS)("MCP tools [%s]", (dialect) => {
       rowKey: "id",
       updated: 1,
       changes: [{ path: "1 · score", before: "2", after: "3" }],
+    });
+    expect(payload(await diff(first.id, second.id, "film #1.mp4")).recordings).toEqual({
+      before: `http://localhost:3000/mcp/canvases/${cv.id}/versions/1/preview/${first.id}/media/film%20%231.mp4`,
+      after: `http://localhost:3000/mcp/canvases/${cv.id}/versions/2/preview/${second.id}/media/film%20%231.mp4`,
     });
     expect(payload(await file("book.pdf"))).toMatchObject({
       kind: "document",

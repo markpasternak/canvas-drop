@@ -20,6 +20,18 @@ function prefix(id: string, number: number, versionId: string, view: string) {
   return `/canvases/${id}/versions/${number}/preview/${versionId}/${view}/`;
 }
 
+export function previewAsset(
+  id: string,
+  number: number,
+  versionId: string,
+  kind: "site" | "media" | "document",
+  path: string,
+) {
+  return (
+    prefix(id, number, versionId, kind) +
+    (kind === "site" ? "" : path.split("/").map(encodeURIComponent).join("/"))
+  );
+}
 export async function previewInfo(
   deps: Deps,
   id: string,
@@ -30,9 +42,7 @@ export async function previewInfo(
   const target = await deps.versionHistory.preview(id, number, versionId, path);
   if ((await deps.storage.size(blobKey(id, target.file.hash))) !== target.file.size)
     throw new VersionHistoryError("BLOB_MISSING", "This preview is unavailable.");
-  const asset =
-    prefix(id, number, versionId, target.kind) +
-    (target.kind !== "site" ? target.path.split("/").map(encodeURIComponent).join("/") : "");
+  const asset = previewAsset(id, number, versionId, target.kind, target.path);
   return { versionId, kind: target.kind, path: target.path, asset };
 }
 

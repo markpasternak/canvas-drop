@@ -326,6 +326,18 @@ describe.each(DIALECTS)("editor role scenarios [%s]", (dialect) => {
     expect(
       await (await h.GET(OWNER, `${base}/draft/file?path=${encodeURIComponent(path)}`)).text(),
     ).toBe("third cut");
+    const pin = await jsonOf<{ versionId: string }>(
+      await h.GET(OWNER, base + "/versions/draft/inspect?versionId=draft"),
+    );
+    const saved = url.replace("/versions/1/", "/versions/0/").replace(versionId, pin.versionId);
+    const audioRange = (who: string) =>
+      h.app.request(saved, { headers: h.headers(who, { Range: "bytes=0-4" }) });
+    expect((await audioRange(EDITOR)).status).toBe(404);
+    const tail = await audioRange(OWNER);
+    expect(tail.status).toBe(206);
+    expect(await tail.text()).toBe("third");
+    await put("next cut");
+    expect((await audioRange(OWNER)).status).toBe(404);
     await h.SEND(OWNER, "DELETE", `${base}/versions/1`);
     expect((await seek(OWNER)).status).toBe(404);
   });

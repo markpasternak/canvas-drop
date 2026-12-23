@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { previewBytes } from "../lib/asset-preview.js";
 import { useUploadPreview } from "../lib/mutations.js";
+import { canReadWave, readWave } from "../lib/waveform.js";
 import { Button } from "./Button.js";
 import { Dialog } from "./Dialog.js";
 
@@ -69,22 +69,8 @@ export function MediaTools({
     setReading(true);
     setError("");
     try {
-      const bytes = await previewBytes(src, 12 * 1024 * 1024, controller.signal);
+      const peaks = await readWave(src, controller.signal);
       if (controller.signal.aborted) return;
-      const context = new OfflineAudioContext(1, 1, 8000);
-      const sound = await context.decodeAudioData(bytes);
-      if (controller.signal.aborted) return;
-      const samples = sound.getChannelData(0);
-      const peaks = Array.from({ length: 160 }, (_, i) => {
-        let max = 0;
-        for (
-          let n = Math.floor((i * samples.length) / 160);
-          n < Math.floor(((i + 1) * samples.length) / 160);
-          n++
-        )
-          max = Math.max(max, Math.abs(samples[n] ?? 0));
-        return max;
-      });
       const high = Math.max(0.001, ...peaks);
       setWave(peaks.map((p, i) => ({ level: p / high, start: i / peaks.length })));
     } catch {
@@ -169,7 +155,7 @@ export function MediaTools({
           <Button variant="secondary" size="sm" onClick={poster}>
             Use frame as cover
           </Button>
-        ) : !wave && size <= 12 * 1024 * 1024 && duration <= 600 ? (
+        ) : !wave && canReadWave(size, duration) ? (
           <Button size="sm" variant="secondary" loading={reading} onClick={() => void waveform()}>
             Show waveform
           </Button>

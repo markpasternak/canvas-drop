@@ -360,6 +360,18 @@ changes the draft or the live link.
   encryption flags and CRC without extracting files. Identical metadata does
   not prove identical contents. Previews support up to 24 MiB per PDF,
   4 MiB per font and 32 MiB per ZIP with at most 1,000 unique entry names.
+- Select two versions of an audio or video file and press **Play both** to start.
+  Use **Listen A**, **Listen B** or **Mute**. Seeking pauses both recordings.
+  The longer recording continues after the shorter one ends. Sound follows the
+  remaining track unless muted. Seek back to restore the earlier choice.
+- In **Timing**, adjust the offset in milliseconds and press Enter. Positive
+  values skip the start of B and negative values skip the start of A. For video,
+  step by one frame using a selected rate or the estimate from A after playback.
+  It starts at 30 fps. Timed seeks can be approximate, especially at variable
+  frame rates. **Play separately** opens independent players.
+- **Show waveforms** reads both audio files on request and scales the peaks
+  together. Each file must be at most 12 MiB and 10 minutes long. Drag over
+  either waveform to seek both recordings.
 - **Restore this file to draft** copies the chosen file to its original path.
   Review the incoming file and, for small editable text, the changes to the saved draft.
   Confirm the replacement. If someone edited it or the source release
