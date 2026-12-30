@@ -136,14 +136,14 @@ export function principalLookupKey(principal: Principal): { userId?: string; ema
  * API, and the realtime handshake). Order matters (KTD-6):
  *   1. deleted/archived   → 404 (gone / offline; opaque even to the owner)
  *   2. disabled           → 403 (owner/admin still learn why)
- *   3. owner               → allow, full (members only; a non-owner admin gets NO
- *                            content bypass — it falls through to the per-rung check
- *                            at step 5 and is treated like an ordinary member)
- *   4. guest scoped to another canvas → 404 (a guest can't reach an un-invited canvas)
- *   5. per-rung principal check → allow (with expiry + password modifiers) or 404
+ *   3. owner or current editor → allow without the viewer password or share expiry
+ *   4. internal capture → allow only the authorized canvas and current version
+ *   5. guest scoped to another canvas → 404
+ *   6. viewer → check individual and team grants, then general access, with
+ *               any applicable share expiry and password
  *
- * `staticOnly` marks a public_link allow for a non-owner — the serve layer serves
- * files but every primitive is refused (R17, enforced in U9/U11).
+ * `staticOnly` marks access obtained through the public link. An owner, editor
+ * or listed viewer can qualify through their own role before this check.
  */
 export function decideCanvasAccess(
   canvas: Canvas | null,
@@ -160,11 +160,8 @@ export function decideCanvasAccess(
   if (canvas.status === "disabled") {
     return { action: "deny", status: 403, reason: "disabled" };
   }
-  // Owner (members only) bypasses the rung and the gate. A non-owner admin gets NO
-  // bypass for content: it falls through to the per-rung checks below and is treated
-  // exactly like an ordinary member — a private (or unlisted specific_people) canvas
-  // 404s for them, and a password-protected rung prompts them too. Cross-owner admin
-  // power is limited to the dedicated admin routes (list + disable/enable/restore).
+  // Owners and effective editors have the same viewing rights on active canvases.
+  // Admin status alone gives no exemption from the viewer checks below.
   if (principal.kind === "member" && canvas.ownerId === principal.id) {
     return { action: "allow", needsPasswordGate: false, staticOnly: false };
   }
@@ -196,9 +193,8 @@ export function decideCanvasAccess(
   }
 
   const expired = canvas.sharedExpiresAt !== null && canvas.sharedExpiresAt <= now;
-  // A retained legacy guest session has already passed its invite gate, so guests bypass
-  // the per-canvas password. Everyone else — including a non-owner admin — faces it
-  // where set (R4/R21); only the owner (handled above) is never prompted.
+  // A retained legacy guest session has already passed its invite gate. All other
+  // viewers reaching this point, including admins, face any configured password.
   const gate = principal.kind === "guest" ? false : canvas.passwordHash !== null;
 
   // The people-and-teams list ALWAYS applies (restricted access model, plan 2026-09-02):

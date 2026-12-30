@@ -1,5 +1,7 @@
 # Project status
 
+The [access rules](../BUILD_BRIEF.md#120-threat-model-read-this-first) now document existing [editor permissions](site/authoring/sharing.md#roles-viewers-and-editors). Owners and current editors can open active canvases without a viewer password, even after share expiry. No permissions changed.
+
 [Comparison tour](plans/2026-12-23-003-docs-comparison-tour.md) ([#244](https://github.com/markpasternak/canvas-drop/issues/244)) shows two releases in the homepage and README tours. The [editor guide](site/authoring/editor.md#how-version-storage-works) explains storage and deletion estimates.
 
 [Compare versions](plans/2026-12-23-002-feat-compare-versions.md) ([#239](https://github.com/markpasternak/canvas-drop/issues/239)) opens two retained versions or a saved draft, with rename detection, source review, file restore and MCP `compare_versions`. Compare pages at matched widths and images with split, swipe, overlay and pixel differences. Tables and JSON show changed values. Markdown, SVG, PDF, ZIP and fonts have dedicated comparisons. Audio and video share a timeline, A/B listening and a timing offset, with frame steps for video and optional audio waveforms.
