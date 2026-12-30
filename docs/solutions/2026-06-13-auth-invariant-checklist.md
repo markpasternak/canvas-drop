@@ -105,17 +105,17 @@ rejection-first:
 - [ ] **Magic link** — high-entropy, hashed at rest, single-use, IP-throttled,
       consumed only via same-origin POST (no cross-origin GET token burn); the guest
       session is bounded by the invite's expiry/revocation on every resolve.
-- [ ] **Admins are not a bypass for others' canvases** (D-admin-restrict, 2026-06-16)
-      — a non-owner admin is treated as an ordinary member everywhere: non-owned
-      `private`/unlisted `specific_people` → 404, and a password-protected rung prompts
-      the admin too. This needs **two seams**, not one: `decideCanvasAccess` (only the
-      *owner* bypasses the rung/gate — guards public serve / runtime / realtime) AND
-      `ownedCanvas` in `management.ts` + `draft-api.ts` (owner-only — guards the
-      dashboard editor/draft/preview/settings/deploy/delete). Restricting only the
-      first still lets an admin read/edit drafts via the editor. Cross-owner admin
-      power = the dedicated admin routes only (list + disable/enable/restore). Spec
-      text (`§12.0 #3`, README, docs) must say "owner", not "owner or admin". See
-      [[2026-06-16-admin-content-restriction-and-deploy-draft-sync]].
+- [ ] **Check the current canvas role independently of admin status** (§12.0 #3).
+      In `decideCanvasAccess`, verify that deleted, archived and disabled canvases
+      stay closed to everyone. On an active canvas, the owner and current editors
+      (direct or through a team) skip the viewer password and share expiry. Test an
+      admin with no grant, an admin with viewer access and an editor who loses
+      their last editor grant. Recheck HTTP, runtime and realtime access.
+      For management, verify that `loadManagementGrant` and `classifyMutability`
+      deny a viewer access to drafts and enforce owner-only actions even for
+      editors. See
+      [[2026-06-16-admin-content-restriction-and-deploy-draft-sync]] and
+      [[2026-09-01-canvas-editor-roles-role-threading-and-transfer-atomicity]].
 
 ## Calibrate to the trust model (don't over-engineer)
 
